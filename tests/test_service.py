@@ -168,12 +168,12 @@ def test_jede_art_von_aenderung_laesst_sich_zuruecknehmen(verwaltung, anna, ben)
 
 
 def test_verlauf_ist_lesbar(verwaltung, anna, ben):
-    verwaltung.aendern(anna, {"nachname": "Neu", "notiz": "x"}, None, WER)
+    verwaltung.aendern(anna, {"nachname": "Neu", "kennengelernt": "x"}, None, WER)
     verwaltung.beziehung_setzen(ben, "kind", anna, WER)
     texte = [e["text"] for e in verwaltung.verlauf(anna)]
     assert texte == [
         "Beziehung hinzugefügt: Anna Neu ist Elternteil von Ben Muster",
-        "Geändert: Notiz",
+        "Geändert: Woher",
         "Geändert: Nachname",
         "Kontakt angelegt",
     ]

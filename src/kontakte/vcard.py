@@ -20,7 +20,7 @@ ADRESSE = {
     "region": "region",
     "land": "country",
 }
-FELDER = {*EINFACH, *NAMEN, *LISTEN, "geburtstag"}
+FELDER = {*EINFACH, *NAMEN, *LISTEN, "geburtstag", "notiz"}
 
 TYP_ZU_LABEL = {"cell": "Mobil", "mobile": "Mobil", "fax": "Fax", "home": "Privat", "work": "Arbeit"}
 LABEL_ZU_TYP = {"Mobil": "CELL", "Fax": "FAX", "Privat": "HOME", "Arbeit": "WORK"}
@@ -142,6 +142,11 @@ def _wert(zeile):
     return _text(zeile.value)
 
 
+def _notiz(karte) -> str:
+    texte = (_text(z.value).replace("\r\n", "\n") for z in karte.contents.get("note", []))
+    return "\n".join(t for t in texte if t)
+
+
 def als_dict(karte) -> dict:
     def eintraege(art):
         return [(_wert(z), _label(karte, z)) for z in karte.contents.get(art, [])]
@@ -153,6 +158,7 @@ def als_dict(karte) -> dict:
         zeile = getattr(karte, art, None)
         ergebnis[feld] = _text(zeile.value) if zeile else ""
     ergebnis["geburtstag"] = geburtstag(karte) or ""
+    ergebnis["notiz"] = _notiz(karte)
     ergebnis["telefone"] = [{"wert": w, "label": label} for w, label in eintraege("tel")]
     ergebnis["emails"] = [{"wert": w, "label": label} for w, label in eintraege("email")]
     ergebnis["adressen"] = [{**w, "label": label} for w, label in eintraege("adr")]
@@ -202,6 +208,10 @@ def anwenden(text: str | None, felder: dict) -> str:
     alte_firma = als_dict(karte)["firma"]
     for feld in EINFACH.keys() & felder.keys():
         _setzen(karte, EINFACH[feld], pruefen(feld, felder[feld]))
+    if "notiz" in felder and (notiz := pruefen("notiz", felder["notiz"], mehrzeilig=True)) != _notiz(karte):
+        karte.contents.pop("note", None)
+        if notiz:
+            karte.add("note").value = notiz
     if "geburtstag" in felder:
         _geburtstag_setzen(karte, pruefen("geburtstag", felder["geburtstag"]))
     for feld in LISTEN.keys() & felder.keys():
@@ -244,6 +254,7 @@ def _name_setzen(karte, teile: dict, alte_firma: str) -> None:
         karte.add("n").value = Name()
     for feld, teil in NAMEN.items():
         setattr(karte.n.value, teil, nachher[feld])
+    karte.contents.pop("sort-string", None)  # eM Client bildet ihn neu
     anzeige = _voller_name(karte) if any(nachher.values()) else vorher["firma"]
     (getattr(karte, "fn", None) or karte.add("fn")).value = anzeige
 

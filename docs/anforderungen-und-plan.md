@@ -47,6 +47,7 @@ Ein Python-Dienst, ein Datenordner.
 
 Regeln:
 
+- Die Notiz steht in der vCard und ist überall dieselbe. „Woher“, Geschlecht, verstorben und Beziehungen gibt es nur in der Anwendung.
 - Der Geburtstagskalender wird nach jeder Änderung und beim Start vollständig aus den Kontakten berechnet. Geschrieben wird nur, was abweicht.
 - Radicales eigene Geburtstagsansicht wird nicht benutzt: Sie übergeht Geburtstage in der Form `--0506` und bietet keine Abgleichmarke.
 - Überschreiben ohne passenden Versionsstand (`If-Match`) wird abgelehnt.

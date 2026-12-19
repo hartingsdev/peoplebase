@@ -176,14 +176,15 @@ class Verwaltung:
     @staticmethod
     def _aufteilen(felder: dict) -> tuple[dict, dict]:
         zusatz = {f: w for f, w in felder.items() if f in LEER}
-        for f in ("kennengelernt", "notiz"):
-            if f in zusatz:
-                zusatz[f] = vcard.pruefen(f, zusatz[f], mehrzeilig=True)
+        rest = {f: w for f, w in felder.items() if f not in LEER}
+        for ziel, f in ((zusatz, "kennengelernt"), (rest, "notiz")):
+            if f in ziel:
+                ziel[f] = vcard.pruefen(f, ziel[f], mehrzeilig=True)
         if zusatz.get("geschlecht", "") not in ("", "m", "w", "d"):
             raise Ungueltig("geschlecht: Erlaubt sind m, w, d oder leer.")
         if "verstorben" in zusatz:
             zusatz["verstorben"] = bool(zusatz["verstorben"])
-        return {f: w for f, w in felder.items() if f not in LEER}, zusatz
+        return rest, zusatz
 
     def loeschen(self, uid: str, wer: str) -> None:
         """Zusatzangaben und Beziehungen bleiben verborgen, damit Wiederherstellen vollständig ist."""

@@ -36,7 +36,6 @@ CREATE TABLE IF NOT EXISTS sitzung (
 CREATE TABLE IF NOT EXISTS zusatz (
     uid TEXT PRIMARY KEY,
     kennengelernt TEXT NOT NULL DEFAULT '',
-    notiz TEXT NOT NULL DEFAULT '',
     geschlecht TEXT NOT NULL DEFAULT '' CHECK (geschlecht IN ('', 'm', 'w', 'd')),
     verstorben INTEGER NOT NULL DEFAULT 0
 );
@@ -60,7 +59,7 @@ def _hash(klartext: str) -> str:
     return hashlib.sha256(klartext.encode()).hexdigest()
 
 
-LEER = {"kennengelernt": "", "notiz": "", "geschlecht": "", "verstorben": False}
+LEER = {"kennengelernt": "", "geschlecht": "", "verstorben": False}
 
 
 def als_json(wert) -> str:
@@ -161,8 +160,8 @@ class Store:
             return
         with self.db() as db:
             db.execute(
-                "INSERT OR REPLACE INTO zusatz (uid, kennengelernt, notiz, geschlecht, verstorben)"
-                " VALUES (:uid, :kennengelernt, :notiz, :geschlecht, :verstorben)",
+                "INSERT OR REPLACE INTO zusatz (uid, kennengelernt, geschlecht, verstorben)"
+                " VALUES (:uid, :kennengelernt, :geschlecht, :verstorben)",
                 {"uid": uid, **neu},
             )
             self._merken(db, wer, "zusatz", uid, als_json(alt), als_json(neu))
