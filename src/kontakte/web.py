@@ -1,6 +1,8 @@
 """Weboberfläche: ansehen und nachpflegen."""
 
-from datetime import UTC, date, datetime
+import base64
+import re
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -20,6 +22,7 @@ from .service import NichtGefunden, Verwaltung
 from .store import Store
 from .vcard import Ungueltig, bildart
 
+SITZUNGSDAUER = timedelta(days=30)
 ZEITZONE = ZoneInfo("Europe/Berlin")
 MONATE = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
 KOPF = {
@@ -55,6 +58,19 @@ class Schutz:
         await self.app(scope, receive, mit_kopf)
 
 
+def kennung(uid: str) -> str:
+    """Eine UID darf alles enthalten, auch Schrägstriche. Für Adressen wird sie wenn nötig verpackt."""
+    if re.fullmatch(r"[A-Za-z0-9_@-][A-Za-z0-9._@-]*", uid):
+        return uid
+    return "~" + base64.urlsafe_b64encode(uid.encode()).decode().rstrip("=")
+
+
+def uid_aus(kennung: str) -> str:
+    if not kennung.startswith("~"):
+        return kennung
+    return base64.urlsafe_b64decode(kennung[1:] + "=" * (-len(kennung[1:]) % 4)).decode()
+
+
 def datum(wert: str) -> str:
     """`1990-05-06` wird zu `6. Mai 1990`, `--05-06` zu `6. Mai`."""
     jahr = "" if wert.startswith("--") else " " + wert[:4]
@@ -86,7 +102,13 @@ def routen(
     vorlagen = Environment(
         loader=PackageLoader("kontakte", "seiten"), autoescape=True, undefined=StrictUndefined
     )
-    vorlagen.filters |= {"datum": datum, "zeitpunkt": zeitpunkt, "in_tagen": in_tagen, "alter": alter}
+    vorlagen.filters |= {
+        "datum": datum,
+        "kennung": kennung,
+        "zeitpunkt": zeitpunkt,
+        "in_tagen": in_tagen,
+        "alter": alter,
+    }
 
     def seite(name: str, status: int = 200, **werte) -> HTMLResponse:
         return HTMLResponse(vorlagen.get_template(name).render(**werte), status)
@@ -98,7 +120,7 @@ def routen(
         return RedirectResponse(pfad, 303)
 
     def angemeldet(request) -> bool:
-        return bool(nutzer) and request.session.get("sub") == nutzer
+        return bool(nutzer) and store.sitzung(request.session.get("sitzung", "")) == nutzer
 
     def geschuetzt(funktion):
         """Anmeldung verlangen, Formular einlesen, Fachfehler als Seite zeigen."""
@@ -149,10 +171,11 @@ def routen(
                 anmelden=True,
             )
         request.session.clear()
-        request.session["sub"] = sub
+        request.session["sitzung"] = store.sitzung_beginnen(sub, SITZUNGSDAUER)
         return zurueck("/")
 
-    async def abmelden(request):
+    def abmelden(request):
+        store.sitzung_beenden(request.session.get("sitzung", ""))
         request.session.clear()
         return meldung("Du bist abgemeldet.", 200, anmelden=True)
 
@@ -180,10 +203,10 @@ def routen(
         )
 
     def kontakt(request, _):
-        return kontaktseite(request.path_params["uid"])
+        return kontaktseite(uid_aus(request.path_params["uid"]))
 
     def nachpflegen(request, f):
-        uid = request.path_params["uid"]
+        uid = uid_aus(request.path_params["uid"])
         angaben = {
             "kennengelernt": f.get("kennengelernt", ""),
             "notiz": f.get("notiz", ""),
@@ -194,19 +217,19 @@ def routen(
             verwaltung.aendern(uid, angaben, f["stand"], "Weboberfläche")
         except Konflikt:
             return kontaktseite(uid, 409, angaben)
-        return zurueck(f"/kontakt/{uid}")
+        return zurueck(f"/kontakt/{kennung(uid)}")
 
     def beziehung_neu(request, f):
-        uid = request.path_params["uid"]
+        uid = uid_aus(request.path_params["uid"])
         verwaltung.beziehung_setzen(f["person"], f["art"], uid, "Weboberfläche")
-        return zurueck(f"/kontakt/{uid}#beziehungen")
+        return zurueck(f"/kontakt/{kennung(uid)}#beziehungen")
 
     def beziehung_weg(request, _):
         verwaltung.beziehung_entfernen(request.path_params["nummer"], "Weboberfläche")
         return zurueck(f"/kontakt/{request.path_params['uid']}#beziehungen")
 
     def foto(request, _):
-        bild = verwaltung.foto(request.path_params["uid"]) or b""
+        bild = verwaltung.foto(uid_aus(request.path_params["uid"])) or b""
         art = bildart(bild)
         return Response(bild, media_type=art) if art else PlainTextResponse("Kein Foto", 404)
 

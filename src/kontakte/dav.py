@@ -9,6 +9,7 @@ import hashlib
 import io
 import logging
 import threading
+import uuid
 import xml.etree.ElementTree as ET
 from datetime import date, timedelta
 from pathlib import Path
@@ -48,6 +49,8 @@ collection: {BENUTZER}/geburtstage
 permissions: r
 """
 
+GROESSTE_ANFRAGE = 20_000_000
+ERLAUBT = {"GET", "HEAD", "OPTIONS", "PROPFIND", "REPORT", "PUT", "DELETE"}
 NS = {"D": "DAV:", "CR": "urn:ietf:params:xml:ns:carddav"}
 ALLE = (
     '<{a}:{a2}-query xmlns:D="DAV:" xmlns:{a}="urn:ietf:params:xml:ns:{ns}">'
@@ -91,8 +94,11 @@ class Dav:
 
     def __call__(self, environ, start_response):
         wer = self._anmelden(environ.pop("HTTP_AUTHORIZATION", ""))
-        for fremd in ("REMOTE_USER", "HTTP_X_REMOTE_USER", "HTTP_REMOTE_USER", "HTTP_X_SCRIPT_NAME"):
-            environ.pop(fremd, None)
+        # Radicale deutet einige X-Kopfzeilen als Benutzer oder Pfad. Hier entscheidet nur diese Schicht.
+        for fremd in [
+            k for k in environ if k.startswith("HTTP_X_") or k in ("REMOTE_USER", "HTTP_REMOTE_USER")
+        ]:
+            del environ[fremd]
         if wer is None:
             start_response(
                 "401 Unauthorized",
@@ -103,7 +109,14 @@ class Dav:
         # Sonst griffe die Prüfung unten nicht, wenn jemand `/ich//kontakte/` oder `put` schreibt.
         environ["REQUEST_METHOD"] = environ["REQUEST_METHOD"].upper()
         environ["PATH_INFO"] = sanitize_path(_als_text(environ.get("PATH_INFO", "")))
-        status, kopf, inhalt = self._ausfuehren(environ, wer)
+        rumpf = _rumpf(environ)
+        if environ["REQUEST_METHOD"] not in ERLAUBT:
+            status, kopf, inhalt = "403 Forbidden", [("Content-Length", "0")], b""
+        elif rumpf is None:
+            status, kopf, inhalt = "413 Content Too Large", [("Content-Length", "0")], b""
+        else:
+            _mit_rumpf(environ, rumpf)
+            status, kopf, inhalt = self._ausfuehren(environ, wer)
         start_response(status, kopf)
         return [inhalt]
 
@@ -126,7 +139,12 @@ class Dav:
         """Alle Kontakte: UID -> (Pfad, Versionsstand, vCard)."""
         ergebnis = {}
         for pfad, etag, text in self._liste(BUCH, "CR", "addressbook", "address", "carddav"):
-            ergebnis[vcard.lesen(text).uid.value] = (pfad, etag, text)
+            try:
+                uid = vcard.lesen(text).uid.value
+            except Exception:
+                log.exception("Die Karte %s ist nicht lesbar", pfad)
+                continue
+            ergebnis[uid] = (pfad, etag, text)
         return ergebnis
 
     def speichern(self, uid: str, text: str, etag: str | None, wer: str) -> None:
@@ -151,7 +169,11 @@ class Dav:
         with self.sperre:
             soll = {}
             for uid, (_, _, text) in self.karten().items():
-                termin = geburtstagstermin(uid, vcard.lesen(text))
+                try:
+                    termin = geburtstagstermin(uid, vcard.lesen(text))
+                except Exception:
+                    log.exception("Der Geburtstag von %s ist nicht lesbar", uid)
+                    continue
                 if termin:
                     soll[f"{KALENDER}{_termin_id(uid)}.ics"] = termin
             ist = {
@@ -172,24 +194,42 @@ class Dav:
 
     def _ausfuehren(self, environ, wer: str) -> tuple[str, list, bytes]:
         methode, pfad = environ["REQUEST_METHOD"], environ.get("PATH_INFO", "")
-        if methode == "MOVE":
-            return "403 Forbidden", [("Content-Length", "0")], b""
         if methode not in ("PUT", "DELETE") or not pfad.startswith(BUCH):
             return self._roh(environ)
         with self.sperre:
             vorher = self._karte(pfad)
+            ergaenzt = methode == "PUT" and self._bereinigen(environ, pfad, vorher)
             antwort = self._roh(environ)
+            if ergaenzt:  # Das Gerät soll den Kontakt neu laden, er ist nicht mehr der geschickte.
+                antwort = (antwort[0], [(k, v) for k, v in antwort[1] if k.lower() != "etag"], antwort[2])
             if antwort[0].startswith("2"):
                 nachher = self._karte(pfad)
                 if vorher != nachher:
                     uid = vcard.lesen(nachher or vorher).uid.value
-                    self.store.merken(wer, "kontakt", uid, vorher, nachher)
+                    # Der Kontakt ist gespeichert. Was danach scheitert, darf das Gerät nicht als Fehler sehen.
+                    try:
+                        self.store.merken(wer, "kontakt", uid, vorher, nachher)
+                    except Exception:
+                        log.exception("Eine Änderung an %s fehlt im Verlauf", uid)
                     try:
                         self.geburtstage_abgleichen()
                     except Exception:
-                        # Der Kontakt ist gespeichert. Der nächste Abgleich holt den Kalender nach.
-                        log.exception("Geburtstagskalender konnte nicht abgeglichen werden")
+                        log.exception("Der Geburtstagskalender ist nicht aktuell")
             return antwort
+
+    @staticmethod
+    def _bereinigen(environ, pfad: str, vorher: str | None) -> bool:
+        daten = environ["wsgi.input"].read()
+        try:
+            text = daten.decode()
+        except UnicodeDecodeError:
+            text = None
+        neu = text
+        if text is not None:
+            uid = vcard.lesen(vorher).uid.value if vorher else str(uuid.uuid5(uuid.NAMESPACE_URL, pfad))
+            neu = vcard.bereinigt(text, uid)
+        _mit_rumpf(environ, daten if neu is None else neu.encode())
+        return neu != text
 
     def _roh(self, environ) -> tuple[str, list, bytes]:
         kopf: list = []
@@ -197,22 +237,21 @@ class Dav:
         return kopf[0], kopf[1], b"".join(teile)
 
     def _anfrage(self, methode: str, pfad: str, inhalt: str = "", **weitere) -> dict:
-        daten = inhalt.encode()
-        return {
+        umgebung = {
             "REQUEST_METHOD": methode,
             "PATH_INFO": pfad,
             "SCRIPT_NAME": "",
             "REMOTE_USER": INTERN,
             "REMOTE_ADDR": "intern",
-            "CONTENT_LENGTH": str(len(daten)),
             "SERVER_NAME": "intern",
             "SERVER_PORT": "80",
             "SERVER_PROTOCOL": "HTTP/1.1",
             "wsgi.url_scheme": "http",
-            "wsgi.input": io.BytesIO(daten),
             "wsgi.errors": io.StringIO(),
             **weitere,
         }
+        _mit_rumpf(umgebung, inhalt.encode())
+        return umgebung
 
     def _intern(self, methode: str, pfad: str, inhalt: str = "", wer: str = INTERN, **weitere) -> bytes:
         status, _, antwort = self._ausfuehren(self._anfrage(methode, pfad, inhalt, **weitere), wer)
@@ -232,7 +271,7 @@ class Dav:
 
     def _liste(self, sammlung: str, a: str, a2: str, d: str, ns: str):
         antwort = self._intern("REPORT", sammlung, ALLE.format(a=a, a2=a2, d=d, ns=ns), HTTP_DEPTH="1")
-        for eintrag in ET.fromstring(antwort).findall("D:response", NS):
+        for eintrag in ET.fromstring(vcard.UNZULAESSIG.sub("", antwort.decode())).findall("D:response", NS):
             text = eintrag.findtext(f".//{{urn:ietf:params:xml:ns:{ns}}}{d}-data")
             if text:
                 yield (
@@ -256,6 +295,23 @@ class Dav:
                 f"<D:displayname>{name}</D:displayname></D:prop></D:set></D:mkcol>"
             )
             self._intern("MKCOL", pfad, rumpf)
+
+
+def _rumpf(environ) -> bytes | None:
+    """Der ganze Inhalt, auch ohne Längenangabe. None: zu groß."""
+    teile, summe = [], 0
+    while teil := environ["wsgi.input"].read(65536):
+        teile.append(teil)
+        summe += len(teil)
+        if summe > GROESSTE_ANFRAGE:
+            return None
+    return b"".join(teile)
+
+
+def _mit_rumpf(environ, daten: bytes) -> None:
+    environ.pop("HTTP_TRANSFER_ENCODING", None)
+    environ["CONTENT_LENGTH"] = str(len(daten))
+    environ["wsgi.input"] = io.BytesIO(daten)
 
 
 def _als_text(pfad: str) -> str:

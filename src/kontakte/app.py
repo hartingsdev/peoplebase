@@ -20,7 +20,7 @@ from .dav import Dav
 from .ki import ki_server
 from .service import Verwaltung
 from .store import Store
-from .web import Schutz, routen
+from .web import SITZUNGSDAUER, Schutz, routen
 
 
 @dataclass(frozen=True)
@@ -93,7 +93,7 @@ def anwendung(e: Einstellungen, dav: Dav | None = None, store: Store | None = No
                 SessionMiddleware,
                 secret_key=_sitzungsgeheimnis(e.daten),
                 session_cookie="__Host-kontakte" if https else "kontakte",
-                max_age=30 * 24 * 3600,
+                max_age=int(SITZUNGSDAUER.total_seconds()),
                 same_site="lax",
                 https_only=https,
             ),

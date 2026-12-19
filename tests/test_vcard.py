@@ -38,6 +38,8 @@ def test_liest_alle_felder():
                 "strasse": "Weg 1",
                 "plz": "52062",
                 "ort": "Aachen",
+                "postfach": "",
+                "zusatz": "",
                 "region": "",
                 "land": "Deutschland",
                 "label": "Privat",

@@ -37,6 +37,8 @@ class Eintrag(TypedDict, total=False):
 
 
 class Adresse(TypedDict, total=False):
+    postfach: str
+    zusatz: str
     strasse: str
     plz: str
     ort: str

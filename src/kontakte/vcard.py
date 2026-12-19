@@ -1,15 +1,25 @@
 """Lesen und Ändern von vCards. Was hier niemand kennt, bleibt unangetastet."""
 
+import logging
 import re
 from datetime import date
 
 import vobject
-from vobject.vcard import Address, Name
+from vobject.vcard import Address, Name, VCardBehavior, VCardTextBehavior
 
+OHNE_NAMEN = "Ohne Namen"
 EINFACH = {"spitzname": "nickname", "beruf": "title", "firma": "org"}
 NAMEN = {"vorname": "given", "zweiter_vorname": "additional", "nachname": "family"}
 LISTEN = {"telefone": "tel", "emails": "email", "adressen": "adr"}
-ADRESSE = {"strasse": "street", "plz": "code", "ort": "city", "region": "region", "land": "country"}
+ADRESSE = {
+    "postfach": "box",
+    "zusatz": "extended",
+    "strasse": "street",
+    "plz": "code",
+    "ort": "city",
+    "region": "region",
+    "land": "country",
+}
 FELDER = {*EINFACH, *NAMEN, *LISTEN, "geburtstag"}
 
 TYP_ZU_LABEL = {"cell": "Mobil", "mobile": "Mobil", "fax": "Fax", "home": "Privat", "work": "Arbeit"}
@@ -18,21 +28,63 @@ LABEL_ZU_TYP = {"Mobil": "CELL", "Fax": "FAX", "Privat": "HOME", "Arbeit": "WORK
 BILDARTEN = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg", b"GIF8": "image/gif"}
 
 
+JAHRE = range(1800, 2201)
+# XML kennt diese Zeichen nicht. Eines davon macht die Antwort an ein Gerät unlesbar.
+UNZULAESSIG = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+
+log = logging.getLogger(__name__)
+
+
 class Ungueltig(ValueError):
     """Eine Angabe passt nicht. Die Meldung ist für Menschen gedacht."""
+
+
+class _Unangetastet(VCardTextBehavior):
+    """Lässt Felder mit eigenem Aufbau, wie sie sind. vobject würde ihre Trennzeichen maskieren."""
+
+    @classmethod
+    def decode(cls, zeile):
+        eigen = zeile.name.startswith("X-") and zeile.name != "X-ABLABEL"
+        if (eigen or zeile.name in ("URL", "CATEGORIES", "IMPP")) and "\n" not in zeile.value:
+            return  # bleibt als kodiert markiert und wird so wieder ausgegeben
+        super().decode(zeile)
+
+
+VCardBehavior.defaultBehavior = _Unangetastet
 
 
 def lesen(text: str):
     return vobject.readOne(text)
 
 
+def bereinigt(text: str, uid: str) -> str:
+    """Ergänzt fehlende Pflichtangaben und entfernt unzulässige Zeichen. Sonst bleibt der Text gleich."""
+    try:
+        karte = lesen(text)
+        vorher = karte.serialize(validate=False)
+    except Exception:  # noqa: BLE001 - vobject wirft je nach Fehler Verschiedenes
+        return text  # Radicale lehnt Unlesbares selbst ab.
+    if not _text(getattr(getattr(karte, "uid", None), "value", "")):
+        karte.contents.pop("uid", None)
+        karte.add("uid").value = uid
+    if anzeigename(karte) == OHNE_NAMEN:
+        karte.contents.pop("fn", None)
+        karte.add("fn").value = (
+            _voller_name(karte) or _text(getattr(getattr(karte, "org", None), "value", "")) or OHNE_NAMEN
+        )
+    nachher = UNZULAESSIG.sub("", karte.serialize())
+    return text if nachher == vorher else nachher
+
+
 # --- Lesen ----------------------------------------------------------------
 
 
 def _text(wert) -> str:
+    if isinstance(wert, bytes):
+        wert = wert.decode(errors="replace")
     if isinstance(wert, (list, tuple)):
         return " ".join(t for t in map(_text, wert) if t)
-    return str(wert or "").strip()
+    return UNZULAESSIG.sub("", str(wert or "")).strip()
 
 
 def geburtstag(karte) -> str | None:
@@ -40,21 +92,29 @@ def geburtstag(karte) -> str | None:
     zeile = getattr(karte, "bday", None)
     if zeile is None:
         return None
-    treffer = re.match(r"(\d{4}|--)-?(\d{2})-?(\d{2})(?:T.*)?$", str(zeile.value).strip())
+    treffer = re.match(r"(\d{4}|--)-?(\d{2})-?(\d{2})(?:T.*)?$", _text(zeile.value))
     if not treffer:
         return None
     jahr, monat, tag = treffer.groups()
     # Apple schreibt 1604 und einen eigenen Parameter, wenn das Jahr fehlt.
-    if jahr == "1604" or jahr in zeile.params.get("X-APPLE-OMIT-YEAR", []):
+    # Andere Programme nehmen dafür Jahre wie 0001.
+    if jahr != "--" and (int(jahr) not in JAHRE or jahr in zeile.params.get("X-APPLE-OMIT-YEAR", [])):
         jahr = "--"
-    if not (1 <= int(monat) <= 12 and 1 <= int(tag) <= 31):
+    try:
+        date(2000 if jahr == "--" else int(jahr), int(monat), int(tag))
+    except ValueError:
         return None
     return f"--{monat}-{tag}" if jahr == "--" else f"{jahr}-{monat}-{tag}"
 
 
 def anzeigename(karte) -> str:
-    name = getattr(karte, "fn", None)
-    return (name.value.strip() if name else "") or "Ohne Namen"
+    return _text(getattr(getattr(karte, "fn", None), "value", "")) or OHNE_NAMEN
+
+
+def _voller_name(karte) -> str:
+    name = getattr(getattr(karte, "n", None), "value", None)
+    teile = ("prefix", "given", "additional", "family", "suffix")
+    return " ".join(t for t in (_text(getattr(name, teil, "")) for teil in teile) if t)
 
 
 def _labelzeile(karte, zeile):
@@ -68,8 +128,9 @@ def _labelzeile(karte, zeile):
 def _label(karte, zeile) -> str:
     eigenes = _labelzeile(karte, zeile)
     if eigenes is not None:
-        apple = re.fullmatch(r"_\$!<(.*)>!\$_", eigenes.value)
-        name = apple[1] if apple else eigenes.value
+        wert = _text(eigenes.value)
+        apple = re.fullmatch(r"_\$!<(.*)>!\$_", wert)
+        name = apple[1] if apple else wert
         return TYP_ZU_LABEL.get(name.lower(), name) if apple else name
     typen = {t.lower() for wert in zeile.params.get("TYPE", []) for t in wert.split(",")}
     return next((label for typ, label in TYP_ZU_LABEL.items() if typ in typen), "")
@@ -97,6 +158,18 @@ def als_dict(karte) -> dict:
     ergebnis["adressen"] = [{**w, "label": label} for w, label in eintraege("adr")]
     ergebnis["foto"] = bool(foto(karte))
     return ergebnis
+
+
+def als_dict_sicher(text: str, uid: str) -> dict:
+    """Wie als_dict. Eine unlesbare Karte wird gemeldet und reißt die anderen nicht mit."""
+    try:
+        return als_dict(lesen(text))
+    except Exception:
+        log.exception("Der Kontakt %s ist nicht lesbar", uid)
+        karte = vobject.vCard()
+        karte.add("uid").value = uid
+        karte.add("fn").value = "Nicht lesbarer Kontakt"
+        return als_dict(karte)
 
 
 def foto(karte) -> bytes | None:
@@ -136,20 +209,24 @@ def anwenden(text: str | None, felder: dict) -> str:
     if unbekannt := felder.keys() - FELDER:
         raise Ungueltig(f"Unbekannte Felder: {', '.join(sorted(unbekannt))}")
 
+    alte_firma = als_dict(karte)["firma"]
     for feld in EINFACH.keys() & felder.keys():
-        _setzen(karte, EINFACH[feld], _zeile(feld, felder[feld]))
+        _setzen(karte, EINFACH[feld], pruefen(feld, felder[feld]))
     if "geburtstag" in felder:
-        _geburtstag_setzen(karte, _zeile("geburtstag", felder["geburtstag"]))
+        _geburtstag_setzen(karte, pruefen("geburtstag", felder["geburtstag"]))
     for feld in LISTEN.keys() & felder.keys():
         _liste_setzen(karte, feld, felder[feld])
     if {*NAMEN, "firma"} & felder.keys():
-        _name_setzen(karte, {f: _zeile(f, felder[f]) for f in NAMEN.keys() & felder.keys()})
+        _name_setzen(karte, {f: pruefen(f, felder[f]) for f in NAMEN.keys() & felder.keys()}, alte_firma)
     return karte.serialize()
 
 
-def _zeile(feld: str, wert) -> str:
-    wert = str(wert or "").strip()
-    if any(ord(z) < 32 or ord(z) == 127 for z in wert):
+def pruefen(feld: str, wert, mehrzeilig: bool = False) -> str:
+    wert = str(wert or "").replace("\r\n", "\n").strip()
+    if mehrzeilig:
+        if UNZULAESSIG.search(wert):
+            raise Ungueltig(f"{feld}: Steuerzeichen sind nicht erlaubt.")
+    elif UNZULAESSIG.search(wert) or any(ord(z) < 32 or ord(z) == 127 for z in wert):
         raise Ungueltig(f"{feld}: Zeilenumbrüche und Steuerzeichen sind nicht erlaubt.")
     return wert
 
@@ -164,18 +241,20 @@ def _setzen(karte, art: str, wert: str) -> None:
     zeile.value = [wert] if art == "org" else wert
 
 
-def _name_setzen(karte, teile: dict) -> None:
+def _name_setzen(karte, teile: dict, alte_firma: str) -> None:
     vorher = als_dict(karte)
     nachher = {f: teile.get(f, vorher[f]) for f in NAMEN}
-    anzeige = " ".join(t for t in nachher.values() if t) or vorher["firma"]
-    if not anzeige:
-        raise Ungueltig("Ein Kontakt braucht einen Namen oder eine Firma.")
-    if all(nachher[f] == vorher[f] for f in NAMEN) and vorher["name"] != "Ohne Namen":
+    neuer_name = any(nachher[f] != vorher[f] for f in NAMEN)
+    hiess_wie_firma = vorher["name"] in (OHNE_NAMEN, alte_firma) and not any(nachher.values())
+    if not neuer_name and not hiess_wie_firma and vorher["name"] != OHNE_NAMEN:
         return
+    if not any(nachher.values()) and not vorher["firma"]:
+        raise Ungueltig("Ein Kontakt braucht einen Namen oder eine Firma.")
     if not hasattr(karte, "n"):
         karte.add("n").value = Name()
     for feld, teil in NAMEN.items():
         setattr(karte.n.value, teil, nachher[feld])
+    anzeige = _voller_name(karte) if any(nachher.values()) else vorher["firma"]
     (getattr(karte, "fn", None) or karte.add("fn")).value = anzeige
 
 
@@ -188,6 +267,8 @@ def _geburtstag_setzen(karte, wert: str) -> None:
             jahr, monat, tag = treffer.groups()
             # 2000 ist ein Schaltjahr, damit gilt auch der 29. Februar ohne Jahr.
             date(2000 if jahr == "-" else int(jahr), int(monat), int(tag))
+            if jahr != "-" and int(jahr) not in JAHRE:
+                raise ValueError
         except (AttributeError, ValueError):
             raise Ungueltig("geburtstag: Erwartet wird JJJJ-MM-TT, ohne Jahr --MM-TT.") from None
     karte.contents.pop("bday", None)
@@ -228,7 +309,7 @@ def _eintrag(feld: str, eintrag: dict):
     erlaubt = {"label", *(ADRESSE if feld == "adressen" else ("wert",))}
     if not isinstance(eintrag, dict) or eintrag.keys() - erlaubt:
         raise Ungueltig(f"{feld}: Erlaubt sind nur {', '.join(sorted(erlaubt))}.")
-    teile = {k: _zeile(feld, eintrag.get(k)) for k in erlaubt}
+    teile = {k: pruefen(feld, eintrag.get(k), k == "strasse") for k in erlaubt}
     label = teile.pop("label")
     if not any(teile.values()):
         raise Ungueltig(f"{feld}: Ein Eintrag ist leer.")

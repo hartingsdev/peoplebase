@@ -100,7 +100,7 @@ class Oidc:
                 leeway=30,
                 options={"require": ["exp", "iss", "aud", "sub"]},
             )
-        except jwt.PyJWTError as fehler:
+        except (jwt.PyJWTError, TypeError, ValueError) as fehler:
             raise AnmeldungFehlgeschlagen(str(fehler)) from fehler
 
 

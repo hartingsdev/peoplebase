@@ -2,7 +2,7 @@
 {% block titel %}{{ k.name }} · Kontakte{% endblock %}
 {% block inhalt %}
 <div class="person">
-  {% if k.foto %}<img src="/kontakt/{{ k.uid|urlencode }}/foto" alt="" width="88" height="88">{% endif %}
+  {% if k.foto %}<img src="/kontakt/{{ k.uid|kennung }}/foto" alt="" width="88" height="88">{% endif %}
   <div>
     <h1>{{ k.name }}{% if k.verstorben %} <span title="verstorben">†</span>{% endif %}</h1>
     {% set beruf = [k.beruf, k.firma]|select|join(", ") %}
@@ -18,7 +18,7 @@
     {% for t in k.telefone %}<dt>{{ t.label or "Telefon" }}</dt><dd><a href="tel:{{ t.wert|replace(' ', '') }}">{{ t.wert }}</a></dd>{% endfor %}
     {% for m in k.emails %}<dt>{{ m.label or "E-Mail" }}</dt><dd><a href="mailto:{{ m.wert }}">{{ m.wert }}</a></dd>{% endfor %}
     {% for a in k.adressen %}<dt>{{ a.label or "Adresse" }}</dt>
-    <dd>{% for zeile in [a.strasse, [a.plz, a.ort]|select|join(" "), a.region, a.land]|select %}{{ zeile }}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endfor %}
+    <dd>{% for zeile in ([a.zusatz, a.postfach] + a.strasse.split("\n") + [[a.plz, a.ort]|select|join(" "), a.region, a.land])|select %}{{ zeile }}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endfor %}
     {% if k.geburtstag %}<dt>Geburtstag</dt><dd>{{ k.geburtstag|datum }}{% if not k.verstorben and (k.geburtstag|alter) is not none %} ({{ k.geburtstag|alter }} Jahre){% endif %}</dd>{% endif %}
   </dl>
   {% if not (k.telefone or k.emails or k.adressen or k.geburtstag) %}<p>Noch keine Angaben.</p>{% endif %}
@@ -30,13 +30,13 @@
   {% if k.beziehungen %}
   <ul class="beziehungen">
     {% for b in k.beziehungen %}
-    <li><span>{{ b.bezeichnung }}</span> <a href="/kontakt/{{ b.uid|urlencode }}">{{ b.name }}</a>
-      <form method="post" action="/kontakt/{{ k.uid|urlencode }}/beziehung/{{ b.id }}/entfernen"><button class="leise" aria-label="Beziehung zu {{ b.name }} entfernen">Entfernen</button></form></li>
+    <li><span>{{ b.bezeichnung }}</span> <a href="/kontakt/{{ b.uid|kennung }}">{{ b.name }}</a>
+      <form method="post" action="/kontakt/{{ k.uid|kennung }}/beziehung/{{ b.id }}/entfernen"><button class="leise" aria-label="Beziehung zu {{ b.name }} entfernen">Entfernen</button></form></li>
     {% endfor %}
   </ul>
   {% endif %}
   {% if andere %}
-  <form class="satz" method="post" action="/kontakt/{{ k.uid|urlencode }}/beziehung">
+  <form class="satz" method="post" action="/kontakt/{{ k.uid|kennung }}/beziehung">
     <select name="person" required aria-label="Person"><option value="">Person wählen</option>{% for a in andere %}<option value="{{ a.uid }}">{{ a.name }}</option>{% endfor %}</select>
     <span>ist</span>
     <select name="art" required aria-label="Art der Beziehung"><option value="">Beziehung wählen</option>{% for art, name in arten %}<option value="{{ art }}">{{ name }}</option>{% endfor %}</select>
@@ -56,7 +56,7 @@
     <p>Gespeichert ist zurzeit: Woher: „{{ k.kennengelernt }}“, Notiz: „{{ k.notiz }}“. Speichern ersetzt das.</p>
   </div>
   {% endif %}
-  <form class="felder" method="post" action="/kontakt/{{ k.uid|urlencode }}">
+  <form class="felder" method="post" action="/kontakt/{{ k.uid|kennung }}">
     <input type="hidden" name="stand" value="{{ k.stand }}">
     <label>Woher kenne ich {{ k.vorname or k.name }}?
       <textarea name="kennengelernt" rows="2">{{ e.kennengelernt }}</textarea></label>

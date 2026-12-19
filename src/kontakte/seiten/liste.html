@@ -10,7 +10,7 @@
   <h2 id="bald">Bald Geburtstag</h2>
   <ul class="bald">
     {% for g in geburtstage %}
-    <li><a href="/kontakt/{{ g.uid|urlencode }}">{{ g.name }}</a>
+    <li><a href="/kontakt/{{ g.uid|kennung }}">{{ g.name }}</a>
       <span>{{ g.in_tagen|in_tagen }}{% if g.wird %}, wird {{ g.wird }}{% endif %}</span></li>
     {% endfor %}
   </ul>
@@ -22,7 +22,7 @@
   {% if kontakte %}
   <ul class="liste">
     {% for k in kontakte %}
-    <li><a href="/kontakt/{{ k.uid|urlencode }}"><strong>{{ k.name }}</strong>
+    <li><a href="/kontakt/{{ k.uid|kennung }}"><strong>{{ k.name }}</strong>
       <span>{{ k.kennengelernt.split("\n")[0] or k.firma or (k.adressen[0].ort if k.adressen else "") }}</span></a></li>
     {% endfor %}
   </ul>

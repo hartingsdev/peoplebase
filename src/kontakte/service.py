@@ -57,7 +57,7 @@ class Verwaltung:
             extra = zusatz.get(uid, LEER)
             stand = hashlib.sha256((etag + als_json(extra)).encode()).hexdigest()[:16]
             ergebnis[uid] = {
-                **vcard.als_dict(vcard.lesen(text)),
+                **vcard.als_dict_sicher(text, uid),
                 **extra,
                 "stand": stand,
                 "_etag": etag,
@@ -150,7 +150,11 @@ class Verwaltung:
         text = vcard.anwenden(None, {"vorname": "", **felder, "uid": uid})
         with self.dav.sperre:
             self.dav.speichern(uid, text, None, wer)
-            self.store.zusatz_setzen(uid, {**LEER, **zusatz}, wer)
+            try:
+                self.store.zusatz_setzen(uid, {**LEER, **zusatz}, wer)
+            except Exception:
+                self.dav.loeschen(uid, self.dav.karten()[uid][1], wer)
+                raise
         return uid
 
     def aendern(self, uid: str, felder: dict, stand: str | None, wer: str) -> dict:
@@ -174,7 +178,7 @@ class Verwaltung:
         zusatz = {f: w for f, w in felder.items() if f in LEER}
         for f in ("kennengelernt", "notiz"):
             if f in zusatz:
-                zusatz[f] = str(zusatz[f] or "").replace("\r\n", "\n").strip()
+                zusatz[f] = vcard.pruefen(f, zusatz[f], mehrzeilig=True)
         if zusatz.get("geschlecht", "") not in ("", "m", "w", "d"):
             raise Ungueltig("geschlecht: Erlaubt sind m, w, d oder leer.")
         if "verstorben" in zusatz:

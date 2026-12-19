@@ -28,6 +28,11 @@ CREATE TABLE IF NOT EXISTS verlauf (
     nachher TEXT
 );
 CREATE INDEX IF NOT EXISTS verlauf_uid ON verlauf (uid);
+CREATE TABLE IF NOT EXISTS sitzung (
+    hash TEXT PRIMARY KEY,
+    sub TEXT NOT NULL,
+    bis TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS zusatz (
     uid TEXT PRIMARY KEY,
     kennengelernt TEXT NOT NULL DEFAULT '',
@@ -119,6 +124,27 @@ class Store:
     def schluessel_widerrufen(self, nummer: int) -> None:
         with self.db() as db:
             db.execute("UPDATE schluessel SET widerrufen = ? WHERE id = ?", (jetzt(), nummer))
+
+    # --- Sitzungen im Browser ---
+
+    def sitzung_beginnen(self, sub: str, dauer: timedelta) -> str:
+        klartext = secrets.token_urlsafe(32)
+        with self.db() as db:
+            db.execute("DELETE FROM sitzung WHERE bis < ?", (jetzt(),))
+            bis = (datetime.now(UTC) + dauer).isoformat(timespec="seconds")
+            db.execute("INSERT INTO sitzung VALUES (?, ?, ?)", (_hash(klartext), sub, bis))
+        return klartext
+
+    def sitzung(self, klartext: str) -> str | None:
+        with self.db() as db:
+            zeile = db.execute(
+                "SELECT sub FROM sitzung WHERE hash = ? AND bis >= ?", (_hash(klartext), jetzt())
+            ).fetchone()
+            return zeile and zeile["sub"]
+
+    def sitzung_beenden(self, klartext: str) -> None:
+        with self.db() as db:
+            db.execute("DELETE FROM sitzung WHERE hash = ?", (_hash(klartext),))
 
     # --- Zusatzangaben ---
 
