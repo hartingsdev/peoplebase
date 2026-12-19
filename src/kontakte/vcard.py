@@ -15,6 +15,8 @@ FELDER = {*EINFACH, *NAMEN, *LISTEN, "geburtstag"}
 TYP_ZU_LABEL = {"cell": "Mobil", "mobile": "Mobil", "fax": "Fax", "home": "Privat", "work": "Arbeit"}
 LABEL_ZU_TYP = {"Mobil": "CELL", "Fax": "FAX", "Privat": "HOME", "Arbeit": "WORK"}
 
+BILDARTEN = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg", b"GIF8": "image/gif"}
+
 
 class Ungueltig(ValueError):
     """Eine Angabe passt nicht. Die Meldung ist für Menschen gedacht."""
@@ -103,7 +105,22 @@ def foto(karte) -> bytes | None:
     return zeile.value if zeile is not None and isinstance(zeile.value, bytes) else None
 
 
+def bildart(bild: bytes) -> str | None:
+    """Am Inhalt erkannt, nicht an der Angabe in der vCard."""
+    return next((art for anfang, art in BILDARTEN.items() if bild.startswith(anfang)), None)
+
+
 # --- Ändern ---------------------------------------------------------------
+
+
+def foto_setzen(text: str, bild: bytes) -> str:
+    karte = lesen(text)
+    karte.contents.pop("photo", None)
+    zeile = karte.add("photo")
+    zeile.value = bild
+    zeile.encoding_param = "b"
+    zeile.type_param = bildart(bild).removeprefix("image/").upper()
+    return karte.serialize()
 
 
 def anwenden(text: str | None, felder: dict) -> str:

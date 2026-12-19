@@ -18,7 +18,7 @@ from .auth import AnmeldungFehlgeschlagen, Oidc, Pruefer
 from .dav import BENUTZER, Konflikt
 from .service import NichtGefunden, Verwaltung
 from .store import Store
-from .vcard import Ungueltig
+from .vcard import Ungueltig, bildart
 
 ZEITZONE = ZoneInfo("Europe/Berlin")
 MONATE = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
@@ -28,7 +28,6 @@ KOPF = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
 }
-BILDARTEN = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg", b"GIF8": "image/gif"}
 
 
 class Schutz:
@@ -208,7 +207,7 @@ def routen(
 
     def foto(request, _):
         bild = verwaltung.foto(request.path_params["uid"]) or b""
-        art = next((art for anfang, art in BILDARTEN.items() if bild.startswith(anfang)), None)
+        art = bildart(bild)
         return Response(bild, media_type=art) if art else PlainTextResponse("Kein Foto", 404)
 
     # --- Verlauf, Zugänge, Export ---
