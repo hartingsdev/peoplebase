@@ -14,6 +14,14 @@ uv run ruff check . && uv run ruff format --check .
 
 Die Tests starten die ganze Anwendung samt Anmeldedienst auf diesem Rechner und benutzen nur erfundene Kontakte.
 
+### Ansehen
+
+```sh
+uv run python scripts/vorschau.py
+```
+
+Startet <http://localhost:8000> mit erfundenen Kontakten und einem Test-Anmeldedienst, der jeden hineinlässt. Nur auf diesem Rechner erreichbar.
+
 ## Betreiben
 
 Ein Container, ein Datenordner (`/data`), Port 8000, davor ein Reverse-Proxy mit HTTPS. Die Anwendung schützt alle Wege selbst. Eine zusätzliche Anmeldung im Proxy würde den Abgleich und die KI aussperren.
