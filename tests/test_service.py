@@ -4,8 +4,8 @@ import zipfile
 from datetime import date
 
 import pytest
-
 from hilfen import BUCH, feld, vcard
+
 from kontakte.dav import Konflikt
 from kontakte.service import NichtGefunden, Verwaltung
 from kontakte.vcard import Ungueltig

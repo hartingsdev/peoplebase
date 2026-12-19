@@ -80,5 +80,5 @@ class Geraet:
 
 def feld(text, name):
     """Wert der ersten Zeile eines Feldes in einer vCard oder einem Termin."""
-    treffer = re.search(rf"^(?:item\d+\.)?{name}[^:\r\n]*:(.*?)\r?$", text, re.M)
+    treffer = re.search(rf"^(?:item\d+\.)?{name}[^:\r\n]*:(.*?)\r?$", text, re.MULTILINE)
     return treffer and treffer[1]

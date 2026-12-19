@@ -1,11 +1,17 @@
+import socket
 import sys
+import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+import uvicorn
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from hilfen import Geraet  # noqa: E402
+from anmeldedienst import Anmeldedienst
+from hilfen import Geraet
 
 
 @pytest.fixture
@@ -37,3 +43,53 @@ def verwaltung(dav, store):
     from kontakte.service import Verwaltung
 
     return Verwaltung(dav, store)
+
+
+def _freier_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@contextmanager
+def _laeuft(app, port):
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+    faden = threading.Thread(target=server.run, daemon=True)
+    faden.start()
+    while not server.started:
+        assert faden.is_alive()
+        time.sleep(0.01)
+    yield
+    server.should_exit = True
+    faden.join(10)
+
+
+@pytest.fixture
+def anmeldedienst():
+    port = _freier_port()
+    dienst = Anmeldedienst(f"http://127.0.0.1:{port}")
+    with _laeuft(dienst.app, port):
+        yield dienst
+
+
+@pytest.fixture
+def einstellungen(tmp_path, anmeldedienst):
+    from kontakte.app import Einstellungen
+
+    return Einstellungen(
+        origin=f"http://127.0.0.1:{_freier_port()}",
+        daten=tmp_path,
+        oidc_issuer=anmeldedienst.issuer,
+        oidc_client_id=anmeldedienst.client_id,
+        oidc_client_secret=anmeldedienst.client_secret,
+        oidc_nutzer=anmeldedienst.sub,
+    )
+
+
+@pytest.fixture
+def server(einstellungen, dav, store):
+    """Die ganze Anwendung hinter echtem HTTP."""
+    from kontakte.app import anwendung
+
+    with _laeuft(anwendung(einstellungen, dav, store), int(einstellungen.origin.rsplit(":", 1)[1])):
+        yield einstellungen.origin

@@ -1,0 +1,13 @@
+{% extends "rahmen.html" %}
+{% block titel %}Verlauf · Kontakte{% endblock %}
+{% block inhalt %}
+<h1>Verlauf</h1>
+<p>Die letzten 100 Änderungen. „Zurücknehmen“ stellt den Stand vor der Änderung wieder her, auch das steht danach hier.</p>
+<ul class="verlauf">
+  {% for v in verlauf %}
+  <li><div><strong>{{ v.name }}</strong><br>{{ v.text }} <small>{{ v.zeit|zeitpunkt }}, {{ v.wer }}</small></div>
+    <form method="post" action="/verlauf/{{ v.id }}/wiederherstellen"><button class="leise">Zurücknehmen</button></form></li>
+  {% else %}<li>Noch keine Änderungen.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

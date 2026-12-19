@@ -1,0 +1,39 @@
+{% extends "rahmen.html" %}
+{% block titel %}Zugänge · Kontakte{% endblock %}
+{% block inhalt %}
+<h1>Zugänge</h1>
+{% if neu %}
+<div class="neu" role="status">
+  <h2>{{ neu.name }} ist angelegt</h2>
+  <p>{% if neu.art == "dav" %}Das Passwort{% else %}Der Schlüssel{% endif %} wird nur jetzt angezeigt:</p>
+  <p><code>{{ neu.klartext }}</code></p>
+  {% if neu.art == "dav" %}<p>Adresse <code>{{ origin }}/dav/</code>, Benutzername <code>{{ benutzer }}</code></p>
+  {% else %}<p>Adresse für KI-Programme <code>{{ origin }}/mcp</code></p>{% endif %}
+</div>
+{% endif %}
+
+<section aria-labelledby="neu">
+  <h2 id="neu">Neuer Zugang</h2>
+  <form class="satz" method="post">
+    <input name="name" required maxlength="60" placeholder="Name, zum Beispiel Handy" aria-label="Name des Zugangs">
+    <select name="art" aria-label="Art des Zugangs">
+      <option value="dav">App-Passwort für Handy oder eM Client</option>
+      <option value="api">API-Schlüssel, lesen und ändern</option>
+      <option value="api-lesen">API-Schlüssel, nur lesen</option>
+    </select>
+    <button>Anlegen</button>
+  </form>
+  <p class="hinweis">Jedes Gerät bekommt einen eigenen Zugang. Claude braucht keinen Schlüssel: Trage dort <code>{{ origin }}/mcp</code> als Connector ein und melde dich an.</p>
+</section>
+
+<section aria-labelledby="aktiv">
+  <h2 id="aktiv">Aktive Zugänge</h2>
+  <ul class="verlauf">
+    {% for z in zugaenge %}
+    <li><div><strong>{{ z.name }}</strong><br>{{ {"dav": "App-Passwort", "api": "API-Schlüssel", "api-lesen": "API-Schlüssel, nur lesen"}[z.art] }}
+      <small>zuletzt benutzt: {{ z.zuletzt|zeitpunkt }}</small></div>
+      <form method="post" action="/zugaenge/{{ z.id }}/widerrufen"><button class="leise">Widerrufen</button></form></li>
+    {% else %}<li>Noch keine.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

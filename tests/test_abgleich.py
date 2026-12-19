@@ -109,8 +109,9 @@ def test_andere_schreibweisen_des_datums(pc, zeile):
 
 
 def test_29_februar_erscheint_jedes_jahr(pc):
-    from dateutil.rrule import rrulestr
     from datetime import datetime
+
+    from dateutil.rrule import rrulestr
 
     pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "BDAY:2000-02-29"), neu=True)
     (termin,) = pc.termine().values()

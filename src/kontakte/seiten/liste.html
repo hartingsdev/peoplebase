@@ -1,0 +1,35 @@
+{% extends "rahmen.html" %}
+{% block inhalt %}
+<form class="suche" role="search">
+  <input type="search" name="suche" value="{{ suche }}" placeholder="Name, Nummer, Ort, woher …" aria-label="Kontakte durchsuchen">
+  <button>Suchen</button>
+</form>
+
+{% if geburtstage %}
+<section aria-labelledby="bald">
+  <h2 id="bald">Bald Geburtstag</h2>
+  <ul class="bald">
+    {% for g in geburtstage %}
+    <li><a href="/kontakt/{{ g.uid|urlencode }}">{{ g.name }}</a>
+      <span>{{ g.in_tagen|in_tagen }}{% if g.wird %}, wird {{ g.wird }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section aria-labelledby="alle">
+  <h2 id="alle">{% if suche %}{{ kontakte|length }} gefunden{% else %}{{ kontakte|length }} Kontakte{% endif %}</h2>
+  {% if kontakte %}
+  <ul class="liste">
+    {% for k in kontakte %}
+    <li><a href="/kontakt/{{ k.uid|urlencode }}"><strong>{{ k.name }}</strong>
+      <span>{{ k.kennengelernt.split("\n")[0] or k.firma or (k.adressen[0].ort if k.adressen else "") }}</span></a></li>
+    {% endfor %}
+  </ul>
+  {% elif suche %}
+  <p>Zu „{{ suche }}“ gibt es keinen Kontakt. <a href="/">Alle zeigen</a></p>
+  {% else %}
+  <p>Noch keine Kontakte. Verbinde unter <a href="/zugaenge">Zugänge</a> dein Handy oder eM Client und lege dort den ersten an.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "rahmen.html" %}
+{% block kopf %}<header><a class="marke" href="/">Kontakte</a></header>{% endblock %}
+{% block inhalt %}
+<p class="gross">{{ text }}</p>
+<p>{% if anmelden is defined %}<a class="knopf" href="/anmelden">Anmelden</a>{% else %}<a href="/">Zu den Kontakten</a>{% endif %}</p>
+{% endblock %}
