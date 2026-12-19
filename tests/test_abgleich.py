@@ -262,3 +262,51 @@ def test_kalender_heilt_sich_beim_start(tmp_path, store):
     datei.unlink()
     assert g.termine() == {}
     assert len(Geraet(Dav(tmp_path, store), passwort).termine()) == 1
+
+
+@pytest.mark.parametrize(
+    "pfad", ["/ich//kontakte/a1.vcf", "/ich/./kontakte/a1.vcf", "/x/../ich/kontakte/a1.vcf"]
+)
+def test_andere_schreibweise_der_adresse_umgeht_verlauf_und_kalender_nicht(dav, store, pfad):
+    import base64
+    import io
+    from wsgiref.util import setup_testing_defaults
+
+    passwort = store.schluessel_anlegen("Handy", "dav")
+    text = vcard("a1", "Anna", "Muster", GEB).encode()
+    umgebung = {
+        "REQUEST_METHOD": "PUT",
+        "PATH_INFO": pfad,
+        "SCRIPT_NAME": "",
+        "CONTENT_TYPE": "text/vcard",
+        "CONTENT_LENGTH": str(len(text)),
+        "wsgi.input": io.BytesIO(text),
+        "HTTP_AUTHORIZATION": "Basic " + base64.b64encode(f"ich:{passwort}".encode()).decode(),
+    }
+    setup_testing_defaults(umgebung)
+    status = []
+    dav(umgebung, lambda s, k: status.append(s))
+    assert status[0].startswith("201")
+    assert len(store.verlauf("a1")) == 1
+    assert len(Geraet(dav, passwort).termine()) == 1
+
+
+def test_umlaute_im_dateinamen(server, store, verwaltung):
+    import httpx
+
+    passwort = store.schluessel_anlegen("Handy", "dav")
+    kopf = {"Content-Type": "text/vcard", "If-None-Match": "*"}
+    with httpx.Client(base_url=server + "/dav", auth=("ich", passwort)) as g:
+        adresse = "/ich/kontakte/%C3%84nne%20M.vcf"
+        assert g.put(adresse, content=vcard("a1", "Änne", "Muster", GEB), headers=kopf).status_code == 201
+        assert [e["text"] for e in verwaltung.verlauf("a1")] == ["Kontakt angelegt"]
+        verwaltung.aendern("a1", {"beruf": "Müllerin"}, None, "Test")
+        assert "Müllerin" in g.get(adresse).text
+        assert len(verwaltung.liste()) == 1
+        verwaltung.loeschen("a1", "Test")
+        assert g.get(adresse).status_code == 404
+
+
+def test_geraete_koennen_keine_weiteren_sammlungen_anlegen(pc):
+    for methode in ("MKCOL", "MKCALENDAR"):
+        assert pc.http.request(methode, "/ich/neu/").status_code == 403

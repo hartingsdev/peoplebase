@@ -16,6 +16,7 @@ from urllib.parse import unquote
 
 import radicale.app
 import radicale.config
+from radicale.pathutils import sanitize_path
 
 from . import vcard
 from .store import Store
@@ -99,6 +100,9 @@ class Dav:
             )
             return [b""]
         environ["REMOTE_USER"] = BENUTZER
+        # Sonst griffe die Prüfung unten nicht, wenn jemand `/ich//kontakte/` oder `put` schreibt.
+        environ["REQUEST_METHOD"] = environ["REQUEST_METHOD"].upper()
+        environ["PATH_INFO"] = sanitize_path(_als_text(environ.get("PATH_INFO", "")))
         status, kopf, inhalt = self._ausfuehren(environ, wer)
         start_response(status, kopf)
         return [inhalt]
@@ -252,6 +256,14 @@ class Dav:
                 f"<D:displayname>{name}</D:displayname></D:prop></D:set></D:mkcol>"
             )
             self._intern("MKCOL", pfad, rumpf)
+
+
+def _als_text(pfad: str) -> str:
+    """WSGI-Server liefern UTF-8 als Latin-1 verkleidet, Radicale erwartet echten Text."""
+    try:
+        return pfad.encode("latin-1").decode()
+    except UnicodeError:
+        return pfad
 
 
 def _termin_id(uid: str) -> str:
