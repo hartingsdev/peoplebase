@@ -16,14 +16,14 @@ from hilfen import Geraet
 
 @pytest.fixture
 def store(tmp_path):
-    from kontakte.store import Store
+    from peoplebase.store import Store
 
     return Store(tmp_path)
 
 
 @pytest.fixture
 def dav(tmp_path, store):
-    from kontakte.dav import Dav
+    from peoplebase.dav import Dav
 
     return Dav(tmp_path, store)
 
@@ -40,7 +40,7 @@ def handy(dav, store):
 
 @pytest.fixture
 def verwaltung(dav, store):
-    from kontakte.service import Verwaltung
+    from peoplebase.service import Verwaltung
 
     return Verwaltung(dav, store)
 
@@ -74,7 +74,7 @@ def anmeldedienst():
 
 @pytest.fixture
 def einstellungen(tmp_path, anmeldedienst):
-    from kontakte.app import Einstellungen
+    from peoplebase.app import Einstellungen
 
     return Einstellungen(
         origin=f"http://127.0.0.1:{_freier_port()}",
@@ -89,7 +89,7 @@ def einstellungen(tmp_path, anmeldedienst):
 @pytest.fixture
 def server(einstellungen, dav, store):
     """Die ganze Anwendung hinter echtem HTTP."""
-    from kontakte.app import anwendung
+    from peoplebase.app import anwendung
 
     with _laeuft(anwendung(einstellungen, dav, store), int(einstellungen.origin.rsplit(":", 1)[1])):
         yield einstellungen.origin

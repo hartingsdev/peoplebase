@@ -1,5 +1,5 @@
 [project]
-name = "kontakte"
+name = "peoplebase"
 version = "0.1.0"
 description = "Kleine persönliche Kontaktverwaltung mit CardDAV, Geburtstagskalender und KI-Zugriff"
 requires-python = ">=3.12"
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-kontakte = "kontakte.cli:main"
+peoplebase = "peoplebase.cli:main"
 
 [dependency-groups]
 dev = ["pytest", "ruff", "playwright"]

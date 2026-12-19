@@ -3,8 +3,8 @@
 import pytest
 from hilfen import BUCH, KALENDER, Geraet, feld, vcard
 
-from kontakte.dav import Dav
-from kontakte.store import Store
+from peoplebase.dav import Dav
+from peoplebase.store import Store
 
 GEB = "BDAY:1990-05-06"
 

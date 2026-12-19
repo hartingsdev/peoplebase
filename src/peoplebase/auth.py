@@ -118,7 +118,7 @@ class Pruefer:
         return await run_in_threadpool(self.pruefen, token)
 
     def pruefen(self, token: str) -> AccessToken | None:
-        if token.startswith("kt_"):
+        if token.startswith("pb_"):
             s = self.store.schluessel_pruefen(token, "api", "api-lesen")
             if s is None:
                 return None

@@ -1,7 +1,7 @@
 import pytest
 from hilfen import feld, vcard
 
-from kontakte.vcard import Ungueltig, als_dict, anwenden, lesen
+from peoplebase.vcard import Ungueltig, als_dict, anwenden, lesen
 
 VOM_HANDY = vcard(
     "a1",

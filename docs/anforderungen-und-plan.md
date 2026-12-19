@@ -1,4 +1,4 @@
-# Kontakte: Anforderungen und Plan
+# Peoplebase: Anforderungen und Plan
 
 Stand: 19.12.2026. Eigene, kleine Kontaktverwaltung als Ersatz für Monica.
 

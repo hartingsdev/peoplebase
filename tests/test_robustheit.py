@@ -6,8 +6,8 @@ import httpx
 import pytest
 from hilfen import BUCH, Geraet, feld, vcard
 
-from kontakte.dav import Dav
-from kontakte.vcard import Ungueltig, als_dict, anwenden, lesen
+from peoplebase.dav import Dav
+from peoplebase.vcard import Ungueltig, als_dict, anwenden, lesen
 
 GEB = "BDAY:1990-05-06"
 B64 = base64.b64encode

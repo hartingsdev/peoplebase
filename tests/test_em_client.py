@@ -3,7 +3,7 @@
 import httpx
 from hilfen import BUCH, feld
 
-from kontakte.vcard import als_dict, anwenden, lesen
+from peoplebase.vcard import als_dict, anwenden, lesen
 
 KARTE = "\r\n".join(
     [

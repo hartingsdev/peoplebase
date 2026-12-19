@@ -69,7 +69,7 @@ def als_json(wert) -> str:
 class Store:
     def __init__(self, ordner: Path):
         ordner.mkdir(parents=True, exist_ok=True)
-        self.datei = ordner / "kontakte.sqlite"
+        self.datei = ordner / "peoplebase.sqlite"
         with self.db() as db:
             db.executescript(SCHEMA)
 
@@ -91,7 +91,7 @@ class Store:
             zeichen = "abcdefghijkmnpqrstuvwxyz23456789"  # ohne leicht verwechselbare
             klartext = "-".join("".join(secrets.choice(zeichen) for _ in range(5)) for _ in range(4))
         else:
-            klartext = "kt_" + secrets.token_urlsafe(32)
+            klartext = "pb_" + secrets.token_urlsafe(32)
         with self.db() as db:
             db.execute(
                 "INSERT INTO schluessel (name, art, hash, angelegt) VALUES (?, ?, ?, ?)",

@@ -6,9 +6,9 @@ from datetime import date
 import pytest
 from hilfen import BUCH, feld, vcard
 
-from kontakte.dav import Konflikt
-from kontakte.service import NichtGefunden, Verwaltung
-from kontakte.vcard import Ungueltig
+from peoplebase.dav import Konflikt
+from peoplebase.service import NichtGefunden, Verwaltung
+from peoplebase.vcard import Ungueltig
 
 WER = "Test"
 
@@ -210,8 +210,8 @@ def test_export_enthaelt_alles(verwaltung, anna, ben):
 
 
 def test_neustart_behaelt_beziehungen(tmp_path, verwaltung, anna, ben):
-    from kontakte.dav import Dav
-    from kontakte.store import Store
+    from peoplebase.dav import Dav
+    from peoplebase.store import Store
 
     verwaltung.beziehung_setzen(ben, "kind", anna, WER)
     store = Store(tmp_path)

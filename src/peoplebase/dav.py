@@ -84,7 +84,7 @@ class Dav:
                 "web": {"type": "none"},
                 "logging": {"level": "warning"},
             },
-            "kontakte",
+            "peoplebase",
         )
         self._radicale = radicale.app.Application(einstellungen)
         self._einrichten()
@@ -102,7 +102,7 @@ class Dav:
         if wer is None:
             start_response(
                 "401 Unauthorized",
-                [("WWW-Authenticate", 'Basic realm="Kontakte", charset="UTF-8"'), ("Content-Length", "0")],
+                [("WWW-Authenticate", 'Basic realm="Peoplebase", charset="UTF-8"'), ("Content-Length", "0")],
             )
             return [b""]
         environ["REMOTE_USER"] = BENUTZER
@@ -355,7 +355,7 @@ def geburtstagstermin(uid: str, karte) -> str | None:
         [
             "BEGIN:VCALENDAR",
             "VERSION:2.0",
-            "PRODID:-//Kontakte//Geburtstage//DE",
+            "PRODID:-//Peoplebase//Geburtstage//DE",
             "BEGIN:VEVENT",
             f"UID:{_termin_id(uid)}",
             "DTSTAMP:20000101T000000Z",

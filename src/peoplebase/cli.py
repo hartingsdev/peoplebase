@@ -19,7 +19,7 @@ def _verwaltung() -> Verwaltung:
 
 
 def main(argumente: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(prog="kontakte")
+    p = argparse.ArgumentParser(prog="peoplebase")
     befehle = p.add_subparsers(dest="befehl", required=True)
     start = befehle.add_parser("start", help="Dienst starten")
     start.add_argument("--host", default="127.0.0.1")

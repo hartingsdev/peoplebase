@@ -2,11 +2,11 @@ import zipfile
 
 import pytest
 
-from kontakte.app import Einstellungen
-from kontakte.cli import main
+from peoplebase.app import Einstellungen
+from peoplebase.cli import main
 
 UMGEBUNG = {
-    "ORIGIN": "https://kontakte.example.org/",
+    "ORIGIN": "https://peoplebase.example.org/",
     "OIDC_ISSUER": "https://id.example.org/o/k/",
     "OIDC_CLIENT_ID": "k",
     "OIDC_CLIENT_SECRET": "s",
@@ -23,10 +23,10 @@ def test_export_als_befehl(tmp_path, monkeypatch, verwaltung):
 
 def test_einstellungen():
     e = Einstellungen.aus_umgebung(UMGEBUNG)
-    assert e.origin == "https://kontakte.example.org" and e.oidc_nutzer == ""
+    assert e.origin == "https://peoplebase.example.org" and e.oidc_nutzer == ""
 
 
-@pytest.mark.parametrize("fehler", [{"OIDC_ISSUER": ""}, {"ORIGIN": "http://kontakte.example.org"}])
+@pytest.mark.parametrize("fehler", [{"OIDC_ISSUER": ""}, {"ORIGIN": "http://peoplebase.example.org"}])
 def test_unvollstaendige_oder_unsichere_einstellungen_brechen_ab(fehler):
     with pytest.raises(SystemExit):
         Einstellungen.aus_umgebung(UMGEBUNG | fehler)
@@ -38,7 +38,7 @@ def test_ohne_festgelegten_nutzer_kommt_niemand_hinein(einstellungen, dav, store
     import httpx
     from conftest import _laeuft
 
-    from kontakte.app import anwendung
+    from peoplebase.app import anwendung
 
     e = replace(einstellungen, oidc_nutzer="")
     with _laeuft(anwendung(e, dav, store), int(e.origin.rsplit(":", 1)[1])):

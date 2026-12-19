@@ -1,4 +1,4 @@
-# Kontakte
+# Peoplebase
 
 Kleine Kontaktverwaltung für eine Person: Kontakte, Geburtstage, Beziehungen und woher man sich kennt. Kontakte pflegst du am Handy (DAVx5) oder in eM Client, Beziehungen und Notizen im Browser, und eine KI kann alles davon.
 
@@ -28,7 +28,7 @@ Ein Container, ein Datenordner (`/data`), Port 8000, davor ein Reverse-Proxy mit
 
 | Variable | Bedeutung |
 |---|---|
-| `ORIGIN` | Öffentliche Adresse, zum Beispiel `https://kontakte.example.org` |
+| `ORIGIN` | Öffentliche Adresse, zum Beispiel `https://peoplebase.example.org` |
 | `OIDC_ISSUER` | Aussteller, genau wie im Discovery-Dokument, samt Schrägstrich am Ende |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Vertraulicher Client beim Anmeldedienst |
 | `OIDC_NUTZER` | Kennung (`sub`) des einen Kontos mit Zugang. Fehlt sie, kommt niemand hinein. |
@@ -53,4 +53,4 @@ Im Anmeldedienst (Authentik) braucht der Client:
 
 ### Sichern
 
-Alles liegt im Datenordner: die vCards unter `radicale/`, der Rest in `kontakte.sqlite`. Halte den Dienst für eine Dateisicherung kurz an. Ein Export enthält alle Kontakte, Zusatzangaben und Beziehungen, aber weder Verlauf noch Zugänge.
+Alles liegt im Datenordner: die vCards unter `radicale/`, der Rest in `peoplebase.sqlite`. Halte den Dienst für eine Dateisicherung kurz an. Ein Export enthält alle Kontakte, Zusatzangaben und Beziehungen, aber weder Verlauf noch Zugänge.

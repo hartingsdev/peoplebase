@@ -14,17 +14,17 @@ from starlette.routing import Route
 
 
 class Anmeldedienst:
-    client_id, client_secret = "kontakte", "geheim"
+    client_id, client_secret = "peoplebase", "geheim"
 
     def __init__(self, adresse):
         self.adresse = adresse
-        self.issuer = adresse + "/application/o/kontakte/"
+        self.issuer = adresse + "/application/o/peoplebase/"
         self.schluessel = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         self.sub = "ich-selbst"
         self.codes = {}
         self.app = Starlette(
             routes=[
-                Route("/application/o/kontakte/.well-known/openid-configuration", self.discovery),
+                Route("/application/o/peoplebase/.well-known/openid-configuration", self.discovery),
                 Route("/authorize", self.authorize),
                 Route("/token", self.token, methods=["POST"]),
                 Route("/jwks", self.jwks),

@@ -18,10 +18,10 @@ sys.path.insert(0, str(WURZEL / "tests"))
 
 from anmeldedienst import Anmeldedienst
 
-from kontakte.app import Einstellungen, anwendung
-from kontakte.dav import Dav
-from kontakte.service import Verwaltung
-from kontakte.store import Store
+from peoplebase.app import Einstellungen, anwendung
+from peoplebase.dav import Dav
+from peoplebase.service import Verwaltung
+from peoplebase.store import Store
 
 WER = "Beispiel"
 

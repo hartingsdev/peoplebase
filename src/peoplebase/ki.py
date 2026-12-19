@@ -70,7 +70,7 @@ class Felder(TypedDict, total=False):
 
 def ki_server(verwaltung: Verwaltung, pruefer: Pruefer, origin: str, issuer: str) -> MCPServer:
     mcp = MCPServer(
-        "Kontakte",
+        "Peoplebase",
         instructions=ANLEITUNG,
         token_verifier=pruefer,
         auth=AuthSettings(

@@ -100,7 +100,7 @@ def routen(
     verwaltung: Verwaltung, store: Store, oidc: Oidc, pruefer: Pruefer, nutzer: str, origin: str
 ) -> list:
     vorlagen = Environment(
-        loader=PackageLoader("kontakte", "seiten"), autoescape=True, undefined=StrictUndefined
+        loader=PackageLoader("peoplebase", "seiten"), autoescape=True, undefined=StrictUndefined
     )
     vorlagen.filters |= {
         "datum": datum,
@@ -264,7 +264,7 @@ def routen(
         erlaubt = angemeldet(request) or (art.lower() == "bearer" and pruefer.pruefen(token))
         if not erlaubt:
             return zurueck("/anmelden")
-        name = f"kontakte-{date.today():%Y-%m-%d}.zip"
+        name = f"peoplebase-{date.today():%Y-%m-%d}.zip"
         return Response(
             verwaltung.export(),
             media_type="application/zip",

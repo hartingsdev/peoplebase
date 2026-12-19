@@ -92,7 +92,7 @@ def anwendung(e: Einstellungen, dav: Dav | None = None, store: Store | None = No
             Middleware(
                 SessionMiddleware,
                 secret_key=_sitzungsgeheimnis(e.daten),
-                session_cookie="__Host-kontakte" if https else "kontakte",
+                session_cookie="__Host-peoplebase" if https else "peoplebase",
                 max_age=int(SITZUNGSDAUER.total_seconds()),
                 same_site="lax",
                 https_only=https,
