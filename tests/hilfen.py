@@ -11,7 +11,13 @@ KALENDER = "/ich/geburtstage/"
 
 
 def vcard(uid="a1", vorname="Anna", nachname="Muster", *zeilen):
-    kopf = ["BEGIN:VCARD", "VERSION:3.0", f"UID:{uid}", f"FN:{vorname} {nachname}", f"N:{nachname};{vorname};;;"]
+    kopf = [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        f"UID:{uid}",
+        f"FN:{vorname} {nachname}",
+        f"N:{nachname};{vorname};;;",
+    ]
     return "\r\n".join([*kopf, *zeilen, "END:VCARD", ""])
 
 

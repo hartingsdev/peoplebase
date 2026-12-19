@@ -1,0 +1,290 @@
+"""Alle Aktionen der Anwendung. Weboberfläche und KI benutzen dieselben."""
+
+import hashlib
+import io
+import json
+import re
+import unicodedata
+import uuid
+import zipfile
+from datetime import date, timedelta
+
+from . import beziehungen as bez
+from . import vcard
+from .dav import Dav, Konflikt
+from .store import LEER, Store, als_json
+from .vcard import Ungueltig
+
+BEZEICHNUNGEN = {
+    "vorname": "Vorname",
+    "zweiter_vorname": "Zweiter Vorname",
+    "nachname": "Nachname",
+    "spitzname": "Spitzname",
+    "firma": "Firma",
+    "beruf": "Beruf",
+    "geburtstag": "Geburtstag",
+    "telefone": "Telefon",
+    "emails": "E-Mail",
+    "adressen": "Adresse",
+    "foto": "Foto",
+    "kennengelernt": "Woher",
+    "notiz": "Notiz",
+    "geschlecht": "Geschlecht",
+    "verstorben": "Verstorben",
+}
+
+
+class NichtGefunden(LookupError):
+    pass
+
+
+def _suchform(text: str) -> str:
+    zerlegt = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(z for z in zerlegt if not unicodedata.combining(z))
+
+
+class Verwaltung:
+    def __init__(self, dav: Dav, store: Store):
+        self.dav, self.store = dav, store
+
+    # --- Lesen ---
+
+    def _alle(self) -> dict[str, dict]:
+        """Alle Kontakte mit Zusatzangaben, dazu intern Versionsstand und vCard."""
+        zusatz = self.store.zusatz()
+        ergebnis = {}
+        for uid, (_, etag, text) in self.dav.karten().items():
+            extra = zusatz.get(uid, LEER)
+            stand = hashlib.sha256((etag + als_json(extra)).encode()).hexdigest()[:16]
+            ergebnis[uid] = {
+                **vcard.als_dict(vcard.lesen(text)),
+                **extra,
+                "stand": stand,
+                "_etag": etag,
+                "_text": text,
+            }
+        return ergebnis
+
+    def liste(self, suche: str = "") -> list[dict]:
+        """Kontakte nach Name. Jedes Wort der Suche muss irgendwo vorkommen."""
+        treffer = []
+        for k in self._alle().values():
+            werte = [k[f] for f in (*vcard.NAMEN, *vcard.EINFACH, "name", "kennengelernt", "notiz")]
+            werte += [e["wert"] for f in ("telefone", "emails") for e in k[f]]
+            werte += [w for a in k["adressen"] for w in a.values()]
+            heuhaufen = _suchform(" ".join(werte))
+            nummern = " ".join(
+                re.sub(r"\D", "", form)
+                for t in k["telefone"]
+                for form in (t["wert"], t["wert"].replace("(0)", ""))
+            )
+            worte = _suchform(suche).split()
+            if all(w in heuhaufen or (w.isdigit() and w in nummern) for w in worte):
+                treffer.append(self._oeffentlich(k))
+        return sorted(treffer, key=lambda k: _suchform(k["name"]))
+
+    def kontakt(self, uid: str) -> dict:
+        alle = self._alle()
+        if uid not in alle:
+            raise NichtGefunden("Diesen Kontakt gibt es nicht.")
+        liste = []
+        for b in self.store.beziehungen():
+            if b["a"] == uid:
+                anderer, art = b["b"], bez.gegenrichtung(b["art"])
+            elif b["b"] == uid:
+                anderer, art = b["a"], b["art"]
+            else:
+                continue
+            if anderer in alle:
+                k = alle[anderer]
+                liste.append(
+                    {
+                        "id": b["id"],
+                        "uid": anderer,
+                        "name": k["name"],
+                        "art": art,
+                        "bezeichnung": bez.bezeichnung(art, k["geschlecht"]),
+                    }
+                )
+        reihenfolge = list(bez.ARTEN)
+        liste.sort(key=lambda b: (reihenfolge.index(b["art"]), _suchform(b["name"])))
+        return {**self._oeffentlich(alle[uid]), "beziehungen": liste}
+
+    def foto(self, uid: str) -> bytes | None:
+        karte = self.dav.karten().get(uid)
+        return karte and vcard.foto(vcard.lesen(karte[2]))
+
+    def geburtstage(self, tage: int = 60, heute: date | None = None) -> list[dict]:
+        heute = heute or date.today()
+        ergebnis = []
+        for k in self._alle().values():
+            if not k["geburtstag"] or k["verstorben"]:
+                continue
+            monat, tag = int(k["geburtstag"][-5:-3]), int(k["geburtstag"][-2:])
+            wann = _am(heute.year, monat, tag)
+            if wann < heute:
+                wann = _am(heute.year + 1, monat, tag)
+            in_tagen = (wann - heute).days
+            if in_tagen <= tage:
+                ohne_jahr = k["geburtstag"].startswith("--")
+                ergebnis.append(
+                    {
+                        "uid": k["uid"],
+                        "name": k["name"],
+                        "datum": wann.isoformat(),
+                        "in_tagen": in_tagen,
+                        "wird": None if ohne_jahr else wann.year - int(k["geburtstag"][:4]),
+                    }
+                )
+        return sorted(ergebnis, key=lambda g: (g["in_tagen"], _suchform(g["name"])))
+
+    @staticmethod
+    def _oeffentlich(k: dict) -> dict:
+        return {f: w for f, w in k.items() if not f.startswith("_")}
+
+    # --- Ändern ---
+
+    def anlegen(self, felder: dict, wer: str) -> str:
+        felder, zusatz = self._aufteilen(felder)
+        uid = str(uuid.uuid4())
+        text = vcard.anwenden(None, {"vorname": "", **felder, "uid": uid})
+        with self.dav.sperre:
+            self.dav.speichern(uid, text, None, wer)
+            self.store.zusatz_setzen(uid, {**LEER, **zusatz}, wer)
+        return uid
+
+    def aendern(self, uid: str, felder: dict, stand: str | None, wer: str) -> dict:
+        """Ändert nur die genannten Felder. Passt `stand` nicht mehr, passiert nichts."""
+        felder, zusatz = self._aufteilen(felder)
+        with self.dav.sperre:
+            k = self._alle().get(uid)
+            if k is None:
+                raise NichtGefunden("Diesen Kontakt gibt es nicht.")
+            if stand is not None and stand != k["stand"]:
+                raise Konflikt(
+                    "Der Kontakt wurde inzwischen geändert. Bitte neu laden und noch einmal versuchen."
+                )
+            if any(k[f] != w for f, w in felder.items()):
+                self.dav.speichern(uid, vcard.anwenden(k["_text"], felder), k["_etag"], wer)
+            self.store.zusatz_setzen(uid, {**{f: k[f] for f in LEER}, **zusatz}, wer)
+            return self.kontakt(uid)
+
+    @staticmethod
+    def _aufteilen(felder: dict) -> tuple[dict, dict]:
+        zusatz = {f: w for f, w in felder.items() if f in LEER}
+        for f in ("kennengelernt", "notiz"):
+            if f in zusatz:
+                zusatz[f] = str(zusatz[f] or "").replace("\r\n", "\n").strip()
+        if zusatz.get("geschlecht", "") not in ("", "m", "w", "d"):
+            raise Ungueltig("geschlecht: Erlaubt sind m, w, d oder leer.")
+        if "verstorben" in zusatz:
+            zusatz["verstorben"] = bool(zusatz["verstorben"])
+        return {f: w for f, w in felder.items() if f not in LEER}, zusatz
+
+    def loeschen(self, uid: str, wer: str) -> None:
+        """Zusatzangaben und Beziehungen bleiben verborgen, damit Wiederherstellen vollständig ist."""
+        with self.dav.sperre:
+            karte = self.dav.karten().get(uid)
+            if karte is None:
+                raise NichtGefunden("Diesen Kontakt gibt es nicht.")
+            self.dav.loeschen(uid, karte[1], wer)
+
+    def beziehung_setzen(self, person: str, art: str, von: str, wer: str) -> None:
+        """`person` ist `art` von `von`, zum Beispiel: Ben ist Kind von Anna."""
+        if art not in bez.ARTEN:
+            raise Ungueltig(f"Unbekannte Beziehung. Möglich sind: {', '.join(bez.ARTEN)}.")
+        if person == von:
+            raise Ungueltig("Eine Beziehung braucht zwei verschiedene Personen.")
+        with self.dav.sperre:
+            if not {person, von} <= self.dav.karten().keys():
+                raise NichtGefunden("Mindestens eine der beiden Personen gibt es nicht.")
+            self.store.beziehung_setzen(*bez.normalform(person, art, von), wer)
+
+    def beziehung_entfernen(self, nummer: int, wer: str) -> None:
+        for b in self.store.beziehungen():
+            if b["id"] == nummer:
+                return self.store.beziehung_entfernen(b["a"], b["art"], b["b"], wer)
+        raise NichtGefunden("Diese Beziehung gibt es nicht.")
+
+    # --- Verlauf ---
+
+    def verlauf(self, uid: str | None = None, anzahl: int = 100) -> list[dict]:
+        eintraege = self.store.verlauf(uid, anzahl)
+        namen = {u: vcard.anzeigename(vcard.lesen(t)) for u, (_, _, t) in self.dav.karten().items()}
+        for e in eintraege:
+            if e["art"] == "kontakt":
+                namen.setdefault(e["uid"], vcard.anzeigename(vcard.lesen(e["vorher"] or e["nachher"])))
+        return [
+            {
+                "id": e["id"],
+                "zeit": e["zeit"],
+                "wer": e["wer"],
+                "uid": e["uid"],
+                "name": namen.get(e["uid"], "Gelöschter Kontakt"),
+                "text": _beschreibung(e, namen),
+            }
+            for e in eintraege
+        ]
+
+    def wiederherstellen(self, nummer: int, wer: str) -> None:
+        """Stellt den Stand vor dieser Änderung her. Auch das steht danach im Verlauf."""
+        e = self.store.verlaufseintrag(nummer)
+        if e is None:
+            raise NichtGefunden("Diesen Eintrag gibt es nicht.")
+        uid = e["uid"]
+        with self.dav.sperre:
+            if e["art"] == "zusatz":
+                self.store.zusatz_setzen(uid, json.loads(e["vorher"]), wer)
+            elif e["art"] == "beziehung":
+                b = json.loads(e["vorher"] or e["nachher"])
+                aktion = self.store.beziehung_setzen if e["vorher"] else self.store.beziehung_entfernen
+                aktion(b["a"], b["art"], b["b"], wer)
+            else:
+                karte = self.dav.karten().get(uid)
+                if e["vorher"]:
+                    self.dav.speichern(uid, e["vorher"], karte and karte[1], wer)
+                elif karte:
+                    self.dav.loeschen(uid, karte[1], wer)
+
+    # --- Export ---
+
+    def export(self) -> bytes:
+        alle = self._alle()
+        kontakte = sorted(alle.values(), key=lambda k: _suchform(k["name"]))
+        daten = {
+            "kontakte": [{f: w for f, w in self._oeffentlich(k).items() if f != "stand"} for k in kontakte],
+            "beziehungen": [
+                {"person": b["a"], "ist": b["art"], "von": b["b"]}
+                for b in self.store.beziehungen()
+                if b["a"] in alle and b["b"] in alle
+            ],
+        }
+        ziel = io.BytesIO()
+        with zipfile.ZipFile(ziel, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("kontakte.vcf", "".join(k["_text"].rstrip() + "\r\n" for k in kontakte))
+            z.writestr("kontakte.json", json.dumps(daten, ensure_ascii=False, indent=2))
+        return ziel.getvalue()
+
+
+def _am(jahr: int, monat: int, tag: int) -> date:
+    try:
+        return date(jahr, monat, tag)
+    except ValueError:  # 29. Februar
+        return date(jahr, 3, 1) - timedelta(days=1)
+
+
+def _beschreibung(e: dict, namen: dict) -> str:
+    if e["art"] == "beziehung":
+        b = json.loads(e["vorher"] or e["nachher"])
+        satz = f"{namen.get(b['a'], '?')} ist {bez.bezeichnung(b['art'])} von {namen.get(b['b'], '?')}"
+        return ("Beziehung hinzugefügt: " if e["nachher"] else "Beziehung entfernt: ") + satz
+    if e["art"] == "kontakt":
+        if e["vorher"] is None:
+            return "Kontakt angelegt"
+        if e["nachher"] is None:
+            return "Kontakt gelöscht"
+        alt, neu = (vcard.als_dict(vcard.lesen(e[s])) for s in ("vorher", "nachher"))
+    else:
+        alt, neu = json.loads(e["vorher"]), json.loads(e["nachher"])
+    felder = [name for f, name in BEZEICHNUNGEN.items() if alt.get(f) != neu.get(f)]
+    return "Geändert: " + (", ".join(felder) or "sonstige Angaben")

@@ -98,7 +98,9 @@ def test_geburtstag_ohne_jahr_erscheint_ohne_jahreszahl(pc, zeile):
     assert feld(termin, "SUMMARY") == "Geburtstag: Anna Muster"
 
 
-@pytest.mark.parametrize("zeile", ["BDAY:19900506", "BDAY:1990-05-06T00:00:00Z", "BDAY;VALUE=date:1990-05-06"])
+@pytest.mark.parametrize(
+    "zeile", ["BDAY:19900506", "BDAY:1990-05-06T00:00:00Z", "BDAY;VALUE=date:1990-05-06"]
+)
 def test_andere_schreibweisen_des_datums(pc, zeile):
     pc.put("a1.vcf", vcard("a1", "Anna", "Muster", zeile), neu=True)
     (termin,) = pc.termine().values()

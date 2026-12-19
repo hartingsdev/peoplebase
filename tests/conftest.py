@@ -30,3 +30,10 @@ def pc(dav, store):
 @pytest.fixture
 def handy(dav, store):
     return Geraet(dav, store.schluessel_anlegen("Handy", "dav"))
+
+
+@pytest.fixture
+def verwaltung(dav, store):
+    from kontakte.service import Verwaltung
+
+    return Verwaltung(dav, store)

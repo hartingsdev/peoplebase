@@ -63,7 +63,7 @@ class Konflikt(Exception):
 class Dav:
     def __init__(self, ordner: Path, store: Store):
         self.store = store
-        self._sperre = threading.RLock()
+        self.sperre = threading.RLock()
         rechte = ordner / "radicale-rechte.ini"
         rechte.write_text(RECHTE)
         einstellungen = radicale.config.load()
@@ -127,14 +127,14 @@ class Dav:
 
     def speichern(self, uid: str, text: str, etag: str | None, wer: str) -> None:
         """Schreibt einen Kontakt. `etag=None` heißt: Er darf noch nicht existieren."""
-        with self._sperre:
+        with self.sperre:
             vorhanden = self.karten().get(uid)
             pfad = vorhanden[0] if vorhanden else f"{BUCH}{hashlib.sha256(uid.encode()).hexdigest()[:32]}.vcf"
             bedingung = {"HTTP_IF_MATCH": etag} if etag else {"HTTP_IF_NONE_MATCH": "*"}
             self._intern("PUT", pfad, text, wer, CONTENT_TYPE="text/vcard; charset=utf-8", **bedingung)
 
     def loeschen(self, uid: str, etag: str, wer: str) -> None:
-        with self._sperre:
+        with self.sperre:
             vorhanden = self.karten().get(uid)
             if vorhanden is None:
                 raise Konflikt("Den Kontakt gibt es nicht mehr.")
@@ -144,7 +144,7 @@ class Dav:
 
     def geburtstage_abgleichen(self) -> None:
         """Berechnet den Kalender neu und schreibt nur, was abweicht."""
-        with self._sperre:
+        with self.sperre:
             soll = {}
             for uid, (_, _, text) in self.karten().items():
                 termin = geburtstagstermin(uid, vcard.lesen(text))
@@ -158,7 +158,9 @@ class Dav:
                 if pfad in ist and _kern(ist[pfad][1]) == _kern(text):
                     continue
                 bedingung = {"HTTP_IF_MATCH": ist[pfad][0]} if pfad in ist else {}
-                self._intern("PUT", pfad, text, INTERN, CONTENT_TYPE="text/calendar; charset=utf-8", **bedingung)
+                self._intern(
+                    "PUT", pfad, text, INTERN, CONTENT_TYPE="text/calendar; charset=utf-8", **bedingung
+                )
             for pfad in ist.keys() - soll.keys():
                 self._intern("DELETE", pfad, "", INTERN)
 
@@ -170,7 +172,7 @@ class Dav:
             return "403 Forbidden", [("Content-Length", "0")], b""
         if methode not in ("PUT", "DELETE") or not pfad.startswith(BUCH):
             return self._roh(environ)
-        with self._sperre:
+        with self.sperre:
             vorher = self._karte(pfad)
             antwort = self._roh(environ)
             if antwort[0].startswith("2"):
@@ -211,7 +213,9 @@ class Dav:
     def _intern(self, methode: str, pfad: str, inhalt: str = "", wer: str = INTERN, **weitere) -> bytes:
         status, _, antwort = self._ausfuehren(self._anfrage(methode, pfad, inhalt, **weitere), wer)
         if status.startswith(("409", "412")):
-            raise Konflikt("Der Kontakt wurde inzwischen geändert. Bitte neu laden und noch einmal versuchen.")
+            raise Konflikt(
+                "Der Kontakt wurde inzwischen geändert. Bitte neu laden und noch einmal versuchen."
+            )
         if not status.startswith("2"):
             raise RuntimeError(f"{methode} {pfad}: {status}")
         return antwort
@@ -227,7 +231,11 @@ class Dav:
         for eintrag in ET.fromstring(antwort).findall("D:response", NS):
             text = eintrag.findtext(f".//{{urn:ietf:params:xml:ns:{ns}}}{d}-data")
             if text:
-                yield unquote(eintrag.findtext("D:href", "", NS)), eintrag.findtext(".//D:getetag", "", NS), text
+                yield (
+                    unquote(eintrag.findtext("D:href", "", NS)),
+                    eintrag.findtext(".//D:getetag", "", NS),
+                    text,
+                )
 
     def _einrichten(self) -> None:
         typen = (

@@ -1,6 +1,7 @@
 """SQLite-Speicher für alles, was nicht in eine vCard gehört."""
 
 import hashlib
+import json
 import secrets
 import sqlite3
 from contextlib import contextmanager
@@ -27,6 +28,21 @@ CREATE TABLE IF NOT EXISTS verlauf (
     nachher TEXT
 );
 CREATE INDEX IF NOT EXISTS verlauf_uid ON verlauf (uid);
+CREATE TABLE IF NOT EXISTS zusatz (
+    uid TEXT PRIMARY KEY,
+    kennengelernt TEXT NOT NULL DEFAULT '',
+    notiz TEXT NOT NULL DEFAULT '',
+    geschlecht TEXT NOT NULL DEFAULT '' CHECK (geschlecht IN ('', 'm', 'w', 'd')),
+    verstorben INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS beziehung (
+    id INTEGER PRIMARY KEY,
+    a TEXT NOT NULL,
+    art TEXT NOT NULL,
+    b TEXT NOT NULL,
+    UNIQUE (a, art, b),
+    CHECK (a <> b)
+);
 """
 
 
@@ -37,6 +53,13 @@ def jetzt() -> str:
 def _hash(klartext: str) -> str:
     # Die Schlüssel sind zufällig und lang, ein langsames Passwortverfahren bringt hier nichts.
     return hashlib.sha256(klartext.encode()).hexdigest()
+
+
+LEER = {"kennengelernt": "", "notiz": "", "geschlecht": "", "verstorben": False}
+
+
+def als_json(wert) -> str:
+    return json.dumps(wert, ensure_ascii=False, sort_keys=True)
 
 
 class Store:
@@ -97,22 +120,71 @@ class Store:
         with self.db() as db:
             db.execute("UPDATE schluessel SET widerrufen = ? WHERE id = ?", (jetzt(), nummer))
 
+    # --- Zusatzangaben ---
+
+    def zusatz(self) -> dict[str, dict]:
+        with self.db() as db:
+            return {
+                z["uid"]: {f: bool(z[f]) if f == "verstorben" else z[f] for f in LEER}
+                for z in db.execute("SELECT * FROM zusatz")
+            }
+
+    def zusatz_setzen(self, uid: str, neu: dict, wer: str) -> None:
+        alt = self.zusatz().get(uid, LEER)
+        if alt == neu:
+            return
+        with self.db() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO zusatz (uid, kennengelernt, notiz, geschlecht, verstorben)"
+                " VALUES (:uid, :kennengelernt, :notiz, :geschlecht, :verstorben)",
+                {"uid": uid, **neu},
+            )
+            self._merken(db, wer, "zusatz", uid, als_json(alt), als_json(neu))
+
+    # --- Beziehungen ---
+
+    def beziehungen(self) -> list[dict]:
+        with self.db() as db:
+            return [dict(z) for z in db.execute("SELECT * FROM beziehung ORDER BY id")]
+
+    def beziehung_setzen(self, a: str, art: str, b: str, wer: str) -> None:
+        with self.db() as db:
+            neu = db.execute("INSERT OR IGNORE INTO beziehung (a, art, b) VALUES (?, ?, ?)", (a, art, b))
+            if neu.rowcount:
+                self._merken(db, wer, "beziehung", a, None, als_json({"a": a, "art": art, "b": b}))
+
+    def beziehung_entfernen(self, a: str, art: str, b: str, wer: str) -> None:
+        with self.db() as db:
+            weg = db.execute("DELETE FROM beziehung WHERE a = ? AND art = ? AND b = ?", (a, art, b))
+            if weg.rowcount:
+                self._merken(db, wer, "beziehung", a, als_json({"a": a, "art": art, "b": b}), None)
+
     # --- Verlauf ---
 
-    def merken(self, wer: str, art: str, uid: str, vorher: str | None, nachher: str | None, db=None) -> None:
-        werte = (jetzt(), wer, art, uid, vorher, nachher)
-        sql = "INSERT INTO verlauf (zeit, wer, art, uid, vorher, nachher) VALUES (?, ?, ?, ?, ?, ?)"
-        if db is not None:
-            db.execute(sql, werte)
-        else:
-            with self.db() as eigene:
-                eigene.execute(sql, werte)
+    @staticmethod
+    def _merken(db, wer: str, art: str, uid: str, vorher: str | None, nachher: str | None) -> None:
+        db.execute(
+            "INSERT INTO verlauf (zeit, wer, art, uid, vorher, nachher) VALUES (?, ?, ?, ?, ?, ?)",
+            (jetzt(), wer, art, uid, vorher, nachher),
+        )
+
+    def merken(self, wer: str, art: str, uid: str, vorher: str | None, nachher: str | None) -> None:
+        with self.db() as db:
+            self._merken(db, wer, art, uid, vorher, nachher)
 
     def verlauf(self, uid: str | None = None, anzahl: int = 100) -> list[dict]:
-        """Änderungen, neueste zuerst."""
-        wo, werte = ("WHERE uid = ?", [uid]) if uid else ("", [])
+        """Änderungen, neueste zuerst. Beziehungen gehören zu beiden Personen."""
+        wo, werte = "", []
+        if uid:
+            wo = "WHERE uid = ? OR (art = 'beziehung' AND json_extract(coalesce(vorher, nachher), '$.b') = ?)"
+            werte = [uid, uid]
         with self.db() as db:
             return [
                 dict(z)
                 for z in db.execute(f"SELECT * FROM verlauf {wo} ORDER BY id DESC LIMIT ?", [*werte, anzahl])
             ]
+
+    def verlaufseintrag(self, nummer: int) -> dict | None:
+        with self.db() as db:
+            zeile = db.execute("SELECT * FROM verlauf WHERE id = ?", (nummer,)).fetchone()
+            return dict(zeile) if zeile else None
