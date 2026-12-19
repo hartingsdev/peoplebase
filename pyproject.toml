@@ -1,0 +1,33 @@
+[project]
+name = "kontakte"
+version = "0.1.0"
+description = "Kleine persönliche Kontaktverwaltung mit CardDAV, Geburtstagskalender und KI-Zugriff"
+requires-python = ">=3.12"
+dependencies = [
+    "a2wsgi",
+    "httpx",
+    "itsdangerous",
+    "jinja2",
+    "mcp>=2.4,<3",
+    "pyjwt[crypto]",
+    "python-multipart",
+    "radicale>=3.9.3,<3.10",
+    "starlette",
+    "uvicorn",
+]
+
+[project.scripts]
+kontakte = "kontakte.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "ruff", "playwright"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110

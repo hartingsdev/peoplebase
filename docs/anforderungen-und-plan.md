@@ -1,0 +1,59 @@
+# Kontakte: Anforderungen und Plan
+
+Stand: 19.12.2026. Eigene, kleine Kontaktverwaltung als Ersatz für Monica.
+
+## Wozu
+
+Kontakte entstehen dort, wo man gerade ist, oft am Handy. Am Desktop pflegt man nach, was in kein Adressbuch passt: wer zu wem gehört und woher man jemanden kennt. Eine KI soll dieselben Daten ansehen, nutzen und pflegen können.
+
+## Vom Nutzer entschieden
+
+- Möglichst kleines, flexibles, erweiterbares MVP. Nur der Kern.
+- Keine Erinnerungen in der ersten Version (Entscheidung vom 19.12.2026; vorher eine Muss-Anforderung).
+- Technik nach Eignung, nicht nach anderen Projekten. Selbst bauen ist erlaubt, wo es besser passt als Zurechtbiegen.
+- KI-Zugriff ist Teil des Kerns. Anmeldung mit OAuth, dazu App-Passwörter und API-Schlüssel.
+- Testgetriebene Entwicklung.
+
+## Muss
+
+1. Kontakte mit Vor- und Nachname, mehreren Telefonnummern, E-Mails und Adressen, jeweils mit Label.
+2. Beziehungen, von beiden Seiten richtig sichtbar.
+3. Geburtstage, auch ohne Jahr und am 29. Februar.
+4. Abgleich in beide Richtungen mit eM Client und DAVx5.
+5. Geburtstagskalender in beiden Apps, nur lesend.
+6. Export aller Daten in offenem Format.
+7. Vollständige Übernahme aus Monica.
+8. KI kann suchen, lesen, anlegen, ändern und Beziehungen pflegen.
+
+Dazu: „Woher kenne ich die Person“, Notiz, Geschlecht, verstorben.
+
+## Nicht in dieser Version
+
+Erinnerungen, Kontaktdaten im Browser bearbeiten, mehrere Benutzer, alles Weitere aus Monica.
+
+## Aufbau (Entscheidungen des Entwicklers)
+
+Ein Python-Dienst, ein Datenordner.
+
+| Teil | Aufgabe |
+|---|---|
+| Radicale, eingebettet | Spricht CardDAV/CalDAV und speichert die vCards. Einzige Quelle für Kontaktdaten. |
+| `dav.py` | Prüft App-Passwörter, protokolliert jede Änderung, gleicht den Geburtstagskalender ab. |
+| `vcard.py` | Liest und ändert vCards, ohne unbekannte Felder anzutasten. |
+| `store.py` (SQLite) | Beziehungen, Zusatzangaben, Verlauf, Schlüssel. |
+| `service.py` | Alle Aktionen. Web und KI benutzen dieselben. |
+| `ki.py` | MCP-Schnittstelle unter `/mcp`. |
+| `web.py`, `auth.py` | Oberfläche und Anmeldung über OpenID Connect. |
+| `monica.py` | Übernahme aus einer Datenbanksicherung von Monica. |
+
+Regeln:
+
+- Der Geburtstagskalender wird nach jeder Änderung und beim Start vollständig aus den Kontakten berechnet. Geschrieben wird nur, was abweicht.
+- Radicales eigene Geburtstagsansicht wird nicht benutzt: Sie übergeht Geburtstage in der Form `--0506` und bietet keine Abgleichmarke.
+- Überschreiben ohne passenden Versionsstand (`If-Match`) wird abgelehnt.
+- Das Adressbuch als Ganzes lässt sich über eine App nicht löschen oder ersetzen.
+- Beziehungen gelöschter Kontakte bleiben verborgen erhalten und sind nach dem Wiederherstellen wieder da.
+
+## Reihenfolge
+
+1. Abgleich, 2. Kontakte und Beziehungen, 3. KI und Anmeldung, 4. Oberfläche und Export, 5. Monica-Übernahme, 6. Probe mit beiden Apps, 7. Betrieb und Umzug (nur nach Freigabe).
