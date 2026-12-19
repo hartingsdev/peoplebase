@@ -11,6 +11,7 @@ Kontakte entstehen dort, wo man gerade ist, oft am Handy. Am Desktop pflegt man 
 - Möglichst kleines, flexibles, erweiterbares MVP. Nur der Kern.
 - Keine Erinnerungen in der ersten Version (Entscheidung vom 19.12.2026; vorher eine Muss-Anforderung).
 - Technik nach Eignung, nicht nach anderen Projekten. Selbst bauen ist erlaubt, wo es besser passt als Zurechtbiegen.
+- Keine Übernahme aus Monica als Teil der Software (Entscheidung vom 19.12.2026; vorher eine Muss-Anforderung).
 - KI-Zugriff ist Teil des Kerns. Anmeldung mit OAuth, dazu App-Passwörter und API-Schlüssel.
 - Testgetriebene Entwicklung.
 
@@ -22,8 +23,7 @@ Kontakte entstehen dort, wo man gerade ist, oft am Handy. Am Desktop pflegt man 
 4. Abgleich in beide Richtungen mit eM Client und DAVx5.
 5. Geburtstagskalender in beiden Apps, nur lesend.
 6. Export aller Daten in offenem Format.
-7. Vollständige Übernahme aus Monica.
-8. KI kann suchen, lesen, anlegen, ändern und Beziehungen pflegen.
+7. KI kann suchen, lesen, anlegen, ändern und Beziehungen pflegen.
 
 Dazu: „Woher kenne ich die Person“, Notiz, Geschlecht, verstorben.
 
@@ -44,7 +44,6 @@ Ein Python-Dienst, ein Datenordner.
 | `service.py` | Alle Aktionen. Web und KI benutzen dieselben. |
 | `ki.py` | MCP-Schnittstelle unter `/mcp`. |
 | `web.py`, `auth.py` | Oberfläche und Anmeldung über OpenID Connect. |
-| `monica.py` | Übernahme aus einer Datenbanksicherung von Monica. |
 
 Regeln:
 
@@ -56,4 +55,4 @@ Regeln:
 
 ## Reihenfolge
 
-1. Abgleich, 2. Kontakte und Beziehungen, 3. KI und Anmeldung, 4. Oberfläche und Export, 5. Monica-Übernahme, 6. Probe mit beiden Apps, 7. Betrieb und Umzug (nur nach Freigabe).
+1. Abgleich, 2. Kontakte und Beziehungen, 3. KI und Anmeldung, 4. Oberfläche und Export, 5. Probe mit beiden Apps, 6. Betrieb und Umzug (nur nach Freigabe).

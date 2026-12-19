@@ -186,16 +186,6 @@ def bildart(bild: bytes) -> str | None:
 # --- Ändern ---------------------------------------------------------------
 
 
-def foto_setzen(text: str, bild: bytes) -> str:
-    karte = lesen(text)
-    karte.contents.pop("photo", None)
-    zeile = karte.add("photo")
-    zeile.value = bild
-    zeile.encoding_param = "b"
-    zeile.type_param = bildart(bild).removeprefix("image/").upper()
-    return karte.serialize()
-
-
 def anwenden(text: str | None, felder: dict) -> str:
     """Setzt nur die genannten Felder. Listen ersetzen den bisherigen Inhalt des Feldes."""
     felder = dict(felder)

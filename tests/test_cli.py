@@ -1,7 +1,6 @@
 import zipfile
 
 import pytest
-from test_monica import sicherung
 
 from kontakte.app import Einstellungen
 from kontakte.cli import main
@@ -14,20 +13,12 @@ UMGEBUNG = {
 }
 
 
-def test_probelauf_schreibt_nichts_erst_der_schalter(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("DATEN", str(tmp_path / "daten"))
-    datei = tmp_path / "monica.sql"
-    datei.write_text(sicherung())
-    main(["monica", str(datei)])
-    ausgabe = capsys.readouterr().out
-    assert "Kontakte: 3" in ausgabe and "Probelauf" in ausgabe
-    assert not (tmp_path / "daten").exists()
-
-    main(["monica", str(datei), "--schreiben"])
-    assert "Übernommen und geprüft" in capsys.readouterr().out
+def test_export_als_befehl(tmp_path, monkeypatch, verwaltung):
+    verwaltung.anlegen({"vorname": "Anna"}, "Test")
+    monkeypatch.setenv("DATEN", str(tmp_path))
     main(["export", str(tmp_path / "e.zip")])
     with zipfile.ZipFile(tmp_path / "e.zip") as z:
-        assert z.read("kontakte.vcf").decode().count("BEGIN:VCARD") == 3
+        assert z.read("kontakte.vcf").decode().count("BEGIN:VCARD") == 1
 
 
 def test_einstellungen():

@@ -46,13 +46,3 @@ Im Anmeldedienst (Authentik) braucht der Client:
 ### Sichern
 
 Alles liegt im Datenordner: die vCards unter `radicale/`, der Rest in `kontakte.sqlite`. Halte den Dienst für eine Dateisicherung kurz an. Ein Export enthält alle Kontakte, Zusatzangaben und Beziehungen, aber weder Verlauf noch Zugänge.
-
-## Aus Monica übernehmen
-
-Nötig ist eine Sicherung der Datenbank mit `mysqldump`. Der SQL-Export aus Monicas Oberfläche reicht nicht: Ihm fehlen die Labels und der Papierkorb-Vermerk.
-
-```sh
-kontakte monica monica.sql --fotos storage/app/public
-```
-
-Das ist ein Probelauf. Er nennt die Zahlen und alles, was nicht übernommen wird. Mit `--schreiben` wird übernommen und zur Kontrolle neu eingelesen. Nimm dafür einen leeren Datenordner und starte den Dienst erst danach. Bricht die Übernahme ab, lösche den Ordner und beginne neu.
