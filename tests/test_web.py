@@ -14,23 +14,22 @@ PNG = base64.b64decode(
 )
 
 
-@pytest.fixture
-def gast(server):
-    with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as c:
-        yield c
-
-
-@pytest.fixture
-def ich(gast):
-    antwort = gast.get("/anmelden")
-    assert antwort.status_code == 200 and antwort.url.path == "/"
-    return gast
-
-
 # --- Anmeldung ---
 
 
-@pytest.mark.parametrize("pfad", ["/", "/kontakt/a1", "/kontakt/a1/foto", "/verlauf", "/zugaenge", "/export"])
+@pytest.mark.parametrize(
+    "pfad",
+    [
+        "/",
+        "/neu",
+        "/kontakt/a1",
+        "/kontakt/a1/bearbeiten",
+        "/kontakt/a1/foto",
+        "/verlauf",
+        "/zugaenge",
+        "/export",
+    ],
+)
 def test_ohne_anmeldung_ist_nichts_zu_sehen(gast, verwaltung, pfad):
     verwaltung.anlegen({"vorname": "Geheimperson"}, "Test")
     antwort = gast.get(pfad, follow_redirects=False)
@@ -38,7 +37,17 @@ def test_ohne_anmeldung_ist_nichts_zu_sehen(gast, verwaltung, pfad):
     assert "Geheimperson" not in antwort.text
 
 
-@pytest.mark.parametrize("pfad", ["/kontakt/a1", "/zugaenge", "/verlauf/1/wiederherstellen"])
+@pytest.mark.parametrize(
+    "pfad",
+    [
+        "/neu",
+        "/kontakt/a1/bearbeiten",
+        "/kontakt/a1/loeschen",
+        "/kontakt/a1/foto",
+        "/zugaenge",
+        "/verlauf/1/wiederherstellen",
+    ],
+)
 def test_ohne_anmeldung_laesst_sich_nichts_aendern(gast, store, pfad):
     assert gast.post(pfad, data={"name": "x", "art": "api"}, follow_redirects=False).status_code == 303
     assert store.schluessel() == []
@@ -102,38 +111,6 @@ def test_kontakt_zeigt_daten_und_maskiert_html(ich, verwaltung):
 
 def test_unbekannter_kontakt_ergibt_404(ich):
     assert ich.get("/kontakt/gibtsnicht").status_code == 404
-
-
-def test_nachpflegen(ich, verwaltung):
-    uid = verwaltung.anlegen({"vorname": "Anna"}, "Test")
-    angaben = {
-        "stand": verwaltung.kontakt(uid)["stand"],
-        "kennengelernt": "Chor",
-        "notiz": "mag Tee",
-        "geschlecht": "w",
-        "verstorben": "ja",
-    }
-    assert ich.post(f"/kontakt/{uid}", data=angaben).status_code == 200
-    k = verwaltung.kontakt(uid)
-    assert (k["kennengelernt"], k["notiz"], k["geschlecht"], k["verstorben"]) == (
-        "Chor",
-        "mag Tee",
-        "w",
-        True,
-    )
-    del angaben["verstorben"]
-    ich.post(f"/kontakt/{uid}", data={**angaben, "stand": k["stand"]})
-    assert verwaltung.kontakt(uid)["verstorben"] is False
-
-
-def test_nachpflegen_mit_altem_stand_verliert_die_eingabe_nicht(ich, verwaltung):
-    uid = verwaltung.anlegen({"vorname": "Anna"}, "Test")
-    alt = verwaltung.kontakt(uid)["stand"]
-    verwaltung.aendern(uid, {"notiz": "vom Handy"}, None, "Test")
-    antwort = ich.post(f"/kontakt/{uid}", data={"stand": alt, "kennengelernt": "", "notiz": "mein Text"})
-    assert antwort.status_code == 409
-    assert "mein Text" in antwort.text and "vom Handy" in antwort.text
-    assert verwaltung.kontakt(uid)["notiz"] == "vom Handy"
 
 
 def test_beziehung_hinzufuegen_und_entfernen(ich, verwaltung):

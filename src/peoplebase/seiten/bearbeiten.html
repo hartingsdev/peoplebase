@@ -1,0 +1,90 @@
+{% extends "rahmen.html" %}
+{% set ueberschrift = k.name ~ " bearbeiten" if k else "Neuer Kontakt" %}
+{% block titel %}{{ ueberschrift }} · Peoplebase{% endblock %}
+
+{% macro feld(name, text, typ="text") %}
+<label>{{ text }} <input name="{{ name }}" type="{{ typ }}" value="{{ e[name] }}" autocomplete="off"></label>
+{% endmacro %}
+
+{% macro wertzeile(art, text, typ, z) %}
+<div class="zeile" data-zeile>
+  <label>{{ text }} <input name="{{ art }}_wert" type="{{ typ }}" value="{{ z.wert }}" autocomplete="off"></label>
+  <label>Art <input name="{{ art }}_label" list="labels" value="{{ z.label }}" autocomplete="off"></label>
+  <button type="button" class="leise" data-weg>Entfernen</button>
+</div>
+{% endmacro %}
+
+{% macro adresszeile(a) %}
+<div class="zeile" data-zeile>
+  <label>Straße <textarea name="adresse_strasse" rows="1">
+{{ a.strasse }}</textarea></label>
+  {% for teil, text in [("plz", "PLZ"), ("ort", "Ort"), ("land", "Land"), ("zusatz", "Adresszusatz"), ("postfach", "Postfach"), ("region", "Region")] %}
+  <label>{{ text }} <input name="adresse_{{ teil }}" value="{{ a[teil] }}" autocomplete="off"></label>
+  {% endfor %}
+  <label>Art <input name="adresse_label" list="labels" value="{{ a.label }}" autocomplete="off"></label>
+  <button type="button" class="leise" data-weg>Entfernen</button>
+</div>
+{% endmacro %}
+
+{% set leere_zeile = {"wert": "", "label": ""} %}
+{% set leere_adresse = {"strasse": "", "plz": "", "ort": "", "land": "", "zusatz": "", "postfach": "", "region": "", "label": ""} %}
+
+{% block inhalt %}
+<h1>{{ ueberschrift }}</h1>
+{% if fehler %}<p class="warnung" role="alert">{{ fehler }} Es ist noch nichts gespeichert.</p>{% endif %}
+{% if anders %}
+<div class="warnung" role="alert">
+  <p>Dieser Kontakt wurde inzwischen woanders geändert. Deine Eingabe steht noch im Formular, ist aber nicht gespeichert. Speichern ersetzt die folgenden Werte.</p>
+  <dl>{% for name, wert in anders %}<dt>{{ name }}</dt><dd>{{ wert }}</dd>{% endfor %}</dl>
+</div>
+{% endif %}
+
+<form id="kontaktformular" class="felder" method="post">
+  {% if k %}<input type="hidden" name="stand" value="{{ k.stand }}">{% endif %}
+  {{ feld("vorname", "Vorname") }}
+  {{ feld("zweiter_vorname", "Zweiter Vorname") }}
+  {{ feld("nachname", "Nachname") }}
+  {{ feld("spitzname", "Spitzname") }}
+  {{ feld("firma", "Firma") }}
+  {{ feld("beruf", "Beruf") }}
+
+  {% for art, titel, text, typ, liste in [("telefon", "Telefon", "Nummer", "tel", e.telefone), ("email", "E-Mail", "E-Mail-Adresse", "email", e.emails)] %}
+  <fieldset>
+    <legend>{{ titel }}</legend>
+    <div id="zeilen-{{ art }}">{% for z in liste or [leere_zeile] %}{{ wertzeile(art, text, typ, z) }}{% endfor %}</div>
+    <button type="button" class="leise" data-mehr="{{ art }}">{{ titel }} hinzufügen</button>
+    <template id="vorlage-{{ art }}">{{ wertzeile(art, text, typ, leere_zeile) }}</template>
+  </fieldset>
+  {% endfor %}
+
+  <fieldset>
+    <legend>Adresse</legend>
+    <div id="zeilen-adresse">{% for a in e.adressen or [leere_adresse] %}{{ adresszeile(a) }}{% endfor %}</div>
+    <button type="button" class="leise" data-mehr="adresse">Adresse hinzufügen</button>
+    <template id="vorlage-adresse">{{ adresszeile(leere_adresse) }}</template>
+  </fieldset>
+
+  <fieldset>
+    <legend>Geburtstag</legend>
+    <div class="zeile">
+      <label>Tag <input name="tag" inputmode="numeric" maxlength="2" value="{{ e.tag }}" autocomplete="off"></label>
+      <label>Monat <select name="monat"><option value=""></option>{% for nummer, name in monate %}<option value="{{ nummer }}"{% if e.monat == nummer|string %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+      <label>Jahr, falls bekannt <input name="jahr" inputmode="numeric" maxlength="4" value="{{ e.jahr }}" autocomplete="off"></label>
+    </div>
+  </fieldset>
+
+  <label>Woher kennt ihr euch? <textarea name="kennengelernt" rows="2">
+{{ e.kennengelernt }}</textarea></label>
+  <label>Notiz, auch am Handy und in eM Client sichtbar <textarea name="notiz" rows="4">
+{{ e.notiz }}</textarea></label>
+  <label>Geschlecht, für Bezeichnungen wie Onkel oder Tante
+    <select name="geschlecht">{% for wert, name in [("", "keine Angabe"), ("w", "weiblich"), ("m", "männlich"), ("d", "divers")] %}<option value="{{ wert }}"{% if e.geschlecht == wert %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label class="haken"><input type="checkbox" name="verstorben" value="ja"{% if e.verstorben %} checked{% endif %}> verstorben</label>
+
+  <datalist id="labels">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>
+  <div class="zeile">
+    <button type="submit">Speichern</button>
+    <a href="{% if k %}/kontakt/{{ k.uid|kennung }}{% else %}/{% endif %}">Abbrechen</a>
+  </div>
+</form>
+{% endblock %}

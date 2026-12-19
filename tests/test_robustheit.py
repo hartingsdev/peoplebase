@@ -4,7 +4,7 @@ import base64
 
 import httpx
 import pytest
-from hilfen import BUCH, Geraet, feld, vcard
+from hilfen import BUCH, Geraet, feld, formular, vcard
 
 from peoplebase.dav import Dav
 from peoplebase.vcard import Ungueltig, als_dict, anwenden, lesen
@@ -177,8 +177,8 @@ def test_kontakte_mit_ungewoehnlicher_kennung_lassen_sich_im_browser_pflegen(ser
     with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as ich:
         (adresse,) = re.findall(r'href="(/kontakt/[^"]+)"', ich.get("/anmelden").text)
         assert "Anna Muster" in ich.get(adresse).text
-        angaben = {"stand": verwaltung.kontakt(uid)["stand"], "notiz": "x"}
-        assert ich.post(adresse, data=angaben).status_code == 200
+        angaben = formular(ich.get(adresse + "/bearbeiten").text) | {"notiz": "x"}
+        assert ich.post(adresse + "/bearbeiten", data=angaben).status_code == 200
     assert verwaltung.kontakt(uid)["notiz"] == "x"
 
 

@@ -11,6 +11,8 @@
   </div>
 </div>
 
+<p><a class="knopf" href="/kontakt/{{ k.uid|kennung }}/bearbeiten">Bearbeiten</a></p>
+
 <div class="spalten">
 <section aria-labelledby="daten">
   <h2 id="daten">Adressbuch</h2>
@@ -22,7 +24,6 @@
     {% if k.geburtstag %}<dt>Geburtstag</dt><dd>{{ k.geburtstag|datum }}{% if not k.verstorben and (k.geburtstag|alter) is not none %} ({{ k.geburtstag|alter }} Jahre){% endif %}</dd>{% endif %}
   </dl>
   {% if not (k.telefone or k.emails or k.adressen or k.geburtstag) %}<p>Noch keine Angaben.</p>{% endif %}
-  <p class="hinweis">Diese Angaben änderst du am Handy, in eM Client oder über deine KI.</p>
 </section>
 
 <section aria-labelledby="beziehungen">
@@ -48,28 +49,22 @@
 </div>
 
 <section aria-labelledby="dazu">
-  <h2 id="dazu">Nachpflegen</h2>
-  <p class="hinweis">Die Notiz erscheint auch am Handy und in eM Client, alles andere nur hier.</p>
-  {% set e = eingabe or k %}
-  {% if eingabe %}
-  <div class="warnung" role="alert">
-    <p>Dieser Kontakt wurde inzwischen woanders geändert. Deine Eingabe steht noch im Formular, ist aber nicht gespeichert.</p>
-    <p>Gespeichert ist zurzeit: Woher: „{{ k.kennengelernt }}“, Notiz: „{{ k.notiz }}“. Speichern ersetzt das.</p>
-  </div>
-  {% endif %}
-  <form class="felder" method="post" action="/kontakt/{{ k.uid|kennung }}">
-    <input type="hidden" name="stand" value="{{ k.stand }}">
-    <label>Woher kenne ich {{ k.vorname or k.name }}?
-      <textarea name="kennengelernt" rows="2">{{ e.kennengelernt }}</textarea></label>
-    <label>Notiz
-      <textarea name="notiz" rows="4">{{ e.notiz }}</textarea></label>
-    <div class="reihe">
-      <label>Geschlecht
-        <select name="geschlecht">{% for wert, name in [("", "keine Angabe"), ("w", "weiblich"), ("m", "männlich"), ("d", "divers")] %}<option value="{{ wert }}"{% if e.geschlecht == wert %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-      <label class="haken"><input type="checkbox" name="verstorben" value="ja"{% if e.verstorben %} checked{% endif %}> verstorben</label>
-    </div>
-    <button>Speichern</button>
+  <h2 id="dazu">Persönliches</h2>
+  <dl>
+    {% if k.kennengelernt %}<dt>Woher</dt><dd class="text">{{ k.kennengelernt }}</dd>{% endif %}
+    {% if k.notiz %}<dt>Notiz</dt><dd class="text">{{ k.notiz }}</dd>{% endif %}
+    {% if k.geschlecht %}<dt>Geschlecht</dt><dd>{{ {"w": "weiblich", "m": "männlich", "d": "divers"}[k.geschlecht] }}</dd>{% endif %}
+  </dl>
+  {% if not (k.kennengelernt or k.notiz) %}<p>Woher kennst du {{ k.vorname or k.name }}? <a href="/kontakt/{{ k.uid|kennung }}/bearbeiten">Eintragen</a></p>{% endif %}
+</section>
+
+<section aria-labelledby="foto">
+  <h2 id="foto">Foto</h2>
+  <form class="satz" method="post" enctype="multipart/form-data" action="/kontakt/{{ k.uid|kennung }}/foto">
+    <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" required aria-label="Foto auswählen">
+    <button>Hochladen</button>
   </form>
+  {% if k.foto %}<form method="post" action="/kontakt/{{ k.uid|kennung }}/foto"><button class="leise" name="entfernen" value="ja">Foto entfernen</button></form>{% endif %}
 </section>
 
 <section aria-labelledby="verlauf">
@@ -77,4 +72,10 @@
   <ul class="verlauf">{% for v in verlauf %}<li><div>{{ v.text }} <small>{{ v.zeit|zeitpunkt }}, {{ v.wer }}</small></div></li>{% endfor %}</ul>
   <p><a href="/verlauf">Zum ganzen Verlauf</a></p>
 </section>
+
+<details>
+  <summary>Kontakt löschen</summary>
+  <p>{{ k.name }} verschwindet auch am Handy und in eM Client. Über den Verlauf lässt sich das zurücknehmen.</p>
+  <form method="post" action="/kontakt/{{ k.uid|kennung }}/loeschen"><button>{{ k.name }} löschen</button></form>
+</details>
 {% endblock %}

@@ -63,3 +63,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .warnung, .neu { background: var(--warnung); border-radius: .5rem; padding: 1rem 1.25rem; margin-bottom: 1rem; overflow-wrap: anywhere; }
 .neu { background: var(--flaeche); border: 2px solid var(--akzent); }
 code { font-size: 1.05em; user-select: all; overflow-wrap: anywhere; }
+.text { white-space: pre-line; }
+.zeile { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-bottom: .5rem; width: 100%; }
+.zeile label { flex: 1 1 9rem; width: auto; }
+fieldset { border: 1px solid var(--linie); border-radius: .5rem; width: 100%; }

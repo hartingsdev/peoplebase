@@ -2,6 +2,7 @@
 
 import re
 import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 
 import httpx
 
@@ -82,3 +83,55 @@ def feld(text, name):
     """Wert der ersten Zeile eines Feldes in einer vCard oder einem Termin."""
     treffer = re.search(rf"^(?:item\d+\.)?{name}[^:\r\n]*:(.*?)\r?$", text, re.MULTILINE)
     return treffer and treffer[1]
+
+
+class _Formular(HTMLParser):
+    """Liest, was ein Browser aus dem Bearbeiten-Formular (id="kontaktformular") abschicken würde."""
+
+    def __init__(self):
+        super().__init__()
+        self.werte, self.drin, self.vorlage, self.text, self.auswahl = {}, False, 0, None, None
+
+    def _merken(self, name, wert):
+        if self.drin and not self.vorlage and name:
+            self.werte.setdefault(name, []).append(wert)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "form":
+            self.drin = a.get("id") == "kontaktformular"
+        elif tag == "template":
+            self.vorlage += 1
+        elif tag == "input" and (a.get("type") not in ("checkbox", "radio") or "checked" in a):
+            if a.get("type") not in ("submit", "file"):
+                self._merken(a.get("name"), a.get("value") or "")
+        elif tag == "textarea":
+            self.text = (a.get("name"), [])
+        elif tag == "select":
+            self.auswahl = [a.get("name"), None]
+        elif tag == "option" and self.auswahl and ("selected" in a or self.auswahl[1] is None):
+            self.auswahl[1] = a.get("value") or ""
+
+    def handle_data(self, data):
+        if self.text:
+            self.text[1].append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.drin = False
+        elif tag == "template":
+            self.vorlage -= 1
+        elif tag == "textarea" and self.text:
+            # Den ersten Zeilenumbruch nach <textarea> verschluckt der Browser.
+            self._merken(self.text[0], "".join(self.text[1]).removeprefix("\n"))
+            self.text = None
+        elif tag == "select" and self.auswahl:
+            self._merken(*self.auswahl)
+            self.auswahl = None
+
+
+def formular(seite: str) -> dict[str, list[str]]:
+    leser = _Formular()
+    leser.feed(seite)
+    assert leser.werte, "Kein Formular gefunden"
+    return leser.werte

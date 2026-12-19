@@ -1,7 +1,7 @@
 """Verhalten mit Karten, wie eM Client 11 sie wirklich schreibt (aus der Probe vom 19.12.2026)."""
 
 import httpx
-from hilfen import BUCH, feld
+from hilfen import BUCH, feld, formular
 
 from peoplebase.vcard import als_dict, anwenden, lesen
 
@@ -27,9 +27,10 @@ def test_notiz_aus_em_client_erscheint_im_browser_und_umgekehrt(server, pc, verw
     pc.put("a1.vcf", KARTE, neu=True)
     with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as ich:
         ich.get("/anmelden")
-        assert ">Test</textarea>" in ich.get("/kontakt/a1").text
-        angaben = {"stand": verwaltung.kontakt("a1")["stand"], "notiz": "Test 1234\r\nZeile; zwei, drei"}
-        ich.post("/kontakt/a1", data=angaben)
+        assert "Test" in ich.get("/kontakt/a1").text
+        angaben = formular(ich.get("/kontakt/a1/bearbeiten").text)
+        assert angaben["notiz"] == ["Test"]
+        ich.post("/kontakt/a1/bearbeiten", data=angaben | {"notiz": "Test 1234\r\nZeile; zwei, drei"})
     assert feld(pc.get(BUCH + "a1.vcf").text, "NOTE") == "Test 1234\\nZeile\\; zwei\\, drei"
     assert verwaltung.kontakt("a1")["notiz"] == "Test 1234\nZeile; zwei, drei"
 

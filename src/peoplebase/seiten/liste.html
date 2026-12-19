@@ -1,5 +1,7 @@
 {% extends "rahmen.html" %}
 {% block inhalt %}
+{% if hinweis %}<p class="neu" role="status">{{ hinweis }} <a href="/verlauf">Im Verlauf zurücknehmen</a></p>{% endif %}
+<p><a class="knopf" href="/neu">Neuer Kontakt</a></p>
 <form class="suche" role="search">
   <input type="search" name="suche" value="{{ suche }}" placeholder="Name, Nummer, Ort, woher …" aria-label="Kontakte durchsuchen">
   <button>Suchen</button>
@@ -29,7 +31,7 @@
   {% elif suche %}
   <p>Zu „{{ suche }}“ gibt es keinen Kontakt. <a href="/">Alle zeigen</a></p>
   {% else %}
-  <p>Noch keine Kontakte. Verbinde unter <a href="/zugaenge">Zugänge</a> dein Handy oder eM Client und lege dort den ersten an.</p>
+  <p>Noch keine Kontakte. <a href="/neu">Lege den ersten an</a> oder verbinde unter <a href="/zugaenge">Zugänge</a> dein Handy oder eM Client.</p>
   {% endif %}
 </section>
 {% endblock %}

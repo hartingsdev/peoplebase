@@ -221,6 +221,18 @@ def anwenden(text: str | None, felder: dict) -> str:
     return karte.serialize()
 
 
+def foto_setzen(text: str, bild: bytes | None) -> str:
+    """`bild` ist ein JPEG, None entfernt das Foto."""
+    karte = lesen(text)
+    karte.contents.pop("photo", None)
+    if bild:
+        zeile = karte.add("photo")
+        zeile.value = bild
+        zeile.encoding_param = "b"
+        zeile.type_param = "JPEG"
+    return karte.serialize()
+
+
 def pruefen(feld: str, wert, mehrzeilig: bool = False) -> str:
     wert = str(wert or "").replace("\r\n", "\n").strip()
     if mehrzeilig:

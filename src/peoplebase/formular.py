@@ -1,0 +1,78 @@
+"""Übersetzt zwischen einem Kontakt und dem Bearbeiten-Formular."""
+
+from itertools import zip_longest
+
+from .vcard import Ungueltig
+
+TEXTE = (
+    "vorname",
+    "zweiter_vorname",
+    "nachname",
+    "spitzname",
+    "firma",
+    "beruf",
+    "kennengelernt",
+    "notiz",
+    "geschlecht",
+)
+ADRESSTEILE = ("strasse", "zusatz", "postfach", "plz", "ort", "region", "land", "label")
+
+
+def aus_kontakt(k: dict) -> dict:
+    """Die Werte, mit denen das Formular vorbelegt wird."""
+    jahr, monat, tag = "", "", ""
+    if k["geburtstag"]:
+        jahr, monat, tag = k["geburtstag"][:-6].strip("-"), k["geburtstag"][-5:-3], k["geburtstag"][-2:]
+    return {
+        **{f: k[f] for f in TEXTE},
+        "tag": tag.lstrip("0"),
+        "monat": monat.lstrip("0"),
+        "jahr": jahr,
+        "verstorben": k["verstorben"],
+        "telefone": k["telefone"],
+        "emails": k["emails"],
+        "adressen": k["adressen"],
+    }
+
+
+LEER = aus_kontakt(
+    {**dict.fromkeys(TEXTE, ""), "geburtstag": "", "verstorben": False}
+    | {"telefone": [], "emails": [], "adressen": []}
+)
+
+
+def aus_formular(f) -> dict:
+    """Die Eingabe, wie sie ist. So lässt sie sich bei einem Fehler unverändert wieder anzeigen."""
+
+    def zeilen(art: str, teile: tuple) -> list[dict]:
+        spalten = [[w.strip() for w in f.getlist(f"{art}_{t}")] for t in teile]
+        alle = [dict(zip(teile, werte, strict=True)) for werte in zip_longest(*spalten, fillvalue="")]
+        # Ein Label allein ist noch kein Eintrag.
+        return [z for z in alle if any(w for t, w in z.items() if t != "label")]
+
+    adressen = zeilen("adresse", ADRESSTEILE)
+    for a in adressen:
+        a["strasse"] = a["strasse"].replace("\r\n", "\n")
+    return {
+        **{t: f.get(t, "").replace("\r\n", "\n").strip() for t in (*TEXTE, "tag", "monat", "jahr")},
+        "verstorben": f.get("verstorben") == "ja",
+        "telefone": zeilen("telefon", ("wert", "label")),
+        "emails": zeilen("email", ("wert", "label")),
+        "adressen": adressen,
+    }
+
+
+def felder(eingabe: dict) -> dict:
+    """Die Eingabe als Felder für die Verwaltung."""
+    rest = {f: w for f, w in eingabe.items() if f not in ("tag", "monat", "jahr")}
+    return {**rest, "geburtstag": _geburtstag(eingabe["tag"], eingabe["monat"], eingabe["jahr"])}
+
+
+def _geburtstag(tag: str, monat: str, jahr: str) -> str:
+    if not (tag or monat or jahr):
+        return ""
+    if not (tag.isdecimal() and monat.isdecimal()):
+        raise Ungueltig("Der Geburtstag braucht Tag und Monat. Das Jahr darf fehlen.")
+    if jahr and not (jahr.isdecimal() and len(jahr) == 4):
+        raise Ungueltig("Das Geburtsjahr braucht vier Ziffern. Es darf auch fehlen.")
+    return f"{jahr or '-'}-{int(monat):02}-{int(tag):02}"

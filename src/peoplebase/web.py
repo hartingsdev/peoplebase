@@ -9,20 +9,23 @@ from zoneinfo import ZoneInfo
 import httpx
 from jinja2 import Environment, PackageLoader, StrictUndefined
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import MutableHeaders
+from starlette.datastructures import FormData, MutableHeaders
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from . import beziehungen as bez
+from . import formular
 from .auth import AnmeldungFehlgeschlagen, Oidc, Pruefer
 from .dav import BENUTZER, Konflikt
-from .service import NichtGefunden, Verwaltung
+from .service import BEZEICHNUNGEN, NichtGefunden, Verwaltung
 from .store import Store
 from .vcard import Ungueltig, bildart
 
 SITZUNGSDAUER = timedelta(days=30)
+WER = "Weboberfläche"
+GROESSTES_FOTO = 20_000_000
 ZEITZONE = ZoneInfo("Europe/Berlin")
 MONATE = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
 KOPF = {
@@ -77,6 +80,19 @@ def datum(wert: str) -> str:
     return f"{int(wert[-2:])}. {MONATE[int(wert[-5:-3]) - 1]}{jahr}"
 
 
+def als_text(feld: str, wert) -> str:
+    """Ein gespeicherter Wert in einer Zeile, für den Vergleich nach einer Änderung von woanders."""
+    if feld == "geburtstag":
+        wert = wert and datum(wert)
+    elif feld == "geschlecht":
+        wert = {"w": "weiblich", "m": "männlich", "d": "divers"}.get(wert, "")
+    elif isinstance(wert, bool):
+        wert = "ja" if wert else "nein"
+    elif isinstance(wert, list):
+        wert = "; ".join(", ".join(t for t in e.values() if t) for e in wert)
+    return wert or "leer"
+
+
 def zeitpunkt(wert: str | None) -> str:
     if not wert:
         return "noch nie"
@@ -128,11 +144,14 @@ def routen(
         async def endpunkt(request):
             if not angemeldet(request):
                 return zurueck("/anmelden")
-            formular = {}
+            f = FormData()
             if request.method == "POST":
-                formular = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+                if int(request.headers.get("content-length", 0)) > GROESSTES_FOTO:
+                    return meldung("Die Datei ist zu groß, möglich sind 20 MB.", 413)
+                werte = (await request.form()).multi_items()
+                f = FormData([(k, w if isinstance(w, str) else await w.read()) for k, w in werte])
             try:
-                return await run_in_threadpool(funktion, request, formular)
+                return await run_in_threadpool(funktion, request, f)
             except NichtGefunden as fehler:
                 return meldung(str(fehler), 404)
             except Konflikt as fehler:
@@ -188,44 +207,82 @@ def routen(
             kontakte=verwaltung.liste(suche),
             suche=suche,
             geburtstage=[] if suche else verwaltung.geburtstage(30),
+            hinweis=request.session.pop("hinweis", None),
         )
 
-    def kontaktseite(uid: str, status: int = 200, eingabe: dict | None = None):
-        k = verwaltung.kontakt(uid)
+    def kontakt(request, _):
+        uid = uid_aus(request.path_params["uid"])
         return seite(
             "kontakt.html",
-            status,
-            k=k,
-            eingabe=eingabe,
+            k=verwaltung.kontakt(uid),
             andere=[a for a in verwaltung.liste() if a["uid"] != uid],
             arten=[(art, bez.bezeichnung(art)) for art in bez.ARTEN],
             verlauf=verwaltung.verlauf(uid, 10),
         )
 
-    def kontakt(request, _):
-        return kontaktseite(uid_aus(request.path_params["uid"]))
+    def formularseite(k: dict | None, eingabe: dict, status: int = 200, fehler: str = "", anders=()):
+        return seite(
+            "bearbeiten.html",
+            status,
+            k=k,
+            e=eingabe,
+            fehler=fehler,
+            anders=anders,
+            monate=list(enumerate(MONATE, 1)),
+            labels=["Mobil", "Privat", "Arbeit", "Fax"],
+        )
 
-    def nachpflegen(request, f):
-        uid = uid_aus(request.path_params["uid"])
-        angaben = {
-            "kennengelernt": f.get("kennengelernt", ""),
-            "notiz": f.get("notiz", ""),
-            "geschlecht": f.get("geschlecht", ""),
-            "verstorben": f.get("verstorben") == "ja",
-        }
+    def neu(request, f):
+        if request.method == "GET":
+            return formularseite(None, formular.LEER)
+        eingabe = formular.aus_formular(f)
         try:
-            verwaltung.aendern(uid, angaben, f["stand"], "Weboberfläche")
+            uid = verwaltung.anlegen(formular.felder(eingabe), WER)
+        except Ungueltig as fehler:
+            return formularseite(None, eingabe, 400, str(fehler))
+        return zurueck(f"/kontakt/{kennung(uid)}")
+
+    def bearbeiten(request, f):
+        uid = uid_aus(request.path_params["uid"])
+        k = verwaltung.kontakt(uid)
+        if request.method == "GET":
+            return formularseite(k, formular.aus_kontakt(k))
+        eingabe = formular.aus_formular(f)
+        try:
+            felder = formular.felder(eingabe)
+            verwaltung.aendern(uid, felder, f["stand"], WER)
+        except Ungueltig as fehler:
+            # Der alte Stand bleibt im Formular, sonst fiele eine Änderung von woanders nicht mehr auf.
+            return formularseite({**k, "stand": f["stand"]}, eingabe, 400, str(fehler))
         except Konflikt:
-            return kontaktseite(uid, 409, angaben)
+            k = verwaltung.kontakt(uid)
+            anders = [(BEZEICHNUNGEN[x], als_text(x, k[x])) for x in felder if k[x] != felder[x]]
+            return formularseite(k, eingabe, 409, anders=anders)
+        return zurueck(f"/kontakt/{kennung(uid)}")
+
+    def loeschen(request, _):
+        uid = uid_aus(request.path_params["uid"])
+        name = verwaltung.kontakt(uid)["name"]
+        verwaltung.loeschen(uid, WER)
+        request.session["hinweis"] = f"{name} ist gelöscht."
+        return zurueck("/")
+
+    def foto_setzen(request, f):
+        uid = uid_aus(request.path_params["uid"])
+        if f.get("entfernen") == "ja":
+            verwaltung.foto_setzen(uid, None, WER)
+        else:
+            bild = f.get("foto")
+            verwaltung.foto_setzen(uid, bild if isinstance(bild, bytes) else b"", WER)
         return zurueck(f"/kontakt/{kennung(uid)}")
 
     def beziehung_neu(request, f):
         uid = uid_aus(request.path_params["uid"])
-        verwaltung.beziehung_setzen(f["person"], f["art"], uid, "Weboberfläche")
+        verwaltung.beziehung_setzen(f["person"], f["art"], uid, WER)
         return zurueck(f"/kontakt/{kennung(uid)}#beziehungen")
 
     def beziehung_weg(request, _):
-        verwaltung.beziehung_entfernen(request.path_params["nummer"], "Weboberfläche")
+        verwaltung.beziehung_entfernen(request.path_params["nummer"], WER)
         return zurueck(f"/kontakt/{request.path_params['uid']}#beziehungen")
 
     def foto(request, _):
@@ -239,7 +296,7 @@ def routen(
         return seite("verlauf.html", verlauf=verwaltung.verlauf())
 
     def wiederherstellen(request, _):
-        verwaltung.wiederherstellen(request.path_params["nummer"], "Weboberfläche")
+        verwaltung.wiederherstellen(request.path_params["nummer"], WER)
         return zurueck("/verlauf")
 
     def zugangsseite(neu: dict | None = None):
@@ -278,9 +335,12 @@ def routen(
         Route("/anmelden/zurueck", rueckkehr),
         Route("/abmelden", abmelden, methods=["POST"]),
         Route("/", geschuetzt(start)),
+        Route("/neu", geschuetzt(neu), methods=["GET", "POST"]),
         Route(uid, geschuetzt(kontakt)),
-        Route(uid, geschuetzt(nachpflegen), methods=["POST"]),
+        Route(uid + "/bearbeiten", geschuetzt(bearbeiten), methods=["GET", "POST"]),
+        Route(uid + "/loeschen", geschuetzt(loeschen), methods=["POST"]),
         Route(uid + "/foto", geschuetzt(foto)),
+        Route(uid + "/foto", geschuetzt(foto_setzen), methods=["POST"]),
         Route(uid + "/beziehung", geschuetzt(beziehung_neu), methods=["POST"]),
         Route(uid + "/beziehung/{nummer:int}/entfernen", geschuetzt(beziehung_weg), methods=["POST"]),
         Route("/verlauf", geschuetzt(verlauf)),

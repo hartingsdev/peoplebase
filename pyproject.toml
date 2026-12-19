@@ -9,6 +9,7 @@ dependencies = [
     "itsdangerous",
     "jinja2",
     "mcp>=2.4,<3",
+    "pillow>=13.0.0",
     "pyjwt[crypto]",
     "python-multipart",
     "radicale>=3.9.3,<3.10",

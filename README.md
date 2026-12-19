@@ -1,6 +1,6 @@
 # Peoplebase
 
-Kleine Kontaktverwaltung für eine Person: Kontakte, Geburtstage, Beziehungen und woher man sich kennt. Kontakte pflegst du am Handy (DAVx5) oder in eM Client, Beziehungen und Notizen im Browser, und eine KI kann alles davon.
+Kleine Kontaktverwaltung für eine Person: Kontakte, Geburtstage, Beziehungen und woher man sich kennt. Kontakte pflegst du am Handy (DAVx5) in eM Client oder im Browser, Beziehungen im Browser, und eine KI kann alles davon.
 
 Was sie können soll und wie sie aufgebaut ist, steht in [docs/anforderungen-und-plan.md](docs/anforderungen-und-plan.md). Die Probe mit den echten Apps steht in [docs/geraeteprobe.md](docs/geraeteprobe.md).
 

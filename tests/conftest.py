@@ -5,6 +5,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+import httpx
 import pytest
 import uvicorn
 
@@ -93,3 +94,16 @@ def server(einstellungen, dav, store):
 
     with _laeuft(anwendung(einstellungen, dav, store), int(einstellungen.origin.rsplit(":", 1)[1])):
         yield einstellungen.origin
+
+
+@pytest.fixture
+def gast(server):
+    with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as c:
+        yield c
+
+
+@pytest.fixture
+def ich(gast):
+    antwort = gast.get("/anmelden")
+    assert antwort.status_code == 200 and antwort.url.path == "/"
+    return gast

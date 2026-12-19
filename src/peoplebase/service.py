@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from . import beziehungen as bez
 from . import vcard
 from .dav import Dav, Konflikt
+from .fotos import verkleinern
 from .store import LEER, Store, als_json
 from .vcard import Ungueltig
 
@@ -172,6 +173,14 @@ class Verwaltung:
                 self.dav.speichern(uid, vcard.anwenden(k["_text"], felder), k["_etag"], wer)
             self.store.zusatz_setzen(uid, {**{f: k[f] for f in LEER}, **zusatz}, wer)
             return self.kontakt(uid)
+
+    def foto_setzen(self, uid: str, bild: bytes | None, wer: str) -> None:
+        klein = verkleinern(bild) if bild is not None else None
+        with self.dav.sperre:
+            karte = self.dav.karten().get(uid)
+            if karte is None:
+                raise NichtGefunden("Diesen Kontakt gibt es nicht.")
+            self.dav.speichern(uid, vcard.foto_setzen(karte[2], klein), karte[1], wer)
 
     @staticmethod
     def _aufteilen(felder: dict) -> tuple[dict, dict]:

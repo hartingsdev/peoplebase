@@ -12,6 +12,7 @@ Kontakte entstehen dort, wo man gerade ist, oft am Handy. Am Desktop pflegt man 
 - Keine Erinnerungen in der ersten Version (Entscheidung vom 19.12.2026; vorher eine Muss-Anforderung).
 - Technik nach Eignung, nicht nach anderen Projekten. Selbst bauen ist erlaubt, wo es besser passt als Zurechtbiegen.
 - Keine Übernahme aus Monica als Teil der Software (Entscheidung vom 19.12.2026; vorher eine Muss-Anforderung).
+- Alles an einem Kontakt lässt sich auch im Browser bearbeiten (19.12.2026).
 - KI-Zugriff ist Teil des Kerns. Anmeldung mit OAuth, dazu App-Passwörter und API-Schlüssel.
 - Testgetriebene Entwicklung.
 
@@ -29,7 +30,7 @@ Dazu: „Woher kenne ich die Person“, Notiz, Geschlecht, verstorben.
 
 ## Nicht in dieser Version
 
-Erinnerungen, Kontaktdaten im Browser bearbeiten, mehrere Benutzer, alles Weitere aus Monica.
+Erinnerungen, mehrere Benutzer, alles Weitere aus Monica.
 
 ## Aufbau (Entscheidungen des Entwicklers)
 
@@ -41,6 +42,7 @@ Ein Python-Dienst, ein Datenordner.
 | `dav.py` | Prüft App-Passwörter, protokolliert jede Änderung, gleicht den Geburtstagskalender ab. |
 | `vcard.py` | Liest und ändert vCards, ohne unbekannte Felder anzutasten. |
 | `store.py` (SQLite) | Beziehungen, Zusatzangaben, Verlauf, Schlüssel. |
+| `formular.py`, `fotos.py` | Bearbeiten-Formular und Verkleinern hochgeladener Fotos. |
 | `service.py` | Alle Aktionen. Web und KI benutzen dieselben. |
 | `ki.py` | MCP-Schnittstelle unter `/mcp`. |
 | `web.py`, `auth.py` | Oberfläche und Anmeldung über OpenID Connect. |
