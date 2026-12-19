@@ -39,8 +39,14 @@ class NichtGefunden(LookupError):
     pass
 
 
-def _suchform(text: str) -> str:
-    zerlegt = unicodedata.normalize("NFKD", text.casefold())
+# Diese Buchstaben zerlegt Unicode nicht in Grundbuchstabe und Zeichen.
+GRUNDBUCHSTABEN = str.maketrans(
+    {"ł": "l", "ø": "o", "đ": "d", "ð": "d", "þ": "th", "æ": "ae", "œ": "oe", "ı": "i"}
+)
+
+
+def suchform(text: str) -> str:
+    zerlegt = unicodedata.normalize("NFKD", text.casefold()).translate(GRUNDBUCHSTABEN)
     return "".join(z for z in zerlegt if not unicodedata.combining(z))
 
 
@@ -73,16 +79,16 @@ class Verwaltung:
             werte = [k[f] for f in (*vcard.NAMEN, *vcard.EINFACH, "name", "kennengelernt", "notiz")]
             werte += [e["wert"] for f in ("telefone", "emails") for e in k[f]]
             werte += [w for a in k["adressen"] for w in a.values()]
-            heuhaufen = _suchform(" ".join(werte))
+            heuhaufen = suchform(" ".join(werte))
             nummern = " ".join(
                 re.sub(r"\D", "", form)
                 for t in k["telefone"]
                 for form in (t["wert"], t["wert"].replace("(0)", ""))
             )
-            worte = _suchform(suche).split()
+            worte = suchform(suche).split()
             if all(w in heuhaufen or (w.isdigit() and w in nummern) for w in worte):
                 treffer.append(self._oeffentlich(k))
-        return sorted(treffer, key=lambda k: _suchform(k["name"]))
+        return sorted(treffer, key=lambda k: suchform(k["name"]))
 
     def kontakt(self, uid: str) -> dict:
         alle = self._alle()
@@ -108,7 +114,7 @@ class Verwaltung:
                     }
                 )
         reihenfolge = list(bez.ARTEN)
-        liste.sort(key=lambda b: (reihenfolge.index(b["art"]), _suchform(b["name"])))
+        liste.sort(key=lambda b: (reihenfolge.index(b["art"]), suchform(b["name"])))
         return {**self._oeffentlich(alle[uid]), "beziehungen": liste}
 
     def foto(self, uid: str) -> bytes | None:
@@ -137,7 +143,7 @@ class Verwaltung:
                         "wird": None if ohne_jahr else wann.year - int(k["geburtstag"][:4]),
                     }
                 )
-        return sorted(ergebnis, key=lambda g: (g["in_tagen"], _suchform(g["name"])))
+        return sorted(ergebnis, key=lambda g: (g["in_tagen"], suchform(g["name"])))
 
     @staticmethod
     def _oeffentlich(k: dict) -> dict:
@@ -264,7 +270,7 @@ class Verwaltung:
 
     def export(self) -> bytes:
         alle = self._alle()
-        kontakte = sorted(alle.values(), key=lambda k: _suchform(k["name"]))
+        kontakte = sorted(alle.values(), key=lambda k: suchform(k["name"]))
         daten = {
             "kontakte": [{f: w for f, w in self._oeffentlich(k).items() if f != "stand"} for k in kontakte],
             "beziehungen": [
@@ -290,7 +296,9 @@ def _am(jahr: int, monat: int, tag: int) -> date:
 def _beschreibung(e: dict, namen: dict) -> str:
     if e["art"] == "beziehung":
         b = json.loads(e["vorher"] or e["nachher"])
-        satz = f"{namen.get(b['a'], '?')} ist {bez.bezeichnung(b['art'])} von {namen.get(b['b'], '?')}"
+        a, art, von = namen.get(b["a"], "?"), bez.bezeichnung(b["art"]), namen.get(b["b"], "?")
+        gegenseitig = bez.gegenrichtung(b["art"]) == b["art"]
+        satz = f"{a} und {von} ({art[0].lower()}{art[1:]})" if gegenseitig else f"{a} ist {art} von {von}"
         return ("Beziehung hinzugefügt: " if e["nachher"] else "Beziehung entfernt: ") + satz
     if e["art"] == "kontakt":
         if e["vorher"] is None:

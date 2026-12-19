@@ -3,6 +3,7 @@
 import base64
 import re
 from datetime import UTC, date, datetime, timedelta
+from itertools import groupby
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -19,7 +20,7 @@ from . import beziehungen as bez
 from . import formular
 from .auth import AnmeldungFehlgeschlagen, Oidc, Pruefer
 from .dav import BENUTZER, Konflikt
-from .service import BEZEICHNUNGEN, NichtGefunden, Verwaltung
+from .service import BEZEICHNUNGEN, NichtGefunden, Verwaltung, suchform
 from .store import Store
 from .vcard import Ungueltig, bildart
 
@@ -28,6 +29,15 @@ WER = "Weboberfläche"
 GROESSTES_FOTO = 20_000_000
 ZEITZONE = ZoneInfo("Europe/Berlin")
 MONATE = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
+# Wo eine Person im Bild der Beziehungen steht: ältere Generationen oben, jüngere unten.
+OBEN = (("grosselternteil",), ("elternteil", "stiefelternteil", "onkel_tante", "pate"))
+NEBEN = ("verheiratet", "partner", "geschwister", "cousin")
+UNTEN = (("kind", "stiefkind", "neffe_nichte", "patenkind"), ("enkelkind",))
+KREISE = (
+    ("Freundschaft", ("bester_freund", "freund")),
+    ("Liebe", ("date", "liebhaber", "verliebt_in", "geliebt_von", "ex")),
+    ("Arbeit", ("vorgesetzt", "mentor", "kollege", "unterstellt", "mentee")),
+)
 KOPF = {
     "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none';"
     " form-action 'self'; frame-ancestors 'none'",
@@ -112,6 +122,58 @@ def alter(geburtstag: str) -> int | None:
     return heute.year - geboren[0] - ((heute.month, heute.day) < geboren[1:])
 
 
+def anfang(name: str) -> str:
+    """Der Buchstabe, unter dem ein Name im Register steht. Umlaute stehen beim Grundbuchstaben."""
+    erster = suchform(name)[:1].upper()
+    return erster if erster.isalpha() else "#"
+
+
+def initialen(k: dict) -> str:
+    teile = [k["vorname"], k["nachname"]] if k["vorname"] or k["nachname"] else [k["name"]]
+    return "".join(next((z for z in teil if z.isalnum()), "") for teil in teile).upper()
+
+
+def register(kontakte: list[dict]) -> list[tuple[str, list[dict]]]:
+    return [(b, list(gruppe)) for b, gruppe in groupby(kontakte, lambda k: anfang(k["name"]))]
+
+
+def nach_tagen(verlauf: list[dict]) -> list[tuple[str, list[dict]]]:
+    """Der Verlauf, unterteilt in Heute, Gestern und ältere Tage."""
+    heute = datetime.now(UTC).astimezone(ZEITZONE).date()
+
+    def tag(eintrag):
+        return datetime.fromisoformat(eintrag["zeit"]).astimezone(ZEITZONE).date()
+
+    namen = {heute: "Heute", heute - timedelta(days=1): "Gestern"}
+    return [(namen.get(t) or datum(t.isoformat()), list(g)) for t, g in groupby(verlauf, tag)]
+
+
+def uhrzeit(wert: str) -> str:
+    return f"{datetime.fromisoformat(wert).astimezone(ZEITZONE):%H:%M}"
+
+
+def umfeld(beziehungen: list[dict], kontakte: dict[str, dict]) -> dict:
+    """Ordnet Beziehungen für die Anzeige: Familie nach Generationen, alles andere in Gruppen."""
+    personen = [{**kontakte[b["uid"]], **b} for b in beziehungen if b["uid"] in kontakte]
+
+    def mit(arten):
+        return [p for art in arten for p in personen if p["art"] == art]
+
+    return {
+        "oben": [g for arten in OBEN if (g := mit(arten))],
+        "neben": mit(NEBEN),
+        "unten": [g for arten in UNTEN if (g := mit(arten))],
+        "kreise": [(name, g) for name, arten in KREISE if (g := mit(arten))],
+    }
+
+
+def artengruppen() -> list[tuple[str, list[tuple[str, str]]]]:
+    """Alle Arten von Beziehungen für die Auswahl, gruppiert wie in der Anzeige."""
+    anderswo = {art for _, arten in KREISE for art in arten}
+    familie = ("Familie", [art for art in bez.ARTEN if art not in anderswo])
+    return [(name, [(art, bez.bezeichnung(art)) for art in arten]) for name, arten in (familie, *KREISE)]
+
+
 def routen(
     verwaltung: Verwaltung, store: Store, oidc: Oidc, pruefer: Pruefer, nutzer: str, origin: str
 ) -> list:
@@ -124,6 +186,8 @@ def routen(
         "zeitpunkt": zeitpunkt,
         "in_tagen": in_tagen,
         "alter": alter,
+        "initialen": initialen,
+        "uhrzeit": uhrzeit,
     }
 
     def seite(name: str, status: int = 200, **werte) -> HTMLResponse:
@@ -134,6 +198,10 @@ def routen(
 
     def zurueck(pfad: str) -> RedirectResponse:
         return RedirectResponse(pfad, 303)
+
+    def hinweis(request) -> str | None:
+        """Was gerade geklappt hat. Erscheint einmal auf der nächsten Seite."""
+        return request.session.pop("hinweis", None)
 
     def angemeldet(request) -> bool:
         return bool(nutzer) and store.sitzung(request.session.get("sitzung", "")) == nutzer
@@ -202,22 +270,28 @@ def routen(
 
     def start(request, _):
         suche = request.query_params.get("suche", "").strip()
+        kontakte = verwaltung.liste(suche)
         return seite(
             "liste.html",
-            kontakte=verwaltung.liste(suche),
+            anzahl=len(kontakte),
+            register=register(kontakte),
             suche=suche,
             geburtstage=[] if suche else verwaltung.geburtstage(30),
-            hinweis=request.session.pop("hinweis", None),
+            hinweis=hinweis(request),
         )
 
     def kontakt(request, _):
         uid = uid_aus(request.path_params["uid"])
+        k = verwaltung.kontakt(uid)
+        andere = [a for a in verwaltung.liste() if a["uid"] != uid]
         return seite(
             "kontakt.html",
-            k=verwaltung.kontakt(uid),
-            andere=[a for a in verwaltung.liste() if a["uid"] != uid],
-            arten=[(art, bez.bezeichnung(art)) for art in bez.ARTEN],
+            k=k,
+            andere=andere,
+            umfeld=umfeld(k["beziehungen"], {a["uid"]: a for a in andere}),
+            artengruppen=artengruppen(),
             verlauf=verwaltung.verlauf(uid, 10),
+            hinweis=hinweis(request),
         )
 
     def formularseite(k: dict | None, eingabe: dict, status: int = 200, fehler: str = "", anders=()):
@@ -240,6 +314,7 @@ def routen(
             uid = verwaltung.anlegen(formular.felder(eingabe), WER)
         except Ungueltig as fehler:
             return formularseite(None, eingabe, 400, str(fehler))
+        request.session["hinweis"] = "Kontakt angelegt."
         return zurueck(f"/kontakt/{kennung(uid)}")
 
     def bearbeiten(request, f):
@@ -258,6 +333,7 @@ def routen(
             k = verwaltung.kontakt(uid)
             anders = [(BEZEICHNUNGEN[x], als_text(x, k[x])) for x in felder if k[x] != felder[x]]
             return formularseite(k, eingabe, 409, anders=anders)
+        request.session["hinweis"] = "Gespeichert."
         return zurueck(f"/kontakt/{kennung(uid)}")
 
     def loeschen(request, _):
@@ -271,9 +347,11 @@ def routen(
         uid = uid_aus(request.path_params["uid"])
         if f.get("entfernen") == "ja":
             verwaltung.foto_setzen(uid, None, WER)
+            request.session["hinweis"] = "Foto entfernt."
         else:
             bild = f.get("foto")
             verwaltung.foto_setzen(uid, bild if isinstance(bild, bytes) else b"", WER)
+            request.session["hinweis"] = "Foto gespeichert."
         return zurueck(f"/kontakt/{kennung(uid)}")
 
     def beziehung_neu(request, f):
@@ -293,27 +371,41 @@ def routen(
     # --- Verlauf, Zugänge, Export ---
 
     def verlauf(request, _):
-        return seite("verlauf.html", verlauf=verwaltung.verlauf())
+        return seite(
+            "verlauf.html",
+            tage=nach_tagen(verwaltung.verlauf()),
+            vorhanden={k["uid"] for k in verwaltung.liste()},
+            hinweis=hinweis(request),
+        )
 
     def wiederherstellen(request, _):
         verwaltung.wiederherstellen(request.path_params["nummer"], WER)
+        request.session["hinweis"] = "Änderung zurückgenommen."
         return zurueck("/verlauf")
 
-    def zugangsseite(neu: dict | None = None):
-        return seite("zugaenge.html", zugaenge=store.schluessel(), neu=neu, origin=origin, benutzer=BENUTZER)
+    def zugangsseite(request, neu: dict | None = None):
+        return seite(
+            "zugaenge.html",
+            zugaenge=store.schluessel(),
+            neu=neu,
+            origin=origin,
+            benutzer=BENUTZER,
+            hinweis=hinweis(request),
+        )
 
     def zugaenge(request, f):
         if request.method == "GET":
-            return zugangsseite()
+            return zugangsseite(request)
         name = " ".join(f.get("name", "").split())[:60]
         if not name or f.get("art") not in ("dav", "api", "api-lesen"):
             raise Ungueltig("Bitte gib dem Zugang einen Namen.")
         return zugangsseite(
-            {"name": name, "art": f["art"], "klartext": store.schluessel_anlegen(name, f["art"])}
+            request, {"name": name, "art": f["art"], "klartext": store.schluessel_anlegen(name, f["art"])}
         )
 
     def widerrufen(request, _):
         store.schluessel_widerrufen(request.path_params["nummer"])
+        request.session["hinweis"] = "Zugang widerrufen."
         return zurueck("/zugaenge")
 
     def export(request):

@@ -216,3 +216,16 @@ def test_neustart_behaelt_beziehungen(tmp_path, verwaltung, anna, ben):
     verwaltung.beziehung_setzen(ben, "kind", anna, WER)
     store = Store(tmp_path)
     assert beziehungen(Verwaltung(Dav(tmp_path, store), store), anna) == [("Ben Muster", "Kind")]
+
+
+def test_besondere_buchstaben_stehen_bei_ihrem_grundbuchstaben(verwaltung):
+    for name in ("Zoe", "Łukasz", "Lea", "Ørjan", "Max"):
+        verwaltung.anlegen({"vorname": name}, WER)
+    assert [k["name"] for k in verwaltung.liste()] == ["Lea", "Łukasz", "Max", "Ørjan", "Zoe"]
+    assert [k["name"] for k in verwaltung.liste("lukasz")] == ["Łukasz"]
+
+
+def test_gegenseitige_beziehung_liest_sich_im_verlauf_richtig(verwaltung, anna, ben):
+    verwaltung.beziehung_setzen(anna, "freund", ben, WER)
+    text = verwaltung.verlauf(anna)[0]["text"]
+    assert text.startswith("Beziehung hinzugefügt: ") and text.endswith(" (befreundet)") and " und " in text

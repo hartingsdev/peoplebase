@@ -1,0 +1,15 @@
+{# Bausteine, die mehrere Seiten brauchen. #}
+
+{% macro bild(k) %}
+<span class="bild" aria-hidden="true">{{ k|initialen }}{% if k.foto %}<img src="/kontakt/{{ k.uid|kennung }}/foto" alt="" width="96" height="96" loading="lazy">{% endif %}</span>
+{% endmacro %}
+
+{% macro kreuz(k) %}{% if k.verstorben %} <span class="kreuz" aria-hidden="true">†</span><span class="nur-vorlesen"> (verstorben)</span>{% endif %}{% endmacro %}
+
+{% macro person(p) %}
+<a class="person" href="/kontakt/{{ p.uid|kennung }}">{{ bild(p) }}<span><span class="rolle">{{ p.bezeichnung }}</span> <span class="name">{{ p.name }}{{ kreuz(p) }}</span></span></a>
+{% endmacro %}
+
+{% macro erfolg(text, rueckgaengig=False) %}
+{% if text %}<p class="erfolg" role="status">{{ text }}{% if rueckgaengig %} <a href="/verlauf">Im Verlauf zurücknehmen</a>{% endif %}</p>{% endif %}
+{% endmacro %}

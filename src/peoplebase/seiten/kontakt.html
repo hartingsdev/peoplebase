@@ -1,81 +1,135 @@
 {% extends "rahmen.html" %}
+{% from "teile.html" import bild, kreuz, person, erfolg %}
+{% set adresse = "/kontakt/" ~ k.uid|kennung %}
+{% set rufname = k.vorname or k.name %}
+{% set ist_person = k.vorname or k.nachname %}
 {% block titel %}{{ k.name }} · Peoplebase{% endblock %}
 {% block inhalt %}
-<div class="person">
-  {% if k.foto %}<img src="/kontakt/{{ k.uid|kennung }}/foto" alt="" width="88" height="88">{% endif %}
-  <div>
-    <h1>{{ k.name }}{% if k.verstorben %} <span title="verstorben">†</span>{% endif %}</h1>
-    {% set beruf = [k.beruf, k.firma]|select|join(", ") %}
-    {% if k.spitzname %}<p>„{{ k.spitzname }}“</p>{% endif %}
-    {% if beruf %}<p>{{ beruf }}</p>{% endif %}
+<div class="kopf">
+  {{ erfolg(hinweis) }}
+  <p class="zurueck"><a href="/">Alle Kontakte</a></p>
+  <div class="vorstellung">
+    <div class="portraet">
+      {{ bild(k) }}
+      <details class="fotowahl">
+        <summary>{{ "Foto ändern" if k.foto else "Foto hinzufügen" }}</summary>
+        <div class="aufgeklappt">
+          <form method="post" enctype="multipart/form-data" action="{{ adresse }}/foto">
+            <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" required aria-label="Foto auswählen">
+            <button>Hochladen</button>
+          </form>
+          {% if k.foto %}<form method="post" action="{{ adresse }}/foto"><button class="leise" name="entfernen" value="ja">Foto entfernen</button></form>{% endif %}
+        </div>
+      </details>
+    </div>
+    <div class="wer">
+      <h1{% if k.name|length > 28 %} class="lang"{% endif %}>{{ k.name }}{{ kreuz(k) }}</h1>
+      {% set beruf = [k.beruf, k.firma if k.firma != k.name]|select|join(", ") %}
+      {% if k.spitzname %}<p>„{{ k.spitzname }}“</p>{% endif %}
+      {% if beruf %}<p>{{ beruf }}</p>{% endif %}
+      {% if k.kennengelernt %}<p class="woher"><span>Woher ihr euch kennt:</span> <span class="text">{{ k.kennengelernt }}</span></p>
+      {% elif ist_person %}<p class="woher"><a href="{{ adresse }}/bearbeiten#woher">Eintragen, woher ihr euch kennt</a></p>{% endif %}
+    </div>
+    <a class="knopf" href="{{ adresse }}/bearbeiten">Bearbeiten</a>
   </div>
 </div>
 
-<p><a class="knopf" href="/kontakt/{{ k.uid|kennung }}/bearbeiten">Bearbeiten</a></p>
-
-<div class="spalten">
+<div class="blatt spalten">
+<div class="angaben">
 <section aria-labelledby="daten">
   <h2 id="daten">Adressbuch</h2>
+  {% if k.telefone or k.emails or k.adressen or k.geburtstag %}
   <dl>
-    {% for t in k.telefone %}<dt>{{ t.label or "Telefon" }}</dt><dd><a href="tel:{{ t.wert|replace(' ', '') }}">{{ t.wert }}</a></dd>{% endfor %}
-    {% for m in k.emails %}<dt>{{ m.label or "E-Mail" }}</dt><dd><a href="mailto:{{ m.wert }}">{{ m.wert }}</a></dd>{% endfor %}
-    {% for a in k.adressen %}<dt>{{ a.label or "Adresse" }}</dt>
-    <dd>{% for zeile in ([a.zusatz, a.postfach] + a.strasse.split("\n") + [[a.plz, a.ort]|select|join(" "), a.region, a.land])|select %}{{ zeile }}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endfor %}
-    {% if k.geburtstag %}<dt>Geburtstag</dt><dd>{{ k.geburtstag|datum }}{% if not k.verstorben and (k.geburtstag|alter) is not none %} ({{ k.geburtstag|alter }} Jahre){% endif %}</dd>{% endif %}
+    {% for t in k.telefone %}<div><dt>{{ t.label or "Telefon" }}</dt><dd><a href="tel:{{ t.wert|replace(' ', '') }}">{{ t.wert }}</a></dd></div>{% endfor %}
+    {% for m in k.emails %}<div><dt>{{ m.label or "E-Mail" }}</dt><dd><a href="mailto:{{ m.wert }}">{{ m.wert }}</a></dd></div>{% endfor %}
+    {% for a in k.adressen %}<div><dt>{{ a.label or "Adresse" }}</dt>
+    <dd>{% for zeile in ([a.zusatz, a.postfach] + a.strasse.split("\n") + [[a.plz, a.ort]|select|join(" "), a.region, a.land])|select %}{{ zeile }}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd></div>{% endfor %}
+    {% if k.geburtstag %}<div><dt>Geburtstag</dt><dd>{{ k.geburtstag|datum }}{% if not k.verstorben and (k.geburtstag|alter) is not none %} <small>{{ k.geburtstag|alter }} Jahre</small>{% endif %}</dd></div>{% endif %}
   </dl>
-  {% if not (k.telefone or k.emails or k.adressen or k.geburtstag) %}<p>Noch keine Angaben.</p>{% endif %}
+  {% else %}
+  <p>Keine Nummer, keine Adresse, kein Geburtstag. <a href="{{ adresse }}/bearbeiten">Eintragen</a></p>
+  {% endif %}
 </section>
+
+{% if k.notiz or k.geschlecht or k.verstorben %}
+<section aria-labelledby="dazu">
+  <h2 id="dazu">Persönliches</h2>
+  {% if k.notiz %}<p class="text notiz">{{ k.notiz }}</p>{% endif %}
+  {% if k.geschlecht or k.verstorben %}
+  <dl>
+    {% if k.geschlecht %}<div><dt>Geschlecht</dt><dd>{{ {"w": "weiblich", "m": "männlich", "d": "divers"}[k.geschlecht] }}</dd></div>{% endif %}
+    {% if k.verstorben %}<div><dt>Verstorben</dt><dd>ja</dd></div>{% endif %}
+  </dl>
+  {% endif %}
+</section>
+{% endif %}
+</div>
 
 <section aria-labelledby="beziehungen">
   <h2 id="beziehungen">Beziehungen</h2>
-  {% if k.beziehungen %}
-  <ul class="beziehungen">
-    {% for b in k.beziehungen %}
-    <li><span>{{ b.bezeichnung }}</span> <a href="/kontakt/{{ b.uid|kennung }}">{{ b.name }}</a>
-      <form method="post" action="/kontakt/{{ k.uid|kennung }}/beziehung/{{ b.id }}/entfernen"><button class="leise" aria-label="Beziehung zu {{ b.name }} entfernen">Entfernen</button></form></li>
+  {% if umfeld.oben or umfeld.neben or umfeld.unten %}
+  <ol class="stammbaum">
+    {% for personen in umfeld.oben %}
+    <li><ul>{% for p in personen %}<li>{{ person(p) }}</li>{% endfor %}</ul></li>
     {% endfor %}
-  </ul>
+    <li class="mitte">
+      <div class="selbst">{{ bild(k) }}<span class="name">{{ k.name }}</span></div>
+      {% if umfeld.neben %}<ul>{% for p in umfeld.neben %}<li>{{ person(p) }}</li>{% endfor %}</ul>{% endif %}
+    </li>
+    {% for personen in umfeld.unten %}
+    <li><ul>{% for p in personen %}<li>{{ person(p) }}</li>{% endfor %}</ul></li>
+    {% endfor %}
+  </ol>
   {% endif %}
+  {% for name, personen in umfeld.kreise %}
+  <div class="kreis">
+    <h3>{{ name }}</h3>
+    <ul>{% for p in personen %}<li>{{ person(p) }}</li>{% endfor %}</ul>
+  </div>
+  {% endfor %}
+
   {% if andere %}
-  <form class="satz" method="post" action="/kontakt/{{ k.uid|kennung }}/beziehung">
-    <select name="person" required aria-label="Person"><option value="">Person wählen</option>{% for a in andere %}<option value="{{ a.uid }}">{{ a.name }}</option>{% endfor %}</select>
-    <span>ist</span>
-    <select name="art" required aria-label="Art der Beziehung"><option value="">Beziehung wählen</option>{% for art, name in arten %}<option value="{{ art }}">{{ name }}</option>{% endfor %}</select>
-    <span>von {{ k.vorname or k.name }}</span>
-    <button>Hinzufügen</button>
-  </form>
+  {% if not k.beziehungen %}<p>{% if ist_person %}Wer gehört zu {{ rufname }}? Trag hier Familie, Freunde und Leute aus der Arbeit ein.{% else %}Noch keine.{% endif %}</p>{% endif %}
+  <details class="aendern"{% if ist_person and not k.beziehungen %} open{% endif %}>
+    <summary>{{ "Beziehungen ändern" if k.beziehungen else "Beziehung eintragen" }}</summary>
+    <div class="aufgeklappt">
+      <form class="satz" method="post" action="{{ adresse }}/beziehung">
+        <select name="person" required aria-label="Person"><option value="">Person wählen</option>{% for a in andere %}<option value="{{ a.uid }}">{{ a.name }}</option>{% endfor %}</select>
+        <span>ist</span>
+        <select name="art" required aria-label="Art der Beziehung"><option value="">Beziehung wählen</option>{% for gruppe, arten in artengruppen %}<optgroup label="{{ gruppe }}">{% for art, name in arten %}<option value="{{ art }}">{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+        <span>von {{ rufname }}</span>
+        <button>Hinzufügen</button>
+      </form>
+      {% if k.beziehungen %}
+      <ul class="zeilen">
+        {% for b in k.beziehungen %}
+        <li><span>{{ b.name }} <small>{{ b.bezeichnung }}</small></span>
+          <form method="post" action="{{ adresse }}/beziehung/{{ b.id }}/entfernen"><button class="leise" aria-label="Entfernen: {{ b.bezeichnung }} {{ b.name }}">Entfernen</button></form></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </details>
+  {% else %}
+  <p>Sobald es einen zweiten Kontakt gibt, kannst du hier eintragen, wie die beiden zueinander stehen.</p>
   {% endif %}
+</section>
+
+<section class="ganz" aria-label="Verlauf und Löschen">
+  <details>
+    <summary>Letzte Änderungen</summary>
+    <div class="aufgeklappt">
+      <ul class="zeilen">{% for v in verlauf %}<li><span>{{ v.text }} <small>{{ v.zeit|zeitpunkt }}, {{ v.wer }}</small></span></li>{% endfor %}</ul>
+      <p><a href="/verlauf">Zum ganzen Verlauf</a></p>
+    </div>
+  </details>
+  <details>
+    <summary>Kontakt löschen</summary>
+    <div class="aufgeklappt">
+      <p>{{ k.name }} verschwindet auch am Handy und in eM Client. Über den Verlauf lässt sich das zurücknehmen.</p>
+      <form method="post" action="{{ adresse }}/loeschen"><button class="gefahr">{{ k.name }} löschen</button></form>
+    </div>
+  </details>
 </section>
 </div>
-
-<section aria-labelledby="dazu">
-  <h2 id="dazu">Persönliches</h2>
-  <dl>
-    {% if k.kennengelernt %}<dt>Woher</dt><dd class="text">{{ k.kennengelernt }}</dd>{% endif %}
-    {% if k.notiz %}<dt>Notiz</dt><dd class="text">{{ k.notiz }}</dd>{% endif %}
-    {% if k.geschlecht %}<dt>Geschlecht</dt><dd>{{ {"w": "weiblich", "m": "männlich", "d": "divers"}[k.geschlecht] }}</dd>{% endif %}
-  </dl>
-  {% if not (k.kennengelernt or k.notiz) %}<p>Woher kennst du {{ k.vorname or k.name }}? <a href="/kontakt/{{ k.uid|kennung }}/bearbeiten">Eintragen</a></p>{% endif %}
-</section>
-
-<section aria-labelledby="foto">
-  <h2 id="foto">Foto</h2>
-  <form class="satz" method="post" enctype="multipart/form-data" action="/kontakt/{{ k.uid|kennung }}/foto">
-    <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" required aria-label="Foto auswählen">
-    <button>Hochladen</button>
-  </form>
-  {% if k.foto %}<form method="post" action="/kontakt/{{ k.uid|kennung }}/foto"><button class="leise" name="entfernen" value="ja">Foto entfernen</button></form>{% endif %}
-</section>
-
-<section aria-labelledby="verlauf">
-  <h2 id="verlauf">Letzte Änderungen</h2>
-  <ul class="verlauf">{% for v in verlauf %}<li><div>{{ v.text }} <small>{{ v.zeit|zeitpunkt }}, {{ v.wer }}</small></div></li>{% endfor %}</ul>
-  <p><a href="/verlauf">Zum ganzen Verlauf</a></p>
-</section>
-
-<details>
-  <summary>Kontakt löschen</summary>
-  <p>{{ k.name }} verschwindet auch am Handy und in eM Client. Über den Verlauf lässt sich das zurücknehmen.</p>
-  <form method="post" action="/kontakt/{{ k.uid|kennung }}/loeschen"><button>{{ k.name }} löschen</button></form>
-</details>
 {% endblock %}
