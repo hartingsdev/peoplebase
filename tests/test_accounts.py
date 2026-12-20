@@ -273,3 +273,14 @@ def test_an_interrupted_action_is_completed_at_the_start(tmp_path, monkeypatch):
         account.service.merge(keep, other, {"first_name": "Anna"}, "Test")
     assert len(account.dav.cards()) == 2
     assert len(Accounts(tmp_path).open("ben").dav.cards()) == 1
+
+
+@pytest.mark.parametrize("sub", ["", " ", "\ud800"])
+def test_an_unusable_id_is_nobody(server, identity_provider, accounts, sub):
+    """Everyone with an empty ID would share one account."""
+    identity_provider.sub = sub
+    before = len(accounts.all())
+    with httpx.Client(base_url=server, follow_redirects=True) as client:
+        assert client.get("/login").status_code == 400
+    assert status(server, identity_provider.sign()).status_code == 401
+    assert len(accounts.all()) == before

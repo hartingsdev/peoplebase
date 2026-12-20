@@ -92,7 +92,7 @@ class Oidc:
 
     def _decode(self, token: str, audience: list[str]) -> dict:
         try:
-            return jwt.decode(
+            claims = jwt.decode(
                 token,
                 self._signing_keys.get_signing_key_from_jwt(token).key,
                 algorithms=ALGORITHMS,
@@ -101,8 +101,12 @@ class Oidc:
                 leeway=30,
                 options={"require": ["exp", "iss", "aud", "sub"]},
             )
+            claims["sub"].encode()  # fails for halves of characters
         except (jwt.PyJWTError, TypeError, ValueError) as error:
             raise SignInFailed(str(error)) from error
+        if not claims["sub"].strip():  # otherwise everyone without an ID would share one account
+            raise SignInFailed("The identity provider doesn't say who this is.")
+        return claims
 
 
 def _challenge(pkce: str) -> str:
