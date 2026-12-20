@@ -2,7 +2,7 @@
 
 Kleine Kontaktverwaltung für eine Person: Kontakte, Geburtstage, Beziehungen und woher man sich kennt. Kontakte pflegst du am Handy (DAVx5) in eM Client oder im Browser, Beziehungen im Browser, und eine KI kann alles davon.
 
-Was sie können soll und wie sie aufgebaut ist, steht in [docs/anforderungen-und-plan.md](docs/anforderungen-und-plan.md). Die Probe mit den echten Apps steht in [docs/geraeteprobe.md](docs/geraeteprobe.md).
+Was sie können soll und wie sie aufgebaut ist, steht in [docs/requirements-and-design.md](docs/requirements-and-design.md). Die Probe mit den echten Apps steht in [docs/device-trial.md](docs/device-trial.md).
 
 ## Entwickeln
 
@@ -17,16 +17,16 @@ Die Tests starten die ganze Anwendung samt Anmeldedienst auf diesem Rechner und 
 ### Ansehen
 
 ```sh
-uv run python scripts/vorschau.py
+uv run python scripts/preview.py
 ```
 
 Startet <http://localhost:8000> mit erfundenen Kontakten und einem Test-Anmeldedienst, der jeden hineinlässt. Nur auf diesem Rechner erreichbar. `--sprache de` stellt die Vorschau auf Deutsch um, `--sprache en` auf Englisch.
 
 ### Sprachen
 
-Es gibt eine Sprache für die ganze Installation. Vorgabe ist Englisch, umgestellt wird sie auf der Seite „Geräte und KI“. Die englischen Texte stehen im Code und in den Vorlagen als `t("…")` oder `q("…")`, jede weitere Sprache ist eine Datei in `src/peoplebase/sprachen`.
+Es gibt eine Sprache für die ganze Installation. Vorgabe ist Englisch, umgestellt wird sie auf der Seite „Geräte und KI“. Die englischen Texte stehen im Code und in den Vorlagen als `t("…")` oder `q("…")`, jede weitere Sprache ist eine Datei in `src/peoplebase/locales`.
 
-Eine neue Sprache: `de.json` kopieren, zum Beispiel als `fr.json`, und die rechten Seiten übersetzen. Unter `English` steht, wie die Sprache sich selbst nennt. Mehr ist nicht nötig, der Umschalter zeigt sie dann an. `uv run pytest tests/test_sprache.py` meldet fehlende, überflüssige und falsch übersetzte Platzhalter.
+Eine neue Sprache: `de.json` kopieren, zum Beispiel als `fr.json`, und die rechten Seiten übersetzen. Unter `English` steht, wie die Sprache sich selbst nennt. Mehr ist nicht nötig, der Umschalter zeigt sie dann an. `uv run pytest tests/test_i18n.py` meldet fehlende, überflüssige und falsch übersetzte Platzhalter.
 
 ## Betreiben
 

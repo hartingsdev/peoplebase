@@ -1,0 +1,123 @@
+{# Eine Person. Dieselbe Ansicht in Menschen, als Blatt auf der Startseite und im Netz. #}
+{% from "macros.html" import ic, bild, kreuz, erfolg, eintragsform, eintragszeile %}
+{% set pfad = "/kontakt/" ~ (k.uid|kennung) %}
+{% set rufname = k.vorname or k.name %}
+{% macro wert(feld, inhalt, leer, nr="", typ="text", lang=False) %}
+<button type="button" class="wert{% if not inhalt %} leer{% endif %}" data-feld="{{ feld }}" data-nr="{{ nr }}" data-typ="{{ typ }}"{% if lang %} data-lang{% endif %} data-wert="{{ inhalt }}" data-name="{{ leer }}" aria-label="{% if inhalt %}{{ t("{field}: {text}, change", field=leer, text=inhalt) }}{% else %}{{ t("{field}, change", field=leer) }}{% endif %}">{{ inhalt or leer }}</button>
+{% endmacro %}
+<article class="person" id="person" data-pfad="{{ pfad }}" data-stand="{{ k.stand }}" aria-label="{{ k.name }}">
+  <div class="werkzeug">
+    <a class="still zurueck" href="/menschen">{{ ic("links") }}{{ t("All") }}</a>
+    {% if k.beziehungen %}<a class="still insnetz" href="/netz?{{ {"person": k.uid|kennung}|urlencode }}">{{ ic("netz") }}{{ t("Show in network") }}</a>{% endif %}
+    <a class="still" href="{{ pfad }}/bearbeiten">{{ ic("stift") }}{{ t("Edit") }}</a>
+    <details class="menue">
+      <summary class="still" aria-label="{{ t("More") }}">{{ ic("mehr") }}</summary>
+      <div class="klappe">
+        <form method="post" enctype="multipart/form-data" action="{{ pfad }}/foto">
+          <label>{{ t("Replace photo") if k.foto else t("Add photo") }} <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" required data-sofort></label>
+          <button class="zweit">{{ t("Upload") }}</button>
+        </form>
+        {% if k.foto %}<form method="post" action="{{ pfad }}/foto"><button class="zeile" name="entfernen" value="ja">{{ t("Remove photo") }}</button></form>{% endif %}
+        <details class="loeschen">
+          <summary class="zeile gefahr">{{ t("Delete contact") }}</summary>
+          <form method="post" action="{{ pfad }}/loeschen">
+            <p>{{ t("{name} will also disappear from your phone and eM Client. You can undo this from the history.", name=k.name) }}</p>
+            <button class="knopf rot">{{ t("Delete {name}", name=rufname) }}</button>
+          </form>
+        </details>
+      </div>
+    </details>
+  </div>
+  {{ erfolg(hinweis) }}
+
+  <header>
+    {{ bild(k, "xl") }}
+    <div>
+      <h1>{{ k.name }}{{ kreuz(k) }}</h1>
+      {% set beruf = [k.beruf, k.firma]|select|join(", ") %}
+      {% if k.spitzname or beruf %}<p>{% if k.spitzname %}{{ t("“{name}”", name=k.spitzname) }}{% if beruf %}, {% endif %}{% endif %}{{ beruf }}</p>{% endif %}
+      {% if k.kreise %}<p class="marken">{% for name in k.kreise %}<a href="/menschen?{{ {"kreis": name}|urlencode }}">{{ name }}</a>{% endfor %}</p>{% endif %}
+      {% if k.telefone or k.emails or k.adressen %}
+      <p class="aktionen">
+        {% if k.telefone %}<a href="tel:{{ k.telefone[0].wert|replace(" ", "") }}">{{ ic("telefon") }}{{ t("Call") }}</a>{% endif %}
+        {% if k.emails %}<a href="mailto:{{ k.emails[0].wert }}">{{ ic("mail") }}{{ t("Email") }}</a>{% endif %}
+        {% if k.adressen %}{% set a = k.adressen[0] %}<a href="https://www.openstreetmap.org/search?{{ {"query": [a.strasse|replace("\n", " "), a.plz, a.ort, a.land]|select|join(" ")}|urlencode }}" target="_blank" rel="noreferrer">{{ ic("ort") }}{{ t("Map") }}</a>{% endif %}
+      </p>
+      {% endif %}
+    </div>
+  </header>
+
+  <section class="woher">{{ ic("herz") }}<div><h2>{{ t("How you know each other") }}</h2>{{ wert("kennengelernt", k.kennengelernt, t("Where did you meet?"), lang=True) }}
+    <p class="umstaende">{% if k.kennengelernt_am or k.kennengelernt_ort or k.ueber_name %}
+      {% if k.kennengelernt_am %}<span>{{ t("Since {date}", date=k.kennengelernt_am|genau) }}</span>{% endif %}
+      {% if k.kennengelernt_ort %}<span>{{ t("Place: {place}", place=k.kennengelernt_ort) }}</span>{% endif %}
+      {% if k.ueber_name %}<span>{{ t("Through") }} <a data-person href="/kontakt/{{ k.kennengelernt_ueber|kennung }}">{{ k.ueber_name }}</a></span>{% endif %}
+      <a class="dazu-link" href="{{ pfad }}/bearbeiten#woher">{{ t("Change") }}</a>{% else %}<a class="dazu-link" href="{{ pfad }}/bearbeiten#woher">{{ t("Add date, place and who introduced you") }}</a>{% endif %}</p></div></section>
+
+  <div class="spalten">
+    <section>
+      <h2>{{ t("Contact") }}</h2>
+      <dl class="daten">
+        {% for n in k.telefone %}<div><dt>{{ n.label or t("Phone") }}</dt><dd>{{ wert("telefone", n.wert, t("Number"), loop.index0, "tel") }}</dd></div>{% endfor %}
+        <div{% if k.telefone %} class="mehr"{% endif %}><dt>{% if k.telefone %}<span class="nur-vorlesen">{{ t("Another number") }}</span>{% else %}{{ t("Phone") }}{% endif %}</dt><dd>{{ wert("telefone", "", t("Another number") if k.telefone else t("Add a number"), k.telefone|length, "tel") }}</dd></div>
+        {% for m in k.emails %}<div><dt>{{ m.label or t("Email") }}</dt><dd>{{ wert("emails", m.wert, t("Email"), loop.index0, "email") }}</dd></div>{% endfor %}
+        {% if not k.emails %}<div><dt>{{ t("Email") }}</dt><dd>{{ wert("emails", "", t("Add an email"), 0, "email") }}</dd></div>{% endif %}
+        {% for weg in k.kontaktwege %}<div><dt>{{ weg.label or t("Website") }}</dt><dd>{% if weg.wert.startswith(("https://", "http://")) %}<a class="wert" href="{{ weg.wert }}" target="_blank" rel="noreferrer">{{ weg.wert.split("://", 1)[1].rstrip("/") }}</a>{% else %}<a class="wert" href="{{ pfad }}/bearbeiten#kontaktwege">{{ weg.wert }}</a>{% endif %}</dd></div>{% endfor %}
+        {% for a in k.adressen %}<div><dt>{{ a.label or t("Address") }}</dt><dd><a class="wert" href="{{ pfad }}/bearbeiten#adresse">{% for zeile in ([a.zusatz, a.postfach] + a.strasse.split("\n") + [[a.plz, a.ort]|select|join(" "), a.region, a.land])|select %}{{ zeile }}{% if not loop.last %}<br>{% endif %}{% endfor %}</a></dd></div>{% else %}<div><dt>{{ t("Address") }}</dt><dd><a class="wert leer" href="{{ pfad }}/bearbeiten#adresse">{{ t("Add an address") }}</a></dd></div>{% endfor %}
+        <div><dt>{{ t("Birthday") }}</dt><dd><a class="wert{% if not k.geburtstag %} leer{% endif %}" href="{{ pfad }}/bearbeiten#geburtstag">{% if k.geburtstag %}{{ k.geburtstag|genau }}{% if not k.verstorben and (k.geburtstag|alter) is not none %} <small>{{ mehrzahl(k.geburtstag|alter, "{n} year old", "{n} years old") }}</small>{% endif %}{% else %}{{ t("Add a birthday") }}{% endif %}</a></dd></div>
+        {% if k.todestag %}<div><dt>{{ t("Date of death") }}</dt><dd><a class="wert" href="{{ pfad }}/bearbeiten#persoenliches">{{ k.todestag|genau }}</a></dd></div>{% endif %}
+        {% if k.essen %}<div><dt>{{ t("Food") }}</dt><dd>{{ wert("essen", k.essen, t("Food"), lang=True) }}</dd></div>{% endif %}
+      </dl>
+    </section>
+
+    <section id="beziehungen">
+      <h2>{{ t("Relationships") }}</h2>
+      {% for name, gruppe in umfeld %}
+      {% if umfeld|length > 1 %}<h3>{{ name }}</h3>{% endif %}
+      <ul class="umfeld">
+        {% for p in gruppe %}
+        <li><a data-person href="/kontakt/{{ p.uid|kennung }}">{{ bild(p) }}<span><strong>{{ p.name }}{{ kreuz(p) }}</strong><small>{{ p.bezeichnung }}</small></span></a>
+          <form method="post" action="{{ pfad }}/beziehung/{{ p.id }}/entfernen"><button class="weg" aria-label="{{ t("Remove relationship with {name}", name=p.name) }}" title="{{ t("Remove relationship") }}">{{ ic("x") }}</button></form></li>
+        {% endfor %}
+      </ul>
+      {% endfor %}
+      {% if andere %}
+      <details class="neue">
+        <summary>{{ ic("plus") }}{{ t("Add a relationship") }}</summary>
+        <form method="post" action="{{ pfad }}/beziehung">
+          <label><span class="nur-vorlesen">{{ t("Person") }}</span><select name="person" required><option value="">{{ t("Choose a person") }}</option>{% for a in andere %}<option value="{{ a.uid }}">{{ a.name }}</option>{% endfor %}</select></label>
+          <label>{{ t("is the") }} <select name="art" required aria-label="{{ t("Type of relationship") }}"><option value="">{{ t("Choose a relationship") }}</option>{% for titel, arten in artengruppen %}<optgroup label="{{ titel }}">{% for art, name in arten %}<option value="{{ art }}">{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+          <p>{{ t("of {name}", name=rufname) }}</p>
+          <button class="knopf">{{ t("Add") }}</button>
+        </form>
+      </details>
+      {% endif %}
+    </section>
+
+    <section class="breit">
+      <h2>{{ t("Notes") }}</h2>
+      {{ wert("notiz", k.notiz, t("Something you want to remember"), lang=True) }}
+      <p class="hinweis">{{ t("You’ll also see this note on your phone and in eM Client.") }}</p>
+      {% if k.eintraege.notiz %}<ul class="eintraege">{% for e in k.eintraege.notiz %}{{ eintragszeile(pfad, "notiz", eintragsarten.notiz, e) }}{% endfor %}</ul>{% endif %}
+    </section>
+    {% for art, a in eintragsarten.items() if art != "notiz" and k.eintraege[art] %}
+    <section>
+      <h2>{{ t(a.mehrzahl) }}</h2>
+      <ul class="eintraege">{% for e in k.eintraege[art] %}{{ eintragszeile(pfad, art, a, e) }}{% endfor %}</ul>
+    </section>
+    {% endfor %}
+  </div>
+
+  <section class="dazu">
+    <h2>{{ t("Add") }}</h2>
+    {% for art, a in eintragsarten.items() %}
+    <details name="dazu"><summary>{{ ic(a.symbol) }}{{ t(a.name)|gross }}</summary><div class="feldkasten">{{ eintragsform(pfad, art, a) }}</div></details>
+    {% endfor %}
+    {% if not k.essen %}<a href="{{ pfad }}/bearbeiten#persoenliches">{{ ic("besteck") }}{{ t("Food") }}</a>{% endif %}
+  </section>
+
+  <details class="zuletzt">
+    <summary>{{ t("Recent changes") }}</summary>
+    <ul>{% for v in verlauf %}<li>{{ v.text }} <small>{{ v.zeit|zeitpunkt }}, {{ v.wer }}</small></li>{% endfor %}</ul>
+  </details>
+</article>

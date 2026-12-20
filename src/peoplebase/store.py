@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import sprache
+from . import i18n as sprache
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schluessel (

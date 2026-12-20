@@ -7,7 +7,7 @@ from datetime import date
 import vobject
 from vobject.vcard import Address, Name, VCardBehavior, VCardTextBehavior
 
-from .sprache import q, t, ueberall
+from .i18n import q, t, ueberall
 
 BEZEICHNUNGEN = {
     "vorname": q("First name"),

@@ -20,7 +20,7 @@ import radicale.config
 from radicale.pathutils import sanitize_path
 
 from . import vcard
-from .sprache import t
+from .i18n import t
 from .store import Store
 
 BENUTZER = "ich"

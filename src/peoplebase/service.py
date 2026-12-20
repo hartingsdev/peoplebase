@@ -10,13 +10,13 @@ import zipfile
 from collections import Counter
 from datetime import date, timedelta
 
-from . import beziehungen as bez
-from . import eintraege as eintr
+from . import entries as eintr
+from . import relationships as bez
 from . import vcard
-from .daten import als_iso
+from .dates import als_iso
 from .dav import Dav, Konflikt
-from .fotos import verkleinern
-from .sprache import KATALOGE, aktuell, gross, q, t, ueberall
+from .i18n import KATALOGE, aktuell, gross, q, t, ueberall
+from .photos import verkleinern
 from .store import KI, LEER, WEBOBERFLAECHE, Store, als_json
 from .vcard import BEZEICHNUNGEN, Ungueltig
 

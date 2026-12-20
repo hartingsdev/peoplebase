@@ -11,8 +11,8 @@ import uvicorn
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from anmeldedienst import Anmeldedienst
-from hilfen import Geraet
+from helpers import Geraet
+from identity_provider import Anmeldedienst
 
 
 @pytest.fixture
@@ -23,7 +23,7 @@ def sprache():
 
 @pytest.fixture(autouse=True)
 def _eingestellte_sprache(sprache):
-    from peoplebase.sprache import STANDARD, waehlen
+    from peoplebase.i18n import STANDARD, waehlen
 
     waehlen(sprache)
     yield

@@ -19,15 +19,15 @@ from starlette.responses import HTMLResponse, PlainTextResponse, RedirectRespons
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import beziehungen as bez
-from . import formular
+from . import forms as formular
+from . import relationships as bez
 from .auth import AnmeldungFehlgeschlagen, Oidc, Pruefer
-from .daten import MONATE
-from .daten import als_text as genau
+from .dates import MONATE
+from .dates import als_text as genau
 from .dav import BENUTZER, Konflikt
-from .eintraege import ARTEN as EINTRAGSARTEN
+from .entries import ARTEN as EINTRAGSARTEN
+from .i18n import aktuell, gross, mehrzahl, namen, q, t
 from .service import NichtGefunden, Verwaltung, suchform
-from .sprache import aktuell, gross, mehrzahl, namen, q, t
 from .store import WEBOBERFLAECHE, Store
 from .vcard import BEZEICHNUNGEN, TYP_ZU_LABEL, Ungueltig, bildart
 
@@ -65,7 +65,7 @@ SAETZE = {
     "vorgesetzt": q("{a} manages {b}"),
     "unterstellt": q("{a} reports to {b}"),
 }
-# Alle Texte, die netz.js selbst einsetzt. Die übrigen stehen in netz.html.
+# Alle Texte, die network.js selbst einsetzt. Die übrigen stehen in netz.html.
 NETZTEXTE = {
     "verbinden": q("Connect"),
     "waehlen": q("Who belongs to {name}?"),
@@ -252,7 +252,7 @@ def routen(
     verwaltung: Verwaltung, store: Store, oidc: Oidc, pruefer: Pruefer, nutzer: str, origin: str
 ) -> list:
     vorlagen = Environment(
-        loader=PackageLoader("peoplebase", "seiten"), autoescape=True, undefined=StrictUndefined
+        loader=PackageLoader("peoplebase", "templates"), autoescape=True, undefined=StrictUndefined
     )
     vorlagen.filters |= {
         "kennung": kennung,
@@ -284,7 +284,7 @@ def routen(
         return seite(name, status, bereich=bereich, leiste=leiste, **werte)
 
     def meldung(text: str, status: int, **werte) -> HTMLResponse:
-        return seite("meldung.html", status, text=text, **werte)
+        return seite("message.html", status, text=text, **werte)
 
     def zurueck(pfad: str) -> RedirectResponse:
         return RedirectResponse(pfad, 303)
@@ -396,7 +396,7 @@ def routen(
         kreis = request.query_params.get("kreis", "")
         offen = verwaltung.zu_ergaenzen()
         return ansicht(
-            "heute.html",
+            "today.html",
             "heute",
             offen=offen[:2],
             mehr_offen=len(offen) > 2,
@@ -408,7 +408,7 @@ def routen(
         )
 
     def menschen(request, _):
-        return ansicht("menschen.html", "menschen", k=None, w=auswahl(request), hinweis=hinweis(request))
+        return ansicht("people.html", "menschen", k=None, w=auswahl(request), hinweis=hinweis(request))
 
     def personendaten(uid: str) -> dict:
         k = verwaltung.kontakt(uid)
@@ -426,7 +426,7 @@ def routen(
         werte = personendaten(uid_aus(request.path_params["uid"]))
         if request.headers.get("x-teil") == "person":
             return seite("person.html", hinweis=None, **werte)
-        return ansicht("menschen.html", "menschen", w=auswahl(request), hinweis=hinweis(request), **werte)
+        return ansicht("people.html", "menschen", w=auswahl(request), hinweis=hinweis(request), **werte)
 
     def feld(request, f):
         """Ein Wert, der direkt auf der Seite geändert wurde. Antwortet mit der neuen Personenansicht."""
@@ -491,7 +491,7 @@ def routen(
         gruppen = [(t(titel), arten) for titel, arten in GRUPPEN]
         vorhanden = {k["art"] for k in daten["kanten"]}
         return ansicht(
-            "netz.html",
+            "network.html",
             "netz",
             netz={
                 "knoten": knoten,
@@ -519,7 +519,7 @@ def routen(
         gewaehlt = eingabe["kreise"]
         kreise = [name for name, _ in verwaltung.kreise()]
         return ansicht(
-            "bearbeiten.html",
+            "edit.html",
             "menschen",
             status,
             kreise=kreise + [k for k in gewaehlt if k not in kreise],
@@ -604,7 +604,7 @@ def routen(
 
     def verlauf(request, _):
         return ansicht(
-            "verlauf.html",
+            "history.html",
             "verlauf",
             tage=nach_tagen(verwaltung.verlauf()),
             vorhanden={k["uid"] for k in verwaltung.liste()},
@@ -618,7 +618,7 @@ def routen(
 
     def zugangsseite(request, neu: dict | None = None):
         return ansicht(
-            "zugaenge.html",
+            "devices.html",
             "zugaenge",
             zugaenge=store.schluessel(),
             neu=neu,
@@ -662,7 +662,7 @@ def routen(
 
     uid = "/kontakt/{uid}"
     return [
-        Mount("/statisch", StaticFiles(directory=Path(__file__).parent / "statisch")),
+        Mount("/statisch", StaticFiles(directory=Path(__file__).parent / "static")),
         Route("/anmelden", anmelden),
         Route("/anmelden/zurueck", rueckkehr),
         Route("/abmelden", abmelden, methods=["POST"]),

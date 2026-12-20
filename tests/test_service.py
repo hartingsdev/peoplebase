@@ -4,7 +4,7 @@ import zipfile
 from datetime import date
 
 import pytest
-from hilfen import BUCH, feld, vcard
+from helpers import BUCH, feld, vcard
 
 from peoplebase.dav import Konflikt
 from peoplebase.service import NichtGefunden, Verwaltung

@@ -7,7 +7,7 @@ import zipfile
 
 import httpx
 import pytest
-from hilfen import vcard
+from helpers import vcard
 
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="

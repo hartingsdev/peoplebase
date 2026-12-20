@@ -1,7 +1,7 @@
 """Verhalten mit Karten, wie eM Client 11 sie wirklich schreibt (aus der Probe vom 19.12.2026)."""
 
 import httpx
-from hilfen import BUCH, feld, formular
+from helpers import BUCH, feld, formular
 
 from peoplebase.vcard import als_dict, anwenden, lesen
 

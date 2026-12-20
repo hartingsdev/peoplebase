@@ -17,7 +17,7 @@ from starlette.routing import Mount, Route
 
 from .auth import Oidc, Pruefer
 from .dav import Dav
-from .ki import ki_server
+from .mcp_server import ki_server
 from .service import Verwaltung
 from .store import Store
 from .web import SITZUNGSDAUER, Schutz, routen
