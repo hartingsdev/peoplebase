@@ -1,4 +1,4 @@
-"""The language of the interface. There is one for the whole installation.
+"""The language of the interface. Every account has its own, it is chosen at the start of each request.
 
 Code and templates contain the English texts. Every other language is a file in `locales/`, for
 example `de.json`: English text -> translation. The entry `English` says what the language calls
@@ -9,6 +9,7 @@ The suffix is never shown.
 """
 
 import json
+from contextvars import ContextVar
 from pathlib import Path
 
 DEFAULT = "en"
@@ -16,17 +17,16 @@ CATALOGUES: dict[str, dict[str, str]] = {DEFAULT: {}} | {
     file.stem: json.loads(file.read_text(encoding="utf-8"))
     for file in sorted((Path(__file__).parent / "locales").glob("*.json"))
 }
-_current = DEFAULT
+_current = ContextVar("language", default=DEFAULT)
 
 
 def current() -> str:
-    return _current
+    return _current.get()
 
 
 def select_language(code: str) -> None:
-    """Takes effect at once for everything shown from now on. The store remembers it."""
-    global _current
-    _current = code if code in CATALOGUES else DEFAULT
+    """For the rest of this request. The store remembers it for the next ones."""
+    _current.set(code if code in CATALOGUES else DEFAULT)
 
 
 def q(source: str) -> str:
@@ -40,7 +40,7 @@ def in_language(code: str, source: str) -> str:
 
 def t(source: str, **values) -> str:
     """The text in the current language, with the values filled in."""
-    text = in_language(_current, source)
+    text = in_language(current(), source)
     return text.format(**values) if values else text
 
 
@@ -50,7 +50,7 @@ def plural(n: int, one: str, many: str, **values) -> str:
 
 def in_all_languages(source: str) -> list[str]:
     """The text in every language, the current one first. This is how stored texts are recognised."""
-    return list(dict.fromkeys(in_language(k, source) for k in (_current, *CATALOGUES)))
+    return list(dict.fromkeys(in_language(k, source) for k in (current(), *CATALOGUES)))
 
 
 def capitalized(text: str) -> str:

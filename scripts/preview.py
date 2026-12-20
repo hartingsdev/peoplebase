@@ -12,20 +12,21 @@ import argparse
 import sys
 import threading
 from datetime import date, timedelta
+from html import escape
 from pathlib import Path
 
 import uvicorn
+from starlette.responses import HTMLResponse
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 
 from identity_provider import IdentityProvider
 
+from peoplebase.accounts import Accounts
 from peoplebase.app import Settings, create_app
-from peoplebase.dav import Dav
 from peoplebase.i18n import CATALOGUES
 from peoplebase.service import ContactService
-from peoplebase.store import Store
 
 ACTOR = "Sample"
 
@@ -108,35 +109,51 @@ def samples(v: ContactService) -> None:
             v.set_entry(uid[first], "moment", details, ACTOR)
 
 
+class Choice(IdentityProvider):
+    """Asks who you are, to try out several accounts. The first one has the sample people."""
+
+    people = {"the-owner": "Robin Sample", "somebody-else": "Kim Sample"}
+
+    async def authorize(self, request):
+        chosen = request.query_params.get("as")
+        if chosen in self.people:
+            self.sub, self.name = chosen, self.people[chosen]
+            return await super().authorize(request)
+        links = "".join(
+            f'<p><a href="{escape(str(request.url.include_query_params(**{"as": sub})))}">{name}</a></p>'
+            for sub, name in self.people.items()
+        )
+        return HTMLResponse(f"<title>Preview</title><h1>Who are you?</h1>{links}")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Preview with made-up contacts")
     p.add_argument("--samples", action="store_true", help="add missing sample people")
     p.add_argument("--lang", choices=CATALOGUES, help="default: the stored language")
     a = p.parse_args()
 
-    provider = IdentityProvider("http://127.0.0.1:8001")
+    provider = Choice("http://127.0.0.1:8001")
     sign_in_server = uvicorn.Server(uvicorn.Config(provider.app, port=8001, log_level="warning"))
     threading.Thread(target=sign_in_server.run, daemon=True).start()
 
     folder = ROOT / "data" / "preview"
-    store = Store(folder)
+    accounts = Accounts(folder)
+    owner = accounts.open(provider.sub)
     if a.lang:
-        store.set_language(a.lang)  # before Dav, so that the birthday calendar is right too
-    dav = Dav(folder, store)
-    if not store.history() or a.samples:
-        samples(ContactService(dav, store))
+        owner.service.set_language(a.lang)
+    if not owner.store.history() or a.samples:
+        samples(owner.service)
     e = Settings(
         origin="http://localhost:8000",
         data_dir=folder,
         oidc_issuer=provider.issuer,
         oidc_client_id=provider.client_id,
         oidc_client_secret=provider.client_secret,
-        oidc_subject=provider.sub,
         mcp_oidc_issuer=provider.agent_issuer,
         mcp_oidc_client_id=provider.agent_client_id,
     )
     print("Preview: http://localhost:8000  (stop with Ctrl+C)", flush=True)
-    uvicorn.run(create_app(e, dav, store), port=8000, log_level="warning")
+    uvicorn.run(create_app(e, accounts), port=8000, log_level="warning")
 
 
 if __name__ == "__main__":

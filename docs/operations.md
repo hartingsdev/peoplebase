@@ -7,12 +7,11 @@ One container, one data folder (`/data`), port 8000, behind a reverse proxy with
 | `ORIGIN` | Public address, for example `https://peoplebase.example.org` |
 | `OIDC_ISSUER` | Issuer, exactly as in the discovery document, including the trailing slash |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Confidential client at the identity provider |
-| `OIDC_SUBJECT` | ID (`sub`) of the one account with access. If it is missing, nobody gets in. |
 | `MCP_OIDC_ISSUER`, `MCP_OIDC_CLIENT_ID` | Optional: a client of their own for AI agents, see below. Set both or neither. |
 | `DATA_DIR` | Data folder, `/data` in the container |
 | `APP_VERSION` | Comes with the image, don't set it |
 
-To find out your own ID, start without `OIDC_SUBJECT` and sign in. The page turns you away and tells you the ID.
+**Who gets in is decided by the identity provider.** Everyone it lets through to this application gets an account of their own at the first sign-in, empty at first. So restrict the application there to the people who should have one.
 
 In the identity provider (Authentik) the client needs:
 
@@ -25,14 +24,14 @@ Recommended, because an agent then never gets the secret of the browser's client
 
 - **public** client, so it has no secret, with PKCE
 - the redirect URI of the agent, for Claude `https://claude.ai/api/mcp/auth_callback`
-- the same signing key, the same scopes and the same subject mode as the first client, because `OIDC_SUBJECT` counts for both. Only for your account.
+- the same signing key, the same scopes and the same subject mode as the first client, because the ID of a person (`sub`) decides which account an agent reaches. Restrict it to the same people.
 
 ```
 MCP_OIDC_ISSUER=https://id.example.org/application/o/peoplebase-agent/
 MCP_OIDC_CLIENT_ID=<client ID of the second client>
 ```
 
-Tokens of the first client then no longer open `/mcp` and `/export`. "Settings" shows the client ID to enter in the agent. Both issuers have to be at the same provider, otherwise the app doesn't start: elsewhere somebody else could have the same ID as you.
+Tokens of the first client then no longer open `/mcp` and `/export`. "Settings" shows the client ID to enter in the agent. Both issuers have to be at the same provider, otherwise the app doesn't start: elsewhere somebody else could have the same ID. An agent only gets in for people who have signed in with the browser once.
 
 Without these two variables, agents use the first client. It then also needs their redirect URI, and they need its secret.
 
@@ -41,16 +40,20 @@ Without these two variables, agents use the first client. It then also needs the
 | Who | Address | Sign-in |
 |---|---|---|
 | Browser | `<ORIGIN>` | OAuth |
-| eM Client, DAVx5 | `<ORIGIN>/dav/` | User `me`, app password from "Settings" |
+| eM Client, DAVx5 | `<ORIGIN>/dav/` | User `me` for everyone, the app password from "Settings" decides about the account |
 | Claude | `<ORIGIN>/mcp` | OAuth with the client ID for agents, without a secret |
 | Other AI programs | `<ORIGIN>/mcp` | API key as a bearer token |
 | Scripts | `<ORIGIN>/export` | API key as a bearer token |
 
 ## Backup
 
-Everything is in the data folder: the vCards under `radicale/`, the rest in `peoplebase.sqlite`. Stop the service briefly for a file backup. An export contains all contacts, extras and relationships, but neither history nor access keys.
+Everything is in the data folder. Every account has a folder there, `accounts/<id>/`: the vCards under `radicale/`, the rest in `peoplebase.sqlite`. Stop the service briefly for a file backup. An export contains all contacts, extras and relationships, but neither history nor access keys. On the command line `peoplebase export <file>` does the same, with `--account <id>` if there are several. Without it, it lists them with their names.
 
 Someone you erase for good on the page "History" is gone from the data folder at once, but stays in backups and exports made before, until those are deleted. Restoring such a backup brings them back.
+
+## Removing an account
+
+Taking somebody out of the application at the identity provider keeps them from signing in again. Their browser session (up to 30 days), app passwords and API keys still work until then. To end everything, stop the service, move the folder of the account away and start again. `peoplebase export` without `--account` says which folder belongs to whom.
 
 ## The image
 
@@ -90,7 +93,7 @@ Which version is running is in the log at startup (`Peoplebase 1.0.0, database v
 4. Enter the line from the release and start. If the database needs another format, the app converts it now.
 5. Check the version in the log or under "Settings", and sync a device.
 
-The app also keeps one copy of the database from before the conversion next to it, for example `peoplebase.sqlite.v1`. The next conversion replaces that copy. It doesn't replace a backup: it is on the same disk and doesn't contain the vCards.
+The app also keeps one copy of each account's database from before the conversion next to it, for example `peoplebase.sqlite.v1`. The next conversion replaces that copy. It doesn't replace a backup: it is on the same disk and doesn't contain the vCards.
 
 ## Going back
 

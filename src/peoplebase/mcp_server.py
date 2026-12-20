@@ -10,10 +10,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from .accounts import Account, Accounts
 from .auth import TokenVerifier
 from .dav import Conflict
 from .entries import KINDS as ENTRY_KINDS
-from .i18n import t
+from .i18n import select_language, t
 from .relationships import KINDS
 from .service import ContactService, NotFound
 from .vcard import InvalidInput
@@ -122,7 +123,7 @@ class ContactFields(TypedDict, total=False):
 
 
 def create_mcp_server(
-    service: ContactService, verifier: TokenVerifier, origin: str, issuer: str, version: str
+    accounts: Accounts, verifier: TokenVerifier, origin: str, issuer: str, version: str
 ) -> MCPServer:
     mcp = MCPServer(
         "Peoplebase",
@@ -138,11 +139,19 @@ def create_mcp_server(
         log_level=None,
     )
 
+    def account() -> Account:
+        """Whose key or token came with this request. Asked again for every call, never kept."""
+        return accounts.get(get_access_token().subject)
+
+    def service() -> ContactService:
+        return account().service
+
     def tool(writes: bool = False, destructive: bool = False):
         def decorate(function):
             @wraps(function)
             def call(*args, **kwargs):
                 access = get_access_token()
+                select_language(account().store.language)
                 if writes and (access is None or "write" not in access.scopes):
                     raise ToolError(t("This key is read-only."))
                 try:
@@ -164,42 +173,42 @@ def create_mcp_server(
     @tool()
     def search_contacts(search: str = "") -> list[dict[str, Any]]:
         """Finds contacts by name, number, email, address, company, note or how they met. Empty returns all."""
-        return service.contacts(search)
+        return service().contacts(search)
 
     @tool()
     def get_contact(uid: str) -> dict[str, Any]:
         """One contact with all details and relationships. `label` says what the other person is to them,
         `since` and `until` the period if it is known."""
-        return service.contact(uid)
+        return service().contact(uid)
 
     @tool()
     def upcoming_birthdays(days: Annotated[int, Field(ge=0, le=366)] = 60) -> list[dict[str, Any]]:
         """The next birthdays within `days` days, with date and the age they turn (turns). People whose
         day of birth isn't known are missing here."""
-        return service.upcoming_birthdays(days)
+        return service().upcoming_birthdays(days)
 
     @tool()
     def overview() -> dict[str, Any]:
         """The time around today: the latest moments with everyone, birthdays and round anniversaries that are
         coming, who they haven't shared a moment with for three months, and moments on this day in earlier years."""
-        home = service.home()
+        home = service().home()
         return {name: value for name, value in home.items() if name != "moments"}
 
     @tool()
     def contacts_to_complete() -> list[dict[str, Any]]:
         """Contacts where it isn't known yet how they met. A good starting point for asking about them."""
-        return service.contacts_to_complete()
+        return service().contacts_to_complete()
 
     @tool()
     def get_history(uid: str = "", limit: Annotated[int, Field(ge=1, le=500)] = 50) -> list[dict[str, Any]]:
         """Recent changes, newest first, for everyone or one contact. Deleted contacts are listed here too."""
-        return service.history(uid or None, limit)
+        return service().history(uid or None, limit)
 
     @tool(writes=True)
     def create_contact(fields: ContactFields, someone_else: bool = False) -> dict[str, Any]:
         """Adds a contact. Check with search_contacts first whether it already exists. If somebody similar
         does, this is refused. Set `someone_else` only if you know that it is another person."""
-        similar = service.similar(dict(fields))
+        similar = service().similar(dict(fields))
         if similar and not someone_else:
             found = "; ".join(f"{k['name']}, uid {k['uid']} ({', '.join(k['reasons'])})" for k in similar)
             raise ToolError(
@@ -209,23 +218,23 @@ def create_mcp_server(
                     people=found,
                 )
             )
-        return service.contact(
-            service.create(dict(fields), actor(), someone_else=[k["uid"] for k in similar])
+        return service().contact(
+            service().create(dict(fields), actor(), someone_else=[k["uid"] for k in similar])
         )
 
     @tool(writes=True)
     def update_contact(uid: str, version: str, fields: ContactFields) -> dict[str, Any]:
         """Changes only the given fields. `version` comes from get_contact."""
-        return service.update(uid, dict(fields), version, actor())
+        return service().update(uid, dict(fields), version, actor())
 
     @tool()
     def find_duplicates() -> list[dict[str, Any]]:
         """Pairs of contacts that are probably the same person, with the reasons. `differences` has both values
         of each field where they disagree, the one of `keep_uid` first. For photo these are the uids."""
         result = []
-        for pair in service.duplicates():
+        for pair in service().duplicates():
             keep, other = pair["contacts"]
-            plan = service.compare(keep["uid"], other["uid"])
+            plan = service().compare(keep["uid"], other["uid"])
             result.append(
                 {
                     "keep_uid": keep["uid"],
@@ -244,41 +253,41 @@ def create_mcp_server(
         each one in `values`, for example {"job": "Pilot"}, for photo the uid whose photo stays. Without that
         the differences are returned as an error. `notes` in the answer says what couldn't be kept. Can be
         undone with restore."""
-        plan = service.compare(keep_uid, other_uid)
+        plan = service().compare(keep_uid, other_uid)
         if undecided := {f: both for f, both in plan.differences.items() if f not in (values or {})}:
             both = "; ".join(f"{f}: {a!r} / {b!r}" for f, (a, b) in undecided.items())
             raise ToolError(t("These values differ. Decide about each one in values: {both}", both=both))
-        plan = service.compare(keep_uid, other_uid, values or {})
-        service.merge(keep_uid, other_uid, values or {}, actor())
-        return {**service.contact(keep_uid), "notes": plan.notes}
+        plan = service().compare(keep_uid, other_uid, values or {})
+        service().merge(keep_uid, other_uid, values or {}, actor())
+        return {**service().contact(keep_uid), "notes": plan.notes}
 
     @tool(writes=True)
     def not_the_same_person(uid: str, other_uid: str) -> str:
         """Remembers that two similar contacts are different people, only when you know it. They are no
         longer listed in find_duplicates."""
-        service.set_distinct(uid, other_uid, actor())
+        service().set_distinct(uid, other_uid, actor())
         return t("Saved.")
 
     @tool(writes=True)
     def rename_circle(name: str, new_name: str, merge: bool = False) -> str:
         """Renames a circle for everyone in it. If `new_name` is the name of another circle, this is refused
         unless `merge` is set: then the two become one."""
-        service.rename_circle(name, new_name, actor(), merge)
+        service().rename_circle(name, new_name, actor(), merge)
         return t("Saved.")
 
     @tool(writes=True)
     def set_me(uid: str) -> str:
         """Says which contact is the owner of this address book, only when they told you so. Empty for nobody."""
-        service.set_me(uid)
+        service().set_me(uid)
         return t("Saved.")
 
     @tool(writes=True, destructive=True)
     def delete_contact(uid: str, confirm_name: str) -> str:
         """Deletes a contact on all devices. Only when explicitly asked to. Confirm with the contact's full name."""
-        name = service.contact(uid)["name"]
+        name = service().contact(uid)["name"]
         if confirm_name.strip() != name:
             raise ToolError(t("The name doesn’t match. This contact is called {name}.", name=repr(name)))
-        service.delete(uid, actor())
+        service().delete(uid, actor())
         return t("{name} has been deleted. You can undo this from the history.", name=name)
 
     @tool(writes=True)
@@ -293,13 +302,13 @@ def create_mcp_server(
         Ben is Anna's child. The other direction is created automatically. If it already exists, this changes
         its period: leave `since` and `until` out to keep them, pass an empty text to remove them. When a
         relationship is over, set `until` instead of removing it. Contradictions are refused with the reason."""
-        service.set_relationship(person, kind, of, actor(), since, until)
-        return service.contact(person)
+        service().set_relationship(person, kind, of, actor(), since, until)
+        return service().contact(person)
 
     @tool(writes=True, destructive=True)
     def remove_relationship(relationship_id: int) -> str:
         """Removes a relationship. Its id is listed under relationships in get_contact."""
-        service.remove_relationship(relationship_id, actor())
+        service().remove_relationship(relationship_id, actor())
         return t("The relationship has been removed.")
 
     @tool(writes=True)
@@ -314,19 +323,19 @@ def create_mcp_server(
         pet or link to a person. A moment with several people is one entry: pass the others in `people`, then
         it shows up for all of them. With entry_id and version (both listed under `entries` in get_contact)
         it replaces an existing entry as a whole."""
-        service.set_entry(uid, kind, dict(details), actor(), entry_id, version)
-        return service.contact(uid)
+        service().set_entry(uid, kind, dict(details), actor(), entry_id, version)
+        return service().contact(uid)
 
     @tool(writes=True, destructive=True)
     def remove_entry(uid: str, entry_id: int) -> str:
         """Removes an entry, a moment for everyone in it. This can be undone from the history."""
-        service.remove_entry(uid, entry_id, actor())
+        service().remove_entry(uid, entry_id, actor())
         return t("The entry has been removed.")
 
     @tool(writes=True)
     def restore(history_id: int) -> str:
         """Restores how things were before a change. Its id is listed in get_history."""
-        service.restore(history_id, actor())
+        service().restore(history_id, actor())
         return t("The earlier version has been restored.")
 
     return mcp

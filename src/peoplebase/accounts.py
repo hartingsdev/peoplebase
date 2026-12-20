@@ -1,0 +1,78 @@
+"""Everyone who signs in has an account: a folder of its own with contacts, history, keys and settings.
+
+Whoever handles a request first finds the account, by session, key or token, and from then on only has the
+objects of this one. Nothing below this module knows that there are others.
+"""
+
+import hashlib
+import threading
+from functools import cached_property
+from pathlib import Path
+
+from .dav import Dav, password_from, unauthorized
+from .i18n import select_language
+from .service import ContactService
+from .store import Store
+
+
+class Account:
+    def __init__(self, number: str, store: Store, dav: Dav):
+        self.id, self.store, self.dav = number, store, dav
+
+    @cached_property
+    def service(self) -> ContactService:
+        return ContactService(self.dav, self.store)
+
+
+class Accounts:
+    def __init__(self, folder: Path):
+        self.folder = folder / "accounts"
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._accounts = {f.name: self._load(f.name) for f in sorted(self.folder.iterdir()) if f.is_dir()}
+
+    def _load(self, number: str) -> Account:
+        store = Store(self.folder / number)
+        return Account(number, store, Dav(self.folder / number, store))
+
+    def all(self) -> list[Account]:
+        return list(self._accounts.values())
+
+    def get(self, number: str) -> Account | None:
+        return self._accounts.get(number)
+
+    def known(self, sub: str) -> Account | None:
+        return self.get(account_id(sub))
+
+    def open(self, sub: str, name: str = "") -> Account:
+        """The account of this person. The first time it is created, empty."""
+        number = account_id(sub)
+        with self._lock:
+            if number not in self._accounts:
+                self._accounts[number] = self._load(number)
+        account = self._accounts[number]
+        if name and name != account.store.name:
+            account.store.set_name(name)
+        return account
+
+    def with_key(self, secret: str, *kinds: str) -> tuple[Account, dict] | None:
+        """Whose key or app password this is."""
+        for account in self.all():
+            if key := account.store.check_key(secret, *kinds):
+                return account, key
+        return None
+
+    def sync(self, environ, start_response):
+        """The address for devices (WSGI). It is the same for everyone, the password decides."""
+        password = password_from(environ.get("HTTP_AUTHORIZATION", ""))
+        found = password and self.with_key(password, "dav")
+        if not found:
+            return unauthorized(start_response)
+        account, _ = found
+        select_language(account.store.language)
+        return account.dav(environ, start_response)
+
+
+def account_id(sub: str) -> str:
+    """The name of the folder. What the identity provider calls somebody may contain anything."""
+    return hashlib.sha256(sub.encode()).hexdigest()[:32]

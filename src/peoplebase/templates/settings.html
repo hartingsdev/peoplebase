@@ -152,6 +152,7 @@
 
 <section aria-labelledby="account">
   <div><h2 id="account">{{ t("Account") }}</h2>
+    {% if account_name %}<p>{{ t("Signed in as {name}", name=account_name) }}</p>{% endif %}
     <p>{{ t("Signs you out in this browser only. Your devices keep syncing.") }}</p></div>
   <form class="card padded" method="post" action="/logout"><button class="secondary">{{ t("Sign out") }}</button></form>
 </section>

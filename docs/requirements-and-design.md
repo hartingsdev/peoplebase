@@ -18,6 +18,7 @@ Contacts are created wherever you happen to be, often on the phone. On the deskt
 - Test-driven development.
 - Multilingual, with English as the first choice and German as the second (20 December 2026).
 - The repository is in English only (20 December 2026).
+- Several people, each with an account of their own and nothing in common (20 December 2026). Sharing contacts between accounts is not part of it.
 
 ## Must have
 
@@ -35,11 +36,13 @@ Moments (20 December 2026): what you did together, with type (met up, called, wr
 
 ## Not in this version
 
-Reminders, several users, everything else from Monica.
+Reminders, contacts shared between accounts, everything else from Monica.
 
 ## Design (decided by the developer)
 
 One Python service, one data folder.
+
+Every account is a folder of its own with everything in it: vCards, history, keys, sessions, language. The folder is named after the hash of the ID from the identity provider. The alternative, one database with the owner in every row, would need the right condition in every query, and one forgotten condition would show foreign contacts. Here the pages, the sync and the tools of an account only have the objects of this account. For devices the address is the same for everyone and the password decides, so nothing has to change there.
 
 | Part | Job |
 |---|---|
@@ -69,7 +72,7 @@ Rules:
 - The selected person stays selected when changing between People and Network. The browser tab remembers it (`rememberPerson` in `app.js`), the tab one is already in leads back to everyone.
 - The form shows what is used often first. Work, other ways to get in touch, food and deceased are folded unless there is something in them. The website of the company is a contact method with the label "Work". Only fields that were changed are saved (`changes` in `forms.py`), because not everything from a device survives the way through a form.
 - The start page never lists everyone, that is what People is for. `ContactService.home` works out what it shows, and an AI gets the same with `overview`. Anniversaries of the day you met count after 1, 5, 10, 15 … years. "It's been a while" means three months without a moment, and whoever never had one isn't listed, because nothing is known about them. No reminders, no scores.
-- There is one language for the whole installation. Texts are translated only when shown: the common labels are types of the vCard, the history stores only values. So switching changes no data, only the titles in the birthday calendar are computed again. What the user entered is never translated.
+- Every account has its own language. It is chosen at the start of each request. Texts are translated only when shown: the common labels are types of the vCard, the history stores only values. So switching changes no data, only the titles in the birthday calendar are computed again. What the user entered is never translated.
 - Tools and field names of the MCP endpoint are the same in every language, their descriptions are in English.
 - A relationship can have a period (`since`, `until`), both as imprecise as any other date. There is one relationship of a kind per pair, so adding it again changes its period. One that is over stays, after the current ones and quieter. "Until" a year or month that is still running counts as over, "until" a day only after that day.
 - The day a couple (spouse or partner) got together counts as an anniversary like the day you met, if the full date is known, it isn't over and both are alive.

@@ -73,9 +73,9 @@ class Store:
         folder.mkdir(parents=True, exist_ok=True)
         self.file = folder / "peoplebase.sqlite"
         schema.upgrade(self.file)
-        with self.db() as db:
-            saved = db.execute("SELECT value FROM setting WHERE name = 'language'").fetchone()
-        i18n.select_language(saved["value"] if saved else i18n.DEFAULT)
+        self.language = self._setting("language") or i18n.DEFAULT
+        self.name = self._setting("name")  # what the identity provider calls the owner
+        i18n.select_language(self.language)
 
     @contextmanager
     def db(self):
@@ -89,20 +89,30 @@ class Store:
         finally:
             db.close()
 
-    def set_language(self, code: str) -> None:
+    def _setting(self, name: str) -> str:
         with self.db() as db:
-            db.execute("INSERT OR REPLACE INTO setting VALUES ('language', ?)", (code,))
+            row = db.execute("SELECT value FROM setting WHERE name = ?", (name,)).fetchone()
+            return row["value"] if row else ""
+
+    def _set(self, name: str, value: str) -> None:
+        with self.db() as db:
+            db.execute("INSERT OR REPLACE INTO setting VALUES (?, ?)", (name, value))
+
+    def set_language(self, code: str) -> None:
+        self._set("language", code)
+        self.language = code
         i18n.select_language(code)
+
+    def set_name(self, name: str) -> None:
+        self._set("name", name)
+        self.name = name
 
     def me(self) -> str:
         """The UID of the contact that is the owner, or nothing."""
-        with self.db() as db:
-            row = db.execute("SELECT value FROM setting WHERE name = 'me'").fetchone()
-            return row["value"] if row else ""
+        return self._setting("me")
 
     def set_me(self, uid: str) -> None:
-        with self.db() as db:
-            db.execute("INSERT OR REPLACE INTO setting VALUES ('me', ?)", (uid,))
+        self._set("me", uid)
 
     # --- Keys ---
 

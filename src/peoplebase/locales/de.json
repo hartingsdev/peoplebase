@@ -232,7 +232,6 @@
   "The sign-in service can’t be reached right now.": "Der Anmeldedienst ist gerade nicht erreichbar.",
   "This sign-in has expired. Please start again.": "Diese Anmeldung ist abgelaufen. Bitte beginne neu.",
   "Signing in didn’t work. Please try again.": "Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.",
-  "This account has no access here. Its ID is {id}. To give it access, set OIDC_SUBJECT to this ID.": "Dieses Konto hat hier keinen Zugang. Seine Kennung ist {id}. Soll es den Zugang bekommen, trage sie als OIDC_SUBJECT ein.",
   "Back to the start page": "Zur Startseite",
   "Saved.": "Gespeichert.",
   "Saved: {name}, {text}.": "Gemerkt: {name}, {text}.",
@@ -639,5 +638,6 @@
   "Version {version}": "Version {version}",
   "That photo has too many pixels. Save it as a smaller JPEG.": "Dieses Foto hat zu viele Pixel. Speichere es als kleineres JPEG.",
   "If it has a field for a client ID, enter this one. Leave the secret empty.": "Gibt es dort ein Feld für eine Client-ID, trage diese ein. Das Secret bleibt leer.",
-  "Client ID": "Client-ID"
+  "Client ID": "Client-ID",
+  "Signed in as {name}": "Angemeldet als {name}"
 }

@@ -31,11 +31,11 @@ Still to do:
   - No published port, all capabilities dropped, memory limit 1 GB (measured, see [operations.md](operations.md#the-image)), `./data` owned by 10001.
   - Route without forward auth: devices and Claude sign in to the app itself.
   - Outgoing traffic only for the sign-in through Authentik (`peoplebase_egress`).
-- `app.env` holds `OIDC_CLIENT_SECRET` and `OIDC_SUBJECT`, both from `secrets/peoplebase.sops.json`. The ID is read from Authentik before the first start, as soon as the account exists. It stays the same as long as the slug and `sub_mode: hashed_user_id` don't change. The app creates its session secret in the data folder. `MCP_OIDC_ISSUER` and `MCP_OIDC_CLIENT_ID` are not secret.
+- `app.env` holds `OIDC_CLIENT_SECRET` from `secrets/peoplebase.sops.json`. Accounts belong to the ID that Authentik gives a person, so the slug and `sub_mode: hashed_user_id` must never change afterwards. The app creates its session secret in the data folder. `MCP_OIDC_ISSUER` and `MCP_OIDC_CLIENT_ID` are not secret.
 - Registry login: the existing `secrets/ghcr.sops.json`. Check that the token may read this package too.
 - Authentik blueprints: `peoplebase.yaml`, confidential client for the browser with `/login/callback`, and `peoplebase-agent.yaml`, public client `peoplebase-agent` with `https://claude.ai/api/mcp/auth_callback`. Both for a group with the user only, with the same signing key, the same subject mode and the scopes `openid`, `profile`, `offline_access`.
 - `peoplebase_domain` becomes `contacts.hartings.cloud`. In the same change Monica gets its new address: a DNS record, its domain and its `APP_URL`. Its containers, data and backup stay.
-- Backup job `peoplebase` with its own restic key. It stops the app for a moment, because the vCards and `peoplebase.sqlite` belong together.
+- Backup job `peoplebase` with its own restic key. It stops the app for a moment, because the vCards and the databases in `accounts/` belong together.
 - Monitoring: the existing check `contacts` moves to `/healthz`, and the backup joins the list of expected jobs.
 
 ## 3. Switch
@@ -46,7 +46,7 @@ Each step that changes a server needs its own approval, with a dry run before. R
 2. Fresh backup of Monica. Claude reads the contacts from it: names, contact methods, addresses, birthdays, notes, how met, photos and relationships. They are stored only in a private folder outside all repositories and deleted after the acceptance.
 3. The user removes the Monica accounts from eM Client and DAVx5. Otherwise they would go on asking the same address with old access.
 4. charlie: Monica moves to its new address, Peoplebase starts deliberately empty (`peoplebase_empty=true`) at `contacts.hartings.cloud`.
-5. Sign in with the user's account, then with another one or a wrong `OIDC_SUBJECT`: the app has to refuse.
+5. Sign in with the user's account. An account outside the group must already be refused by Authentik, because the app gives everyone who comes through an account of their own.
 6. Trial with one made-up contact in eM Client and DAVx5 as in [device-trial.md](device-trial.md), then delete it. Check that Traefik passes `PROPFIND` and `REPORT` and that `/.well-known/carddav` leads to the address book.
 
 ## 4. Claude creates the contacts
@@ -58,7 +58,7 @@ Each step that changes a server needs its own approval, with a dry run before. R
 
 ## 5. Acceptance
 
-- Sign-in works for the user and is refused for another account.
+- Sign-in works for the user, and Authentik refuses somebody outside the group.
 - Claude as a connector: read, change, and refresh its access after a day.
 - Restore the backup into a scratch folder.
 - After two weeks without trouble, decide about removing Monica and its data.

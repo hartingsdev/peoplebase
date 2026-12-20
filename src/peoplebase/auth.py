@@ -11,7 +11,8 @@ import jwt
 from mcp.server.auth.provider import AccessToken
 from starlette.concurrency import run_in_threadpool
 
-from .store import AI, Store
+from .accounts import Accounts
+from .store import AI
 
 ALGORITHMS = ["RS256", "RS384", "RS512", "PS256", "ES256", "ES384", "EdDSA"]
 
@@ -63,8 +64,8 @@ class Oidc:
         )
         return str(target), pending
 
-    def finish(self, code: str, pending: dict) -> str:
-        """Exchanges the code and returns the ID (`sub`) of the account."""
+    def finish(self, code: str, pending: dict) -> dict:
+        """Exchanges the code and returns what the identity provider says about the person, `sub` is the ID."""
         response = httpx.post(
             self._configuration["token_endpoint"],
             data={
@@ -81,7 +82,7 @@ class Oidc:
         claims = self._decode(response.json()["id_token"], [self.client_id])
         if not secrets.compare_digest(str(claims.get("nonce", "")), pending["nonce"]):
             raise SignInFailed("The response doesn't belong to this sign-in.")
-        return claims["sub"]
+        return claims
 
     def access_token_claims(self, token: str) -> dict:
         claims = self._decode(token, [self.client_id, self.origin + "/mcp"])
@@ -109,27 +110,32 @@ def _challenge(pkce: str) -> str:
 
 
 class TokenVerifier:
-    """Checks bearer tokens: our own API keys or OAuth tokens of the owner."""
+    """Checks bearer tokens: our own API keys or OAuth tokens. `subject` of the result is the ID of the account."""
 
-    def __init__(self, oidc: Oidc, subject: str, store: Store):
-        self.oidc, self.subject, self.store = oidc, subject, store
+    def __init__(self, oidc: Oidc, accounts: Accounts):
+        self.oidc, self.accounts = oidc, accounts
 
     async def verify_token(self, token: str) -> AccessToken | None:
         return await run_in_threadpool(self.check, token)
 
     def check(self, token: str) -> AccessToken | None:
         if token.startswith("pb_"):
-            key = self.store.check_key(token, "api", "api-read")
-            if key is None:
+            found = self.accounts.with_key(token, "api", "api-read")
+            if found is None:
                 return None
+            account, key = found
             scopes = ["read"] if key["kind"] == "api-read" else ["read", "write"]
-            return AccessToken(token=token, client_id=key["name"], scopes=scopes)
+            return AccessToken(token=token, client_id=key["name"], scopes=scopes, subject=account.id)
         try:
             claims = self.oidc.access_token_claims(token)
         except (SignInFailed, httpx.HTTPError) as error:
             log.warning("OAuth token rejected: %s", error)
             return None
-        if not self.subject or claims["sub"] != self.subject:
-            log.warning("OAuth token of another account rejected")
+        account = self.accounts.known(claims["sub"])
+        if account is None:
+            log.warning("OAuth token rejected: this person has never signed in with the browser")
             return None
-        return AccessToken(token=token, client_id=AI, scopes=["read", "write"], expires_at=claims["exp"])
+        scopes = ["read", "write"]
+        return AccessToken(
+            token=token, client_id=AI, scopes=scopes, expires_at=claims["exp"], subject=account.id
+        )

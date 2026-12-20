@@ -53,13 +53,6 @@ def test_nothing_can_be_changed_without_sign_in(guest, store, path):
     assert store.list_keys() == []
 
 
-def test_another_account_is_turned_away_and_told_its_id(guest, identity_provider):
-    identity_provider.sub = "someone-else"
-    response = guest.get("/login")
-    assert response.status_code == 403 and "someone-else" in response.text
-    assert guest.get("/", follow_redirects=False).status_code == 303
-
-
 def test_forged_callback_is_rejected(guest):
     response = guest.get("/login/callback?code=x&state=y", follow_redirects=False)
     assert response.status_code == 400

@@ -1,0 +1,210 @@
+"""Several people in one installation. Nobody sees or changes anything of somebody else, on no way in."""
+
+import io
+import threading
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+
+import httpx
+import pytest
+from test_mcp import call_tools, status
+
+from peoplebase.accounts import Accounts
+from peoplebase.cli import main
+
+
+@pytest.fixture
+def ben(server, identity_provider, me):
+    """Signed in as somebody else. `me` is the owner from the other tests and signed in before."""
+    identity_provider.sub, identity_provider.name = "ben", "Ben Beispiel"
+    with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as client:
+        assert client.get("/login").url.path == "/"
+        identity_provider.sub = "the-owner"
+        yield client
+
+
+def add(client, name):
+    assert client.post("/new", data={"first_name": name}).status_code == 200
+
+
+def dav(server, password, method="PROPFIND", path="/dav/me/contacts/", **more):
+    return httpx.request(method, server + path, auth=("me", password), headers={"Depth": "1"}, **more)
+
+
+CARD = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{0}\r\nFN:{0}\r\nN:;{0};;;\r\nEND:VCARD\r\n"
+
+
+def test_everyone_has_contacts_of_their_own(me, ben, service, accounts):
+    add(me, "Anna")
+    add(ben, "Zacharias")
+    assert "Anna" in me.get("/people").text and "Zacharias" not in me.get("/people").text
+    assert "Zacharias" in ben.get("/people").text and "Anna" not in ben.get("/people").text
+    assert [k["name"] for k in service.contacts()] == ["Anna"]
+    assert [k["name"] for k in accounts.known("ben").service.contacts()] == ["Zacharias"]
+
+
+def test_addresses_of_somebody_else_lead_nowhere(me, ben, service, store):
+    add(me, "Anna")
+    uid = service.contacts()[0]["uid"]
+    key = store.create_key("Phone", "dav")
+    number = service.history()[0]["id"]
+    for page in (f"/contacts/{uid}", f"/contacts/{uid}/edit", f"/contacts/{uid}/photo"):
+        assert ben.get(page).status_code == 404, page
+    for form in (
+        f"/contacts/{uid}/delete",
+        f"/contacts/{uid}/erase",
+        f"/contacts/{uid}/field",
+        f"/history/{number}/restore",
+        "/settings/access/1/renew",
+        "/settings/access/1/revoke",
+    ):
+        ben.post(form, data={"field": "job", "value": "x", "version": "x"})
+    assert [k["job"] for k in service.contacts()] == [""]
+    assert store.check_key(key, "dav")
+    assert "Anna" not in ben.get("/history").text
+
+
+def test_the_session_of_one_account_does_not_open_another(me, ben, accounts):
+    secret = accounts.known("ben").store.start_session("ben", timedelta(days=1))
+    assert accounts.known("the-owner").store.session_subject(secret) is None
+
+
+def test_signing_out_ends_only_the_own_session(me, ben):
+    ben.post("/logout")
+    assert ben.get("/people", follow_redirects=False).headers["location"] == "/login"
+    assert me.get("/people", follow_redirects=False).status_code == 200
+
+
+def test_changing_the_account_in_the_same_browser(me, identity_provider):
+    add(me, "Anna")
+    identity_provider.sub = "ben"
+    assert me.get("/login").url.path == "/"
+    assert "Anna" not in me.get("/people").text
+
+
+def test_a_new_secret_is_shown_only_in_its_own_account(me, ben):
+    me.post("/settings", data={"name": "Fridge", "kind": "dav"}, follow_redirects=False)
+    assert "Fridge" not in ben.get("/settings").text
+    assert "Fridge" in me.get("/settings").text
+
+
+def test_devices_reach_only_the_account_of_their_password(server, me, ben, store, accounts):
+    other = accounts.known("ben")
+    for s, name in ((store, "Anna"), (other.store, "Zacharias")):
+        password = s.create_key("Phone", "dav")
+        card = CARD.format(name)
+        assert dav(server, password, "PUT", f"/dav/me/contacts/{name}.vcf", content=card).status_code == 201
+        assert f"{name}.vcf" in dav(server, password).text
+        missing = {"Anna": "Zacharias", "Zacharias": "Anna"}[name]
+        assert f"{missing}.vcf" not in dav(server, password).text
+        assert dav(server, password, "GET", f"/dav/me/contacts/{missing}.vcf").status_code == 404
+    assert [k["name"] for k in other.service.contacts()] == ["Zacharias"]
+    assert other.service.history()[0]["actor"] == "Phone"
+    assert dav(server, "wrong").status_code == 401
+
+
+def test_agents_reach_only_the_account_of_their_key(server, me, ben, store, service, accounts):
+    theirs = accounts.known("ben").store.create_key("Bot", "api")
+    mine = store.create_key("Bot", "api")
+    call_tools(server, mine, ("create_contact", {"fields": {"first_name": "Anna"}}))
+    call_tools(server, theirs, ("create_contact", {"fields": {"first_name": "Zacharias"}}))
+    (found,) = call_tools(server, theirs, ("search_contacts", {}))
+    assert [k["name"] for k in found] == ["Zacharias"]
+    (found,) = call_tools(server, theirs, ("get_contact", {"uid": service.contacts()[0]["uid"]}))
+    assert found.startswith("ERROR")
+
+
+def test_oauth_tokens_belong_to_the_account_of_their_subject(server, me, ben, identity_provider, accounts):
+    token = identity_provider.sign(sub="ben")
+    call_tools(server, token, ("create_contact", {"fields": {"first_name": "Zacharias"}}))
+    assert [k["name"] for k in accounts.known("ben").service.contacts()] == ["Zacharias"]
+    assert accounts.known("the-owner").service.contacts() == []
+
+
+def test_an_account_begins_in_the_browser_not_with_an_agent(server, identity_provider, accounts):
+    assert status(server, identity_provider.sign(sub="nobody-yet")).status_code == 401
+    assert accounts.known("nobody-yet") is None
+
+
+def test_many_at_the_same_time_stay_apart(server, me, ben, store, accounts):
+    """The current account must not slip from one request into another."""
+    other = accounts.known("ben")
+    for n in range(3):
+        add(me, f"Anna{n}")
+        add(ben, f"Zacharias{n}")
+    other.store.set_language("de")
+    keys = {"Anna": store.create_key("Bot", "api"), "Zacharias": other.store.create_key("Bot", "api")}
+    passwords = {"Anna": store.create_key("P", "dav"), "Zacharias": other.store.create_key("P", "dav")}
+    clients = {"Anna": me, "Zacharias": ben}
+    barrier = threading.Barrier(8)
+
+    def look(n):
+        name, foreign = (("Anna", "Zacharias"), ("Zacharias", "Anna"))[n % 2]
+        barrier.wait()
+        for _ in range(6):
+            page = clients[name].get("/people").text
+            assert name in page and foreign not in page
+            assert ('lang="de"' in page.split(">", 2)[1]) == (name == "Zacharias")
+            (found,) = call_tools(server, keys[name], ("search_contacts", {}))
+            assert {k["name"][:-1] for k in found} == {name}
+            names = dav(server, passwords[name], "REPORT", content=QUERY).text
+            assert name in names and foreign not in names
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(look, range(8)))
+
+
+QUERY = (
+    '<CR:addressbook-query xmlns:D="DAV:" xmlns:CR="urn:ietf:params:xml:ns:carddav">'
+    "<D:prop><CR:address-data/></D:prop></CR:addressbook-query>"
+)
+
+
+def test_everyone_has_a_language_of_their_own(me, ben, accounts):
+    ben.post("/language", data={"language": "de"})
+    assert 'lang="de"' in ben.get("/people").text[:200]
+    assert 'lang="en"' in me.get("/people").text[:200]
+    ben.post("/logout")
+    assert 'lang="de"' in ben.get("/login/callback").text[:200]  # the browser remembers it
+    # It also counts for what no page shows: messages to agents and the birthday calendar.
+    assert accounts.known("ben").store.language == "de"
+
+
+def test_the_export_contains_only_the_own_account(server, me, ben, store, accounts):
+    add(me, "Anna")
+    add(ben, "Zacharias")
+    key = accounts.known("ben").store.create_key("Script", "api-read")
+    by_key = httpx.get(server + "/export", headers={"Authorization": f"Bearer {key}"})
+    for response in (ben.get("/export"), by_key):
+        with zipfile.ZipFile(io.BytesIO(response.content)) as z:
+            everything = b"".join(z.read(n) for n in z.namelist())
+        assert b"Zacharias" in everything and b"Anna" not in everything
+
+
+def test_the_settings_say_who_is_signed_in(ben):
+    assert "Ben Beispiel" in ben.get("/settings").text
+
+
+def test_accounts_are_still_there_after_a_restart(tmp_path):
+    first = Accounts(tmp_path)
+    key = first.open("a/../b", "Anna Muster").store.create_key("Phone", "dav")
+    first.open("ben").service.create({"first_name": "Zacharias"}, "Test")
+    again = Accounts(tmp_path)
+    assert again.with_key(key, "dav")[0].store.name == "Anna Muster"
+    assert len(again.known("ben").service.contacts()) == 1 and again.known("nobody") is None
+    # The ID comes from outside. It never becomes part of a path as it is.
+    assert all(f.name.isalnum() for f in (tmp_path / "accounts").iterdir())
+
+
+def test_the_export_command_asks_which_account(tmp_path, monkeypatch):
+    accounts = Accounts(tmp_path)
+    accounts.open("the-owner", "Anna Muster").service.create({"first_name": "Anna"}, "Test")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    main(["export", str(tmp_path / "one.zip")])
+    other = accounts.open("ben", "Ben Beispiel")
+    with pytest.raises(SystemExit, match=f"{other.id}  Ben Beispiel"):
+        main(["export", str(tmp_path / "two.zip")])
+    main(["export", str(tmp_path / "two.zip"), "--account", other.id])
+    with zipfile.ZipFile(tmp_path / "two.zip") as z:
+        assert b"Anna" not in z.read("contacts.vcf")

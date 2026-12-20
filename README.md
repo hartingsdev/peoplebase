@@ -1,6 +1,6 @@
 # Peoplebase
 
-A small contact manager for one person: contacts, birthdays, relationships and how you know each other. You maintain contacts on your phone (DAVx5), in eM Client or in the browser, relationships in the browser, and an AI can do all of it.
+A small private contact manager: contacts, birthdays, relationships and how you know each other. You maintain contacts on your phone (DAVx5), in eM Client or in the browser, relationships in the browser, and an AI can do all of it.
 
 What it should do and how it is built is described in [docs/requirements-and-design.md](docs/requirements-and-design.md). The trial with the real apps is in [docs/device-trial.md](docs/device-trial.md).
 
@@ -27,7 +27,7 @@ Starts <http://localhost:8000> with made-up contacts and a test identity provide
 
 ### Languages
 
-There is one language for the whole installation. The default is English, and you switch it on the page "Settings". The English texts are in the code and in the templates as `t("…")` or `q("…")`, every other language is a file in `src/peoplebase/locales`.
+Everyone who signs in has an account of their own, and nobody sees anything of the others. Every account has its own language. The default is English, and you switch it on the page "Settings". The English texts are in the code and in the templates as `t("…")` or `q("…")`, every other language is a file in `src/peoplebase/locales`.
 
 To add a language, copy `de.json`, for example to `fr.json`, and translate the right-hand sides. The entry `English` says what the language calls itself. That is all, the switch then offers it. `uv run pytest tests/test_i18n.py` reports missing and unused texts and wrong placeholders.
 

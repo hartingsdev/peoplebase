@@ -36,7 +36,6 @@ runs:
           --env OIDC_ISSUER=https://id.example.org/ \
           --env OIDC_CLIENT_ID=probe \
           --env OIDC_CLIENT_SECRET=probe \
-          --env OIDC_SUBJECT=probe \
           "$IMAGE:$TAG"
         healthy() {
           for _ in $(seq 45); do
@@ -64,7 +63,7 @@ runs:
         healthy
         starts 1
         test "$(docker exec probe id -u)" = 10001
-        docker exec probe test -s /data/peoplebase.sqlite
+        docker exec probe test -d /data/accounts
         docker exec probe test -w /data
         docker exec probe test ! -w /app
         test -z "$(docker exec probe find /app -writable ! -type l)"

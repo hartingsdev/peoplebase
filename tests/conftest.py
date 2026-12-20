@@ -138,17 +138,27 @@ def settings(tmp_path, identity_provider):
         oidc_issuer=identity_provider.issuer,
         oidc_client_id=identity_provider.client_id,
         oidc_client_secret=identity_provider.client_secret,
-        oidc_subject=identity_provider.sub,
         version="1.2.3",
     )
 
 
 @pytest.fixture
-def server(settings, dav, store):
+def accounts(tmp_path, dav, store, identity_provider):
+    """With one account, the one of the fixtures above. It belongs to whoever signs in first."""
+    from peoplebase.accounts import Account, Accounts, account_id
+
+    accounts = Accounts(tmp_path)
+    owner = account_id(identity_provider.sub)
+    accounts._accounts[owner] = Account(owner, store, dav)
+    return accounts
+
+
+@pytest.fixture
+def server(settings, accounts):
     """The whole app behind real HTTP."""
     from peoplebase.app import create_app
 
-    with _running(create_app(settings, dav, store), int(settings.origin.rsplit(":", 1)[1])):
+    with _running(create_app(settings, accounts), int(settings.origin.rsplit(":", 1)[1])):
         yield settings.origin
 
 

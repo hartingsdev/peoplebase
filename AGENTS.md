@@ -1,6 +1,6 @@
 # Peoplebase: instructions for coding agents
 
-Peoplebase is a private contact manager for one person: contacts, birthdays, relationships and moments, in the browser, on the devices over CardDAV and for an AI over MCP. Python 3.12, Starlette, SQLite, embedded Radicale, one container.
+Peoplebase is a private contact manager: contacts, birthdays, relationships and moments, in the browser, on the devices over CardDAV and for an AI over MCP. Everyone who signs in has an account of their own. Python 3.12, Starlette, SQLite, embedded Radicale, one container.
 
 Read [docs/requirements-and-design.md](docs/requirements-and-design.md) before you change behaviour: it says what was decided and why. Keep it up to date. Setup is in [README.md](README.md), working and releasing in [CONTRIBUTING.md](CONTRIBUTING.md), running it in [docs/operations.md](docs/operations.md).
 
@@ -21,6 +21,7 @@ The tests in the browser need `uv run playwright install chromium` once.
 
 | Path | Contents |
 |---|---|
+| `src/peoplebase/accounts.py` | One folder, store and service per person, and who a key or password belongs to |
 | `src/peoplebase/service.py` | All actions. Web, MCP and export use the same ones. |
 | `src/peoplebase/vcard.py`, `dav.py` | Reading and changing vCards, sync with the devices |
 | `src/peoplebase/store.py`, `schema.py` | What the app itself stores, and the steps of the database |
@@ -38,6 +39,10 @@ The tests in the browser need `uv run playwright install chromium` once.
 - Rules belong in `service.py` and the modules below it, so that web and MCP behave the same. A new field usually has to be added to the form, MCP, history, search, merging and export. Tests report some of the gaps, not all.
 - What can't be undone, such as erasing for good, is not offered over MCP.
 - The descriptions of the MCP tools are instructions for an AI. Keep them in step with the behaviour.
+
+**Accounts**
+- Nobody sees or changes anything of another account, on no way in. `tests/test_accounts.py` checks it, a new way in needs a test there.
+- Only `accounts.py` and whoever handles a request first (`site` in `web.py`, `TokenVerifier`, `Accounts.sync`, `account()` in `mcp_server.py`) know that there are several. Everything else gets the objects of one account. No global state that belongs to a person: the language is a context variable for that reason.
 
 **Data**
 - The vCards are the only source of contact data. Don't keep a second copy in SQLite. Unknown fields of a card always survive.

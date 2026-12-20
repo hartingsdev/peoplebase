@@ -253,9 +253,10 @@ def test_switching_writes_no_data(me, pc, service, store):
     me.post("/language", data={"language": "de"})
     me.get("/")
     assert (pc.contacts(), store.extras(), store.entries(), store.history()) == before
+    i18n.select_language("de")  # the request did that only for itself
     k = service.contact(uid["zora"])
     assert k["version"] == version and [n["label"] for n in k["phones"]] == ["Mobil", "Arbeit"]
-    me.post("/language", data={"language": "en"})
+    i18n.select_language("en")
     assert service.contact(uid["zora"])["phones"][0]["label"] == "Mobile"
 
 

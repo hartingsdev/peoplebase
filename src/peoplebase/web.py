@@ -7,6 +7,7 @@ import time
 import zlib
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
+from functools import cache
 from itertools import groupby
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
@@ -17,20 +18,21 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData, MutableHeaders
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
-from starlette.routing import Mount, Route
+from starlette.routing import Mount, Route, Router
 from starlette.staticfiles import StaticFiles
 
 from . import forms
 from . import relationships as rel
+from .accounts import Account, Accounts
 from .auth import Oidc, SignInFailed, TokenVerifier
 from .dates import MONTHS, WEEKDAYS, format_date, parse_date
 from .dav import USER, Conflict
 from .entries import KINDS as ENTRY_KINDS
 from .entries import summary
-from .i18n import capitalized, current, in_all_languages, names, plural, q, t
+from .i18n import DEFAULT, capitalized, current, in_all_languages, names, plural, q, select_language, t
 from .merging import JOINABLE
-from .service import CircleExists, ContactService, NotFound
-from .store import BROWSER, TIMEZONE, Store
+from .service import CircleExists, NotFound
+from .store import BROWSER, TIMEZONE
 from .text import searchable
 from .vcard import FIELD_LABELS, TYPE_TO_LABEL, InvalidInput, has_day, image_type
 
@@ -106,7 +108,9 @@ SECURITY_HEADERS = {
 
 
 class SecurityMiddleware:
-    """Security headers for all responses, and only our own forms may change anything."""
+    """Security headers for all responses, and only our own forms may change anything.
+
+    The language is the last one of this browser, until it is clear whose pages follow."""
 
     def __init__(self, app, origin: str):
         self.app, self.origin = app, origin
@@ -124,6 +128,7 @@ class SecurityMiddleware:
                     headers["Cache-Control"] = "no-store"
             await send(message)
 
+        select_language(scope["session"].get("language", DEFAULT))
         if scope["method"] not in ("GET", "HEAD") and Request(scope).headers.get("origin") != self.origin:
             response = PlainTextResponse(t("This request didn’t come from this site."), 403)
             return await response(scope, receive, with_headers)
@@ -342,48 +347,52 @@ def kind_groups() -> list[tuple[str, list[tuple[str, str]]]]:
     return [(t(name), [(kind, rel.label(kind)) for kind in kinds]) for name, kinds in GROUPS]
 
 
-def routes(
-    service: ContactService,
-    store: Store,
-    oidc: Oidc,
-    verifier: TokenVerifier,
-    subject: str,
-    origin: str,
-    version: str,
-    agent_client_id: str,
-) -> list:
-    templates = Environment(
-        loader=PackageLoader("peoplebase", "templates"), autoescape=True, undefined=StrictUndefined
-    )
-    templates.filters |= {
-        "slug": slug,
-        "timestamp": timestamp,
-        "in_days": in_days,
-        "age": age,
-        "has_day": has_day,
-        "initials": initials,
-        "time_of_day": time_of_day,
-        "color": color,
-        "format_date": format_date,
-        "hostname": hostname,
-        "short_day": short_day,
-        "day_and_month": day_and_month,
-        "weekday_of": weekday_of,
-        "plus_days": lambda day, days: day + timedelta(days=days),
-        "local_day": local_day,
-        "summary": summary,
-        "recent_day": recent_day,
-        "period": lambda b: rel.period(b["since"], b["until"]),
-        "dialable": dialable,
-        "message_link": message_link,
-        "since": since,
-        "subtitle": subtitle,
-        "capitalized": capitalized,
-    }
-    templates.globals |= {"t": t, "plural": plural, "language": current}
+TEMPLATES = Environment(
+    loader=PackageLoader("peoplebase", "templates"), autoescape=True, undefined=StrictUndefined
+)
+TEMPLATES.filters |= {
+    "slug": slug,
+    "timestamp": timestamp,
+    "in_days": in_days,
+    "age": age,
+    "has_day": has_day,
+    "initials": initials,
+    "time_of_day": time_of_day,
+    "color": color,
+    "format_date": format_date,
+    "hostname": hostname,
+    "short_day": short_day,
+    "day_and_month": day_and_month,
+    "weekday_of": weekday_of,
+    "plus_days": lambda day, days: day + timedelta(days=days),
+    "local_day": local_day,
+    "summary": summary,
+    "recent_day": recent_day,
+    "period": lambda b: rel.period(b["since"], b["until"]),
+    "dialable": dialable,
+    "message_link": message_link,
+    "since": since,
+    "subtitle": subtitle,
+    "capitalized": capitalized,
+}
+TEMPLATES.globals |= {"t": t, "plural": plural, "language": current}
 
-    def page(name: str, status: int = 200, **values) -> HTMLResponse:
-        return HTMLResponse(templates.get_template(name).render(**values), status)
+
+def page(name: str, status: int = 200, **values) -> HTMLResponse:
+    return HTMLResponse(TEMPLATES.get_template(name).render(**values), status)
+
+
+def message_page(text: str, status: int, **values) -> HTMLResponse:
+    return page("message.html", status, text=text, **values)
+
+
+def redirect(path: str) -> RedirectResponse:
+    return RedirectResponse(path, 303)
+
+
+def account_pages(account: Account, origin: str, version: str, agent_client_id: str) -> Router:
+    """All pages of one account. They only have the objects of this account, so there is nothing to mix up."""
+    service, store = account.service, account.store
 
     def view(name: str, section: str, status: int = 200, **values) -> HTMLResponse:
         """A page with navigation and the numbers in it."""
@@ -396,12 +405,6 @@ def routes(
         }
         return page(name, status, section=section, sidebar=sidebar, **values)
 
-    def message_page(text: str, status: int, **values) -> HTMLResponse:
-        return page("message.html", status, text=text, **values)
-
-    def redirect(path: str) -> RedirectResponse:
-        return RedirectResponse(path, 303)
-
     def flash(request, text: str, can_undo: bool = False, undo: int | None = None) -> None:
         """What has just worked. Appears once, on the next page. `undo` is the number of an action that a
         button there takes back, `can_undo` only leads to the history."""
@@ -410,15 +413,10 @@ def routes(
     def notice(request) -> dict | None:
         return request.session.pop("success", None)
 
-    def signed_in(request) -> bool:
-        return bool(subject) and store.session_subject(request.session.get("session", "")) == subject
+    def endpoint(function):
+        """Reads the form and shows errors from the service as a page."""
 
-    def protected(function):
-        """Requires signing in, reads the form and shows errors from the service as a page."""
-
-        async def endpoint(request):
-            if not signed_in(request):
-                return redirect("/login")
+        async def respond(request):
             f = FormData()
             if request.method == "POST":
                 if int(request.headers.get("content-length", 0)) > MAX_PHOTO_SIZE:
@@ -433,45 +431,7 @@ def routes(
                     return PlainTextResponse(str(error), status)
                 return message_page(str(error), status)
 
-        return endpoint
-
-    # --- Sign-in ---
-
-    def sign_in(request):
-        try:
-            target, pending = oidc.begin()
-        except (httpx.HTTPError, SignInFailed):
-            return message_page(t("The sign-in service can’t be reached right now."), 502)
-        request.session.clear()
-        request.session["sign_in"] = pending
-        return RedirectResponse(target, 303)
-
-    def login_callback(request):
-        pending = request.session.pop("sign_in", None)
-        if not pending or request.query_params.get("state") != pending["state"]:
-            return message_page(t("This sign-in has expired. Please start again."), 400, sign_in=True)
-        try:
-            sub = oidc.finish(request.query_params.get("code", ""), pending)
-        except (httpx.HTTPError, SignInFailed):
-            return message_page(t("Signing in didn’t work. Please try again."), 400, sign_in=True)
-        if not subject or sub != subject:
-            return message_page(
-                t(
-                    "This account has no access here. Its ID is {id}."
-                    " To give it access, set OIDC_SUBJECT to this ID.",
-                    id=sub,
-                ),
-                403,
-                sign_in=True,
-            )
-        request.session.clear()
-        request.session["session"] = store.start_session(sub, SESSION_DURATION)
-        return redirect("/")
-
-    def sign_out(request):
-        store.end_session(request.session.get("session", ""))
-        request.session.clear()
-        return message_page(t("You’re signed out."), 200, sign_in=True)
+        return respond
 
     # --- Contacts ---
 
@@ -978,6 +938,7 @@ def routes(
             version=version,
             agent_client_id=agent_client_id,
             username=USER,
+            account_name=store.name,
             languages=names(),
             notice=notice(request),
         )
@@ -1027,56 +988,126 @@ def routes(
         flash(request, t("The language is now English."))
         return redirect("/settings")
 
+    contact_url = "/contacts/{uid}"
+    routes = [
+        Route("/", endpoint(home)),
+        Route("/moments", endpoint(add_moment), methods=["POST"]),
+        Route("/new", endpoint(new), methods=["GET", "POST"]),
+        Route("/people", endpoint(people)),
+        Route("/duplicates", endpoint(duplicates)),
+        Route("/network", endpoint(network)),
+        Route(contact_url, endpoint(contact)),
+        Route(contact_url + "/field", endpoint(set_field), methods=["POST"]),
+        Route(contact_url + "/entries", endpoint(set_entry), methods=["POST"]),
+        Route(contact_url + "/entries/{number:int}/delete", endpoint(delete_entry), methods=["POST"]),
+        Route(contact_url + "/complete", endpoint(complete), methods=["POST"]),
+        Route(contact_url + "/edit", endpoint(edit), methods=["GET", "POST"]),
+        Route(contact_url + "/merge/{other}", endpoint(merge), methods=["GET", "POST"]),
+        Route(contact_url + "/distinct/{other}", endpoint(set_distinct), methods=["POST"]),
+        Route(contact_url + "/delete", endpoint(delete), methods=["POST"]),
+        Route(contact_url + "/erase", endpoint(erase), methods=["POST"]),
+        Route(contact_url + "/photo", endpoint(photo)),
+        Route(contact_url + "/photo", endpoint(set_photo), methods=["POST"]),
+        Route(contact_url + "/relationships", endpoint(add_relationship), methods=["POST"]),
+        Route(contact_url + "/relationships/{number:int}", endpoint(set_period), methods=["POST"]),
+        Route(
+            contact_url + "/relationships/{number:int}/delete",
+            endpoint(delete_relationship),
+            methods=["POST"],
+        ),
+        Route("/history", endpoint(history)),
+        Route("/history/{number:int}/restore", endpoint(restore), methods=["POST"]),
+        Route("/settings", endpoint(settings), methods=["GET", "POST"]),
+        Route("/settings/circles", endpoint(set_circle), methods=["POST"]),
+        Route("/settings/you", endpoint(set_me), methods=["POST"]),
+        Route("/settings/access/{number:int}/renew", endpoint(renew), methods=["POST"]),
+        Route("/settings/access/{number:int}/revoke", endpoint(revoke), methods=["POST"]),
+        Route("/language", endpoint(set_language), methods=["POST"]),
+    ]
+    return Router(routes)
+
+
+def site(
+    accounts: Accounts, oidc: Oidc, verifier: TokenVerifier, origin: str, version: str, agent_client_id: str
+) -> Router:
+    """Signing in and out, and behind that the pages of whoever is signed in."""
+
+    def signed_in(request) -> Account | None:
+        account = accounts.get(request.session.get("account", ""))
+        return (
+            account if account and account.store.session_subject(request.session.get("session", "")) else None
+        )
+
+    def forget(request) -> None:
+        """Nothing of the old session stays, only the language for the pages without an account."""
+        language = request.session.get("language", DEFAULT)
+        request.session.clear()
+        request.session["language"] = language
+
+    def sign_in(request):
+        try:
+            target, pending = oidc.begin()
+        except (httpx.HTTPError, SignInFailed):
+            return message_page(t("The sign-in service can’t be reached right now."), 502)
+        forget(request)
+        request.session["sign_in"] = pending
+        return redirect(target)
+
+    def login_callback(request):
+        pending = request.session.pop("sign_in", None)
+        if not pending or request.query_params.get("state") != pending["state"]:
+            return message_page(t("This sign-in has expired. Please start again."), 400, sign_in=True)
+        try:
+            person = oidc.finish(request.query_params.get("code", ""), pending)
+        except (httpx.HTTPError, SignInFailed):
+            return message_page(t("Signing in didn’t work. Please try again."), 400, sign_in=True)
+        name = person.get("name") or person.get("preferred_username") or ""
+        account = accounts.open(person["sub"], str(name))
+        request.session.clear()
+        request.session["account"] = account.id
+        request.session["session"] = account.store.start_session(person["sub"], SESSION_DURATION)
+        return redirect("/")
+
+    def sign_out(request):
+        if account := signed_in(request):
+            account.store.end_session(request.session["session"])
+        forget(request)
+        return message_page(t("You’re signed out."), 200, sign_in=True)
+
     def export(request):
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-        allowed = signed_in(request) or (scheme.lower() == "bearer" and verifier.check(token))
-        if not allowed:
+        account = signed_in(request)
+        if account is None and scheme.lower() == "bearer" and (access := verifier.check(token)):
+            account = accounts.get(access.subject)
+        if account is None:
             return redirect("/login")
+        select_language(account.store.language)
         name = f"peoplebase-{date.today():%Y-%m-%d}.zip"
         return Response(
-            service.export(),
+            account.service.export(),
             media_type="application/zip",
             headers={"Content-Disposition": f'attachment; filename="{name}"'},
         )
 
-    contact_url = "/contacts/{uid}"
-    return [
-        Mount("/static", StaticFiles(directory=Path(__file__).parent / "static")),
-        Route("/login", sign_in),
-        Route("/login/callback", login_callback),
-        Route("/logout", sign_out, methods=["POST"]),
-        Route("/", protected(home)),
-        Route("/moments", protected(add_moment), methods=["POST"]),
-        Route("/new", protected(new), methods=["GET", "POST"]),
-        Route("/people", protected(people)),
-        Route("/duplicates", protected(duplicates)),
-        Route("/network", protected(network)),
-        Route(contact_url, protected(contact)),
-        Route(contact_url + "/field", protected(set_field), methods=["POST"]),
-        Route(contact_url + "/entries", protected(set_entry), methods=["POST"]),
-        Route(contact_url + "/entries/{number:int}/delete", protected(delete_entry), methods=["POST"]),
-        Route(contact_url + "/complete", protected(complete), methods=["POST"]),
-        Route(contact_url + "/edit", protected(edit), methods=["GET", "POST"]),
-        Route(contact_url + "/merge/{other}", protected(merge), methods=["GET", "POST"]),
-        Route(contact_url + "/distinct/{other}", protected(set_distinct), methods=["POST"]),
-        Route(contact_url + "/delete", protected(delete), methods=["POST"]),
-        Route(contact_url + "/erase", protected(erase), methods=["POST"]),
-        Route(contact_url + "/photo", protected(photo)),
-        Route(contact_url + "/photo", protected(set_photo), methods=["POST"]),
-        Route(contact_url + "/relationships", protected(add_relationship), methods=["POST"]),
-        Route(contact_url + "/relationships/{number:int}", protected(set_period), methods=["POST"]),
-        Route(
-            contact_url + "/relationships/{number:int}/delete",
-            protected(delete_relationship),
-            methods=["POST"],
-        ),
-        Route("/history", protected(history)),
-        Route("/history/{number:int}/restore", protected(restore), methods=["POST"]),
-        Route("/settings", protected(settings), methods=["GET", "POST"]),
-        Route("/settings/circles", protected(set_circle), methods=["POST"]),
-        Route("/settings/you", protected(set_me), methods=["POST"]),
-        Route("/settings/access/{number:int}/renew", protected(renew), methods=["POST"]),
-        Route("/settings/access/{number:int}/revoke", protected(revoke), methods=["POST"]),
-        Route("/language", protected(set_language), methods=["POST"]),
-        Route("/export", export),
-    ]
+    @cache
+    def pages(account: Account) -> Router:
+        return account_pages(account, origin, version, agent_client_id)
+
+    async def own_pages(scope, receive, send):
+        account = signed_in(Request(scope))
+        if account is None:
+            return await redirect("/login")(scope, receive, send)
+        scope["session"]["language"] = account.store.language
+        select_language(account.store.language)
+        await pages(account)(scope, receive, send)
+
+    return Router(
+        [
+            Mount("/static", StaticFiles(directory=Path(__file__).parent / "static")),
+            Route("/login", sign_in),
+            Route("/login/callback", login_callback),
+            Route("/logout", sign_out, methods=["POST"]),
+            Route("/export", export),
+        ],
+        default=own_pages,
+    )

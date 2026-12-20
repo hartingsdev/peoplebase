@@ -15,12 +15,10 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 
+from .accounts import Accounts
 from .auth import Oidc, TokenVerifier
-from .dav import Dav
 from .mcp_server import create_mcp_server
-from .service import ContactService
-from .store import Store
-from .web import SESSION_DURATION, SecurityMiddleware, routes
+from .web import SESSION_DURATION, SecurityMiddleware, site
 
 
 @dataclass(frozen=True)
@@ -30,7 +28,6 @@ class Settings:
     oidc_issuer: str
     oidc_client_id: str
     oidc_client_secret: str
-    oidc_subject: str = ""
     mcp_oidc_issuer: str = ""  # a client of their own for AI agents, optional
     mcp_oidc_client_id: str = ""
     version: str = "development"
@@ -52,7 +49,7 @@ class Settings:
             raise SystemExit(
                 "MCP_OIDC_ISSUER has to be the client's own issuer, not the one from OIDC_ISSUER."
             )
-        # OIDC_SUBJECT counts for both. At another provider somebody else could have the same ID.
+        # The ID of a person decides about the account. At another provider somebody else could have the same.
         if agent_issuer and urlsplit(agent_issuer)[:2] != urlsplit(issuer)[:2]:
             raise SystemExit("MCP_OIDC_ISSUER has to be at the same provider as OIDC_ISSUER.")
         return cls(
@@ -61,23 +58,20 @@ class Settings:
             oidc_issuer=issuer,
             oidc_client_id=env["OIDC_CLIENT_ID"],
             oidc_client_secret=env["OIDC_CLIENT_SECRET"],
-            oidc_subject=env.get("OIDC_SUBJECT", ""),
             mcp_oidc_issuer=agent_issuer,
             mcp_oidc_client_id=agent_client_id,
             version=env.get("APP_VERSION") or cls.version,
         )
 
 
-def create_app(settings: Settings, dav: Dav | None = None, store: Store | None = None) -> Starlette:
-    store = store or Store(settings.data_dir)
-    dav = dav or Dav(settings.data_dir, store)
-    service = ContactService(dav, store)
+def create_app(settings: Settings, accounts: Accounts | None = None) -> Starlette:
+    accounts = accounts or Accounts(settings.data_dir)
     oidc = Oidc(settings.oidc_issuer, settings.oidc_client_id, settings.oidc_client_secret, settings.origin)
     programs = oidc
     if settings.mcp_oidc_issuer:
         programs = Oidc(settings.mcp_oidc_issuer, settings.mcp_oidc_client_id, "", settings.origin)
-    verifier = TokenVerifier(programs, settings.oidc_subject, store)
-    mcp = create_mcp_server(service, verifier, settings.origin, programs.issuer, settings.version)
+    verifier = TokenVerifier(programs, accounts)
+    mcp = create_mcp_server(accounts, verifier, settings.origin, programs.issuer, settings.version)
     mcp_app = mcp.streamable_http_app(
         stateless_http=True,
         json_response=True,
@@ -85,6 +79,7 @@ def create_app(settings: Settings, dav: Dav | None = None, store: Store | None =
             allowed_hosts=[urlsplit(settings.origin).netloc], allowed_origins=[settings.origin]
         ),
     )
+    pages = site(accounts, oidc, verifier, settings.origin, settings.version, settings.mcp_oidc_client_id)
 
     @asynccontextmanager
     async def lifespan(_):
@@ -93,6 +88,10 @@ def create_app(settings: Settings, dav: Dav | None = None, store: Store | None =
 
     async def to_dav(_):
         return RedirectResponse(settings.origin + "/dav/", 308)
+
+    async def everything_else(scope, receive, send):
+        for_programs = scope["path"] == "/mcp" or scope["path"].startswith("/.well-known/")
+        await (mcp_app if for_programs else pages)(scope, receive, send)
 
     async def health(_):
         return JSONResponse({"ok": True})
@@ -103,21 +102,10 @@ def create_app(settings: Settings, dav: Dav | None = None, store: Store | None =
             Route("/healthz", health),
             Route("/.well-known/carddav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
             Route("/.well-known/caldav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
-            Mount("/dav", WSGIMiddleware(dav)),
-            *routes(
-                service,
-                store,
-                oidc,
-                verifier,
-                settings.oidc_subject,
-                settings.origin,
-                settings.version,
-                settings.mcp_oidc_client_id,
-            ),
-            Mount("/", mcp_app),
+            Mount("/dav", WSGIMiddleware(accounts.sync)),
+            Mount("/", everything_else),
         ],
         middleware=[
-            Middleware(SecurityMiddleware, origin=settings.origin),
             Middleware(
                 SessionMiddleware,
                 secret_key=_session_secret(settings.data_dir),
@@ -126,6 +114,7 @@ def create_app(settings: Settings, dav: Dav | None = None, store: Store | None =
                 same_site="lax",
                 https_only=https,
             ),
+            Middleware(SecurityMiddleware, origin=settings.origin),
         ],
         lifespan=lifespan,
     )

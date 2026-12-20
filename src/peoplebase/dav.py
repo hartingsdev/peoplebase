@@ -104,11 +104,7 @@ class Dav:
         ]:
             del environ[name]
         if actor is None:
-            start_response(
-                "401 Unauthorized",
-                [("WWW-Authenticate", 'Basic realm="Peoplebase", charset="UTF-8"'), ("Content-Length", "0")],
-            )
-            return [b""]
+            return unauthorized(start_response)
         environ["REMOTE_USER"] = USER
         # Otherwise the check below would miss someone writing `/me//contacts/` or `put`.
         environ["REQUEST_METHOD"] = environ["REQUEST_METHOD"].upper()
@@ -125,17 +121,9 @@ class Dav:
         return [content]
 
     def _authenticate(self, header: str) -> str | None:
-        scheme, _, value = header.partition(" ")
-        if scheme.lower() != "basic":
-            return None
-        try:
-            name, _, password = base64.b64decode(value).decode().partition(":")
-        except ValueError:
-            return None
-        if name != USER:
-            return None
-        key = self.store.check_key(password.strip(), "dav")
-        return key and key["name"]
+        password = password_from(header)
+        key = password and self.store.check_key(password, "dav")
+        return key["name"] if key else None
 
     # --- Contacts for the rest of the app ---
 
@@ -314,6 +302,24 @@ class Dav:
                 f"<D:displayname>{name}</D:displayname></D:prop></D:set></D:mkcol>"
             )
             self._internal("MKCOL", path, body)
+
+
+def password_from(header: str) -> str | None:
+    """The app password in an `Authorization` header."""
+    scheme, _, value = header.partition(" ")
+    if scheme.lower() != "basic":
+        return None
+    try:
+        name, _, password = base64.b64decode(value).decode().partition(":")
+    except ValueError:
+        return None
+    return password.strip() if name == USER else None
+
+
+def unauthorized(start_response) -> list[bytes]:
+    challenge = ("WWW-Authenticate", 'Basic realm="Peoplebase", charset="UTF-8"')
+    start_response("401 Unauthorized", [challenge, ("Content-Length", "0")])
+    return [b""]
 
 
 def _body(environ) -> bytes | None:
