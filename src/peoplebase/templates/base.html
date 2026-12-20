@@ -33,9 +33,9 @@
   <div class="more-nav">
     {{ nav_item("/people?view=to-complete", "inbox", t("To complete"), view == "to-complete", sidebar.incomplete, True) }}
     {{ nav_item("/people?view=birthdays", "cake", t("Birthdays"), view == "birthdays", sidebar.birthdays) }}
-    <p class="group">{{ t("Circles") }}</p>
+    <button type="button" class="group" id="circles-toggle" aria-expanded="true">{{ t("Circles") }}{{ ic("arrow") }}</button>
     {% for name, count in sidebar.circles %}
-    <a class="nav-item" href="/people?{{ {"circle": name}|urlencode }}"{% if current_circle == name and section == "people" %} aria-current="page"{% endif %}><i class="dot t{{ loop.index0 % 6 }}"></i><span>{{ name }}</span>{% if count %}<b>{{ count }}</b>{% endif %}</a>
+    <a class="nav-item circle" href="/people?{{ {"circle": name}|urlencode }}"{% if current_circle == name and section == "people" %} aria-current="page"{% endif %}><i class="dot t{{ loop.index0 % 6 }}"></i><span>{{ name }}</span>{% if count %}<b>{{ count }}</b>{% endif %}</a>
     {% endfor %}
   </div>
   <div class="bottom">

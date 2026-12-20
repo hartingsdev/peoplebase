@@ -207,3 +207,21 @@ def test_every_label_fits_into_the_small_menu(browser, service, width):  # noqa:
     assert cut == []
     box = browser.locator(".sidebar").bounding_box()
     assert min(box["width"], box["height"]) < 90
+
+
+def test_circles_in_the_menu_can_be_folded(browser, service):  # noqa: F811
+    service.create({"first_name": "Anna", "circles": ["Choir"]}, "Test")
+    browser.goto("/")
+    button = browser.get_by_role("button", name="Circles")
+    choir, family = (browser.locator(".sidebar .nav-item", has_text=name) for name in ("Choir", "Family"))
+    expect(button).to_have_attribute("aria-expanded", "true")
+    expect(choir).to_be_visible()
+    button.click()
+    expect(button).to_have_attribute("aria-expanded", "false")
+    expect(choir).to_be_hidden()
+    browser.goto("/people?circle=Choir")
+    # The one that is open stays in sight.
+    expect(choir).to_be_visible()
+    expect(family).to_be_hidden()
+    browser.get_by_role("button", name="Circles").click()
+    expect(family).to_be_visible()

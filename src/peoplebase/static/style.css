@@ -99,7 +99,11 @@ main { min-width: 0; overflow: auto; }
 #menu-toggle { display: grid; flex: none; place-items: center; width: 34px; height: 36px; border-radius: 9px; color: var(--text-2); }
 #menu-toggle[hidden] { display: none; }
 #menu-toggle:hover { background: light-dark(#edecea, #1b1d22); color: var(--text); }
-.sidebar .group { padding: 16px 8px 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.sidebar .group { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding: 6px 8px 4px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.sidebar .group:hover { color: var(--text); }
+.group .ic { width: 14px; height: 14px; rotate: 90deg; transition: rotate .15s; }
+[data-circles=folded] .group .ic { rotate: 0deg; }
+[data-circles=folded] .nav-item.circle:not([aria-current]) { display: none; }
 .sidebar .bottom { margin-top: auto; }
 .nav-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: 9px; font-weight: 500; text-decoration: none; color: light-dark(#44474f, #c3c7d0); }
 .nav-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
