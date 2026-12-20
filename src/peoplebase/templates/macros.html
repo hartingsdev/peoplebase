@@ -22,7 +22,9 @@
   <input type="hidden" name="kind" value="{{ kind }}">
   {% if e %}<input type="hidden" name="number" value="{{ e.id }}"><input type="hidden" name="version" value="{{ e.version }}">{% endif %}
   {% for field, source in a.fields.items() %}{% set name = t(source) %}
-  {% if field == "people" %}{% if companions %}<fieldset class="full people-picker"><legend>{{ name }}</legend>
+  {% if field == "people" %}{# Who isn't offered stays in it: you yourself. #}
+  {% for uid in (e.people if e else []) if uid not in companions|map(attribute="uid") %}<input type="hidden" name="people" value="{{ uid }}">{% endfor %}
+  {% if companions %}<fieldset class="full people-picker"><legend>{{ name }}</legend>
     {% if companions|length > 8 %}<input type="search" placeholder="{{ t("Search people") }}" aria-label="{{ t("Search people") }}" autocomplete="off" hidden>{% endif %}
     {% set chosen = e.people if e else [] %}
     <div>{% for p in companions if p.uid in chosen %}{{ companion(p, True) }}{% endfor %}{% for p in companions if p.uid not in chosen %}{{ companion(p) }}{% endfor %}</div></fieldset>{% endif %}

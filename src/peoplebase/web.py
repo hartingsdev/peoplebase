@@ -446,7 +446,7 @@ def routes(
             "title": title,
             "groups": groups,
             "count": len(contacts),
-            "add_me": not (view or circle or search or store.me()),
+            "add_me": not (view or circle or search or any(k["me"] for k in contacts)),
             "query_string": f"?{query_string}" if query_string else "",
         }
 

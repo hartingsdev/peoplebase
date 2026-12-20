@@ -58,7 +58,7 @@ One Python service, one data folder.
 Rules:
 
 - A new kind of entry needs only one line in `entries.py`. Form, history, search, export and AI then know it.
-- A moment is one entry for everyone in it. It is stored once (`entry.people` holds the others) and looks the same from every participant's page. Changing or removing it concerns all of them, and the history shows it for all of them.
+- A moment is one entry for everyone in it. It is stored once (`entry.people` holds the others) and looks the same from every participant's page. Changing or removing it concerns all of them, and the history shows it for all of them. Participants the form doesn't offer (deleted people, the owner) stay in it.
 - The message button opens the first messenger among the contact methods (Signal, WhatsApp, Telegram, Threema), otherwise a text message, preferably to the mobile number.
 - App passwords and API keys can have an end (30 days, 90 days, 1 year, or none). Expired access is refused but stays listed until it is renewed or revoked. Renewing gives the same access a new secret, the old one stops working at once. The menu shows a number when something has expired or will within 14 days.
 - One contact can be the owner (setting `me`). They are arranged and shown at the centre of the network, come first in the list and when adding a relationship, and are left out where they make no sense: "To complete", the faces on the start page, the participants of a moment.
