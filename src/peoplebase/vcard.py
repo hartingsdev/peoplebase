@@ -351,7 +351,8 @@ def apply(text: str | None, fields: dict) -> str:
     if unknown := fields.keys() - FIELDS:
         raise InvalidInput(t("Unknown fields: {fields}", fields=", ".join(sorted(unknown))))
 
-    old_company = as_dict(card)["company"]
+    company, department = _organization(card)
+    company_names = {company, " / ".join(filter(None, (company, department)))}  # the second is from DAVx5
     for field in SIMPLE.keys() - {*ORGANIZATION} & fields.keys():
         _set(card, SIMPLE[field], check(field, fields[field]))
     if {*ORGANIZATION} & fields.keys():
@@ -368,8 +369,8 @@ def apply(text: str | None, fields: dict) -> str:
         _set_birthday(card, check_birthday(fields["birthday"]))
     for field in LISTS.keys() & fields.keys():
         _set_list(card, field, fields[field])
-    if {*NAME_PARTS, "company"} & fields.keys():
-        _set_name(card, {f: check(f, fields[f]) for f in NAME_PARTS.keys() & fields.keys()}, old_company)
+    if {*NAME_PARTS, *ORGANIZATION} & fields.keys():
+        _set_name(card, {f: check(f, fields[f]) for f in NAME_PARTS.keys() & fields.keys()}, company_names)
     return card.serialize()
 
 
@@ -576,22 +577,41 @@ def _set_organization(card, new: dict) -> None:
     line.value = [after["company"], *units]
 
 
-def _set_name(card, parts: dict, old_company: str) -> None:
+def _set_name(card, parts: dict, company_names: set[str]) -> None:
+    """`company_names` is how the contact was displayed if that was only its company."""
     before = as_dict(card)
     after = {f: parts.get(f, before[f]) for f in NAME_PARTS}
-    name_changed = any(after[f] != before[f] for f in NAME_PARTS)
-    was_company_name = before["name"] in (t(NO_NAME), old_company) and not any(after.values())
-    if not name_changed and not was_company_name and before["name"] != t(NO_NAME):
+    changed = {before[f]: after[f] for f in NAME_PARTS if after[f] != before[f]}
+    is_company = before["name"] in company_names
+    if not changed and not is_company and before["name"] != t(NO_NAME):
         return
     if not any(after.values()) and not before["company"]:
         raise InvalidInput(t("A contact needs a name or a company."))
     if not hasattr(card, "n"):
         card.add("n").value = Name()
+    old_name = _full_name(card)
     for field, part in NAME_PARTS.items():
-        setattr(card.n.value, part, after[field])
+        if after[field] != before[field]:
+            setattr(card.n.value, part, after[field])
     card.contents.pop("sort-string", None)  # eM Client creates it again
-    display = _full_name(card) if any(after.values()) else before["company"]
+    if is_company and before["company"] and (old_name or not any(after.values())):
+        display = before["company"]
+    else:
+        display = _renamed(before["name"], old_name, changed) or _full_name(card) or before["company"]
     (getattr(card, "fn", None) or card.add("fn")).value = display
+
+
+def _renamed(display: str, old_name: str, changed: dict[str, str]) -> str:
+    """The displayed name with its changed parts if the device has its own way to write it, like
+    "Muster, Anna", or "Mum", where nothing changes. Otherwise nothing."""
+    if not old_name or display == old_name:
+        return ""
+    if not {*_name_words(display)} & {*_name_words(old_name)}:
+        return display
+    parts = re.compile(rf"(?<!\w)({'|'.join(map(re.escape, changed))})(?!\w)")
+    if not all((*changed, *changed.values())) or {*parts.findall(display)} != changed.keys():
+        return ""  # nobody knows where it belongs
+    return parts.sub(lambda found: changed[found[1]], display)
 
 
 def _has_method_label(card, line, label: str) -> bool:

@@ -214,3 +214,61 @@ def test_contact_method_is_a_valid_address(label, value, line):
     card = apply(vcard("a1"), {"contact_methods": [{"value": value, "label": label}]})
     assert line in lines(card)
     assert as_dict(parse(card))["contact_methods"] == [{"value": value, "label": label}]
+
+
+# --- Names ---
+
+
+def test_new_last_name_leaves_the_other_parts_alone():
+    card = DAVX5.replace("FN:Cem Beispiel", "FN:Dr. med. Cem Maria Luise Beispiel")
+    assert changed(card, apply(card, {"last_name": "New"}))[1] == [
+        "FN:Dr. med. Cem Maria Luise New",
+        "N:New;Cem;Maria,Luise;Dr.,med.;",
+    ]
+
+
+@pytest.mark.parametrize(
+    "display, fields, expected",
+    [
+        ("Mum", {"last_name": "New"}, "Mum"),
+        ("Mum", {"first_name": "Eda", "last_name": "New"}, "Mum"),
+        ("Muster, Anna", {"last_name": "New"}, "New, Anna"),
+        ("Muster, Anna", {"first_name": "Muster", "last_name": "Anna"}, "Anna, Muster"),
+        ("Anna Muster (Choir)", {"last_name": "New"}, "Anna New (Choir)"),
+        ("Muster, Anna", {"last_name": ""}, "Anna"),
+        ("Muster, Anna", {"middle_name": "Eda"}, "Anna Eda Muster"),
+        ("A. Muster", {"first_name": "Eda"}, "Eda Muster"),
+        ("Anna Muster", {"last_name": "New"}, "Anna New"),
+    ],
+)
+def test_name_the_device_displays_differently(display, fields, expected):
+    """eM Client can show "Muster, Anna", and on every device you can call someone "Mum"."""
+    card = vcard("a1").replace("FN:Anna Muster", "FN:" + display.replace(",", "\\,"))
+    assert as_dict(parse(apply(card, fields)))["name"] == expected
+
+
+def test_a_name_replaces_what_was_only_a_stopgap():
+    """Phones use the email as the name if there is nothing else."""
+    card = vcard("a1", "", "", "EMAIL:anna@example.org").replace("FN: ", "FN:anna@example.org")
+    assert as_dict(parse(apply(card, {"first_name": "Anna"})))["name"] == "Anna"
+
+
+@pytest.mark.parametrize(
+    "fields, name",
+    [
+        ({"company": "New"}, "New"),
+        ({"department": "Sales"}, "Example"),
+        ({"first_name": "Anna"}, "Anna"),
+        ({"job": "Cook"}, "Example / Research"),
+    ],
+)
+def test_company_as_the_phone_names_it(fields, name):
+    """DAVx5 joins company and department for a contact without a name."""
+    card = vcard("a1", "", "", "ORG:Example;Research").replace("FN: ", "FN:Example / Research")
+    assert as_dict(parse(apply(card, fields)))["name"] == name
+
+
+def test_person_displayed_as_their_company():
+    card = vcard("a1", "Anna", "Muster", "ORG:Example").replace("FN:Anna Muster", "FN:Example")
+    new = as_dict(parse(apply(card, {"company": "New"})))
+    assert (new["name"], new["first_name"]) == ("New", "Anna")
