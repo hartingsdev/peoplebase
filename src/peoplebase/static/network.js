@@ -1,701 +1,701 @@
-// Das Netz: zeichnen, bewegen, auswählen, verbinden. Wo wer steht, rechnet network-layout.js aus.
-// Alle Texte kommen aus netz.html oder aus NETZTEXTE und SAETZE in web.py.
-import { R, anordnen, bogen, gruppeVon, kette, nachbarnVon, umfeld, weg } from "./network-layout.js";
+// The network: drawing, moving, selecting, connecting. network-layout.js works out who stands where.
+// All texts come from network.html or from NETWORK_TEXTS and SENTENCES in web.py.
+import { R, arrange, arc, groupOf, chain, neighborsOf, surroundings, findPath } from "./network-layout.js";
 
-const $ = (wahl, in_ = document) => in_.querySelector(wahl);
+const $ = (selector, in_ = document) => in_.querySelector(selector);
 const NS = "http://www.w3.org/2000/svg";
-const buehne = $("#buehne"), flaeche = $("#netz"), rand = $("#netzperson"), paarkarte = $("#netzpaar");
-const eingabe = $("#netzsuche input"), treffer = $("#netztreffer");
-const ruhig = matchMedia("(prefers-reduced-motion: reduce)");
-const schmal = matchMedia("(max-width: 900px)");
-const begrenzt = (wert, von, bis) => Math.min(bis, Math.max(von, wert));
+const stage = $("#stage"), canvas = $("#network"), panel = $("#network-person"), pairCard = $("#network-pair");
+const input = $("#network-search input"), results = $("#network-results");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const narrow = matchMedia("(max-width: 900px)");
+const clamp = (value, from, to) => Math.min(to, Math.max(from, value));
 
-function el(name, angaben = {}, ...kinder) {
+function el(name, attributes = {}, ...children) {
   const e = document.createElementNS(NS, name);
-  for (const [k, w] of Object.entries(angaben)) e.setAttribute(k, w);
-  e.append(...kinder);
+  for (const [k, w] of Object.entries(attributes)) e.setAttribute(k, w);
+  e.append(...children);
   return e;
 }
-const text = (vorlage, werte = {}) => vorlage.replace(/\{(\w+)\}/g, (_, name) => werte[name]);
+const text = (template, values = {}) => template.replace(/\{(\w+)\}/g, (_, name) => values[name]);
 
-// --- Daten ---
+// --- Data ---
 
-let daten, netz; // was der Server schickt, und wo alle im ganzen Netz stehen
-let zustand = { art: "ganz" }; // ganz | person (i) | waehlen (i) | paar (i, j)
-let filter = null; // { gruppe } oder { kreis }
-let knoten = []; // je Person: Daten, Element und Lage (jetzt, von, nach)
-let blick = { x: 0, y: 0, s: 1 };
+let data, layout; // what the server sends, and where everyone is in the whole network
+let state = { kind: "all" }; // all | person (i) | choose (i) | pair (i, j)
+let filter = null; // { group } or { circle }
+let nodes = []; // per person: data, element and position (now, from, to)
+let view = { x: 0, y: 0, s: 1 };
 
-const bezeichnung = (art, i) => {
-  const { namen } = daten.arten[art];
-  return namen[daten.knoten[i].geschlecht] ?? namen[""];
+const labelOf = (kind, i) => {
+  const { names } = data.kinds[kind];
+  return names[data.nodes[i].gender] ?? names[""];
 };
-const satz = (a, art, b, name = "kurz") =>
-  text(daten.arten[art].satz, { a: daten.knoten[a][name], b: daten.knoten[b][name], relationship: bezeichnung(art, a) });
+const sentence = (a, kind, b, name = "short") =>
+  text(data.kinds[kind].sentence, { a: data.nodes[a][name], b: data.nodes[b][name], relationship: labelOf(kind, a) });
 
-// Das letzte Bild bleibt gemerkt, damit eine neue Beziehung nicht alles verschiebt.
-const merkname = () => (schmal.matches ? "netz-schmal" : "netz-breit");
-function gemerkt() {
-  try { return JSON.parse(localStorage.getItem(merkname())) ?? {}; } catch { return {}; }
+// The last picture is remembered so that a new relationship doesn't move everything.
+const storageKey = () => (narrow.matches ? "layout-narrow" : "layout-wide");
+function savedLayout() {
+  try { return JSON.parse(localStorage.getItem(storageKey())) ?? {}; } catch { return {}; }
 }
-function ordnen() {
-  netz = anordnen(daten.knoten, daten.kanten, { hoch: schmal.matches, vorher: gemerkt() });
-  const lage = daten.knoten.map((k, i) => [k.kennung, [netz.orte[i].x, netz.orte[i].y]]).filter((_, i) => verbunden(i));
-  try { localStorage.setItem(merkname(), JSON.stringify(Object.fromEntries(lage))); } catch { /* dann eben nicht */ }
+function layOut() {
+  layout = arrange(data.nodes, data.edges, { tall: narrow.matches, previous: savedLayout() });
+  const places = data.nodes.map((k, i) => [k.slug, [layout.positions[i].x, layout.positions[i].y]]).filter((_, i) => isConnected(i));
+  try { localStorage.setItem(storageKey(), JSON.stringify(Object.fromEntries(places))); } catch { /* then it isn't remembered */ }
 }
-const verbunden = (i) => daten.kanten.some((k) => k.a === i || k.b === i);
+const isConnected = (i) => data.edges.some((k) => k.a === i || k.b === i);
 
-// --- Zeichnen ---
+// --- Drawing ---
 
-const ebene = el("g"), grund = el("g", { class: "grund" }), speichenebene = el("g", { class: "speichen" }), leute = el("g");
-ebene.append(grund, speichenebene, leute);
-flaeche.append(ebene);
-let speichen = []; // Linien, die sich mit den Personen bewegen: { a, b, el, biegung }
-let familiennamen = [];
+const layer = el("g"), background = el("g", { class: "background" }), spokeLayer = el("g", { class: "spokes" }), people = el("g");
+layer.append(background, spokeLayer, people);
+canvas.append(layer);
+let spokes = []; // lines that move with the people: { a, b, el, bend }
+let familyNames = [];
 
-const messen = document.createElement("canvas").getContext("2d");
-function kuerzen(name, breite, schrift = "570 13px Inter, sans-serif") {
-  messen.font = schrift;
-  if (messen.measureText(name).width <= breite) return name;
+const measure = document.createElement("canvas").getContext("2d");
+function shorten(name, width, font = "570 13px Inter, sans-serif") {
+  measure.font = font;
+  if (measure.measureText(name).width <= width) return name;
   let n = name.length - 1;
-  while (n > 1 && messen.measureText(`${name.slice(0, n)}…`).width > breite) n--;
+  while (n > 1 && measure.measureText(`${name.slice(0, n)}…`).width > width) n--;
   return `${name.slice(0, n).trimEnd()}…`;
 }
 
-function familienname(gruppe) {
-  const zahl = new Map();
-  for (const i of gruppe.leute) {
-    const name = daten.knoten[i].nachname;
-    if (name) zahl.set(name, (zahl.get(name) ?? 0) + 1);
+function familyName(group) {
+  const count = new Map();
+  for (const i of group.people) {
+    const name = data.nodes[i].last_name;
+    if (name) count.set(name, (count.get(name) ?? 0) + 1);
   }
-  const namen = [...zahl].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name);
-  if (gruppe.leute.length < 4 || !namen.length) return "";
-  return text(daten.texte.familie, { name: namen.length > 1 ? text(daten.texte.und, { a: namen[0], b: namen[1] }) : namen[0] });
+  const names = [...count].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name);
+  if (group.people.length < 4 || !names.length) return "";
+  return text(data.texts.family, { name: names.length > 1 ? text(data.texts.and, { a: names[0], b: names[1] }) : names[0] });
 }
 
-/** Der ruhige Hintergrund des ganzen Netzes: Gebiete und Linien. */
-function grundZeichnen() {
-  grund.replaceChildren();
-  familiennamen = [];
-  for (const gruppe of netz.gruppen) {
-    const name = gruppe.familie && familienname(gruppe);
+/** The calm background of the whole network: family names and lines. */
+function drawBackground() {
+  background.replaceChildren();
+  familyNames = [];
+  for (const group of layout.groups) {
+    const name = group.family && familyName(group);
     if (!name) continue;
-    const orte = gruppe.leute.map((i) => netz.orte[i]), oben = Math.min(...orte.map((o) => o.y));
-    const reihe = orte.filter((o) => o.y === oben).map((o) => o.x);
-    const schrift = el("text", { class: "familienname", x: (Math.min(...reihe) + Math.max(...reihe)) / 2, y: oben - 62 }, name);
-    familiennamen.push(schrift);
+    const positions = group.people.map((i) => layout.positions[i]), top = Math.min(...positions.map((o) => o.y));
+    const row = positions.filter((o) => o.y === top).map((o) => o.x);
+    const label = el("text", { class: "family-name", x: (Math.min(...row) + Math.max(...row)) / 2, y: top - 62 }, name);
+    familyNames.push(label);
   }
-  grund.append(...netz.linien.map((l) => el("path", { d: l.d, class: `linie ${l.art} g${l.gruppe}` })), ...familiennamen);
+  background.append(...layout.lines.map((l) => el("path", { d: l.d, class: `line ${l.kind} g${l.group}` })), ...familyNames);
 }
 
-function knotenBauen() {
-  const alte = new Map(knoten.map((k) => [k.kennung, k.jetzt]));
-  knoten = daten.knoten.map((k, i) => {
-    const schild = el("g", { class: "schild" }, el("text", { class: "name" }), el("text", { class: "rolle" }));
-    const e = el("a", { href: k.pfad, class: `knoten ${k.farbe}`, tabindex: -1, draggable: "false" },
-      el("title"), el("circle", { r: R + 12, class: "flaeche" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "scheibe" }),
-      el("text", { class: "initialen", y: 1 }, k.initialen));
-    if (k.foto) e.append(el("image", { href: `${k.pfad}/foto`, x: -R, y: -R, width: 2 * R, height: 2 * R, preserveAspectRatio: "xMidYMid slice" }));
-    e.append(schild);
+function buildNodes() {
+  const earlier = new Map(nodes.map((k) => [k.slug, k.now]));
+  nodes = data.nodes.map((k, i) => {
+    const caption = el("g", { class: "caption" }, el("text", { class: "name" }), el("text", { class: "role" }));
+    const e = el("a", { href: k.path, class: `node ${k.color}`, tabindex: -1, draggable: "false" },
+      el("title"), el("circle", { r: R + 12, class: "hit-area" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "disc" }),
+      el("text", { class: "initials", y: 1 }, k.initials));
+    if (k.photo) e.append(el("image", { href: `${k.path}/photo`, x: -R, y: -R, width: 2 * R, height: 2 * R, preserveAspectRatio: "xMidYMid slice" }));
+    e.append(caption);
     e.addEventListener("click", (ev) => {
       if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
       ev.preventDefault();
-      if (!gezogen) antippen(i);
+      if (!dragged) pick(i);
     });
-    // Nur eine bewegte Maus zählt, nicht ein Bild, das sich unter ihr verschiebt.
+    // Only a mouse that moves counts, not a picture that shifts underneath it.
     e.addEventListener("pointermove", (ev) => {
-      const ort = `${ev.clientX},${ev.clientY}`, bewegt = maus !== null && maus !== ort;
-      maus = ort;
-      if (ev.pointerType === "mouse" && bewegt && angesehen?.i !== i) ansehen(i);
+      const position = `${ev.clientX},${ev.clientY}`, moved = mouse !== null && mouse !== position;
+      mouse = position;
+      if (ev.pointerType === "mouse" && moved && hovered?.i !== i) hover(i);
     });
-    e.addEventListener("pointerleave", () => ansehen(null));
-    e.addEventListener("focus", () => { if (e.matches(":focus-visible")) ansehen(i); });
-    e.addEventListener("blur", () => ansehen(null));
-    return { ...k, i, e, schild, jetzt: alte.get(k.kennung) ?? { ...netz.orte[i], k: 0.4, o: 0 }, rolle: "", breite: 84 };
+    e.addEventListener("pointerleave", () => hover(null));
+    e.addEventListener("focus", () => { if (e.matches(":focus-visible")) hover(i); });
+    e.addEventListener("blur", () => hover(null));
+    return { ...k, i, e, caption, now: earlier.get(k.slug) ?? { ...layout.positions[i], k: 0.4, o: 0 }, role: "", width: 84 };
   });
-  leute.replaceChildren(...knoten.map((k) => k.e), plus);
+  people.replaceChildren(...nodes.map((k) => k.e), plus);
 }
 
 const plus = el("g", { class: "plus", role: "button", tabindex: 0 },
-  el("circle", { r: R + 12, class: "flaeche" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "scheibe" }), el("path", { d: "M-8 0H8M0 -8V8" }), el("g", { class: "schild" }, el("text", { class: "name" })));
-const pluslage = { jetzt: { x: 0, y: 0, k: 0.4, o: 0 }, nach: { x: 0, y: 0, k: 1, o: 0 } };
-plus.addEventListener("click", () => gezogen || waehlen(zustand.i));
+  el("circle", { r: R + 12, class: "hit-area" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "disc" }), el("path", { d: "M-8 0H8M0 -8V8" }), el("g", { class: "caption" }, el("text", { class: "name" })));
+const plusState = { now: { x: 0, y: 0, k: 0.4, o: 0 }, to: { x: 0, y: 0, k: 1, o: 0 } };
+plus.addEventListener("click", () => dragged || choose(state.i));
 plus.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" && e.key !== " ") return;
   e.preventDefault();
-  waehlen(zustand.i);
+  choose(state.i);
 });
 
-let groesse = 0;
-const schriftmass = (s) => begrenzt(0.86 / s, 1, 2.3), kreismass = (s) => begrenzt(0.66 / s, 1, 1.35);
-/** Beim Verkleinern schrumpfen Kreise und Schrift langsamer als das Netz, damit man sie noch lesen kann. */
-function beschriften(immer = false) {
-  const schrift = schriftmass(blick.s), kreis = kreismass(blick.s);
-  if (!immer && Math.abs(schrift - groesse) < 0.02) return;
-  groesse = schrift;
-  for (const k of knoten) {
-    const [name, rolle] = k.schild.children, mitte = k.gross ? 1.3 : 1;
-    name.textContent = kuerzen(k.kurz, (k.breite * mitte) / schrift);
-    rolle.textContent = k.rolle && kuerzen(k.rolle, (k.breite * 1.4) / schrift, "600 12px Inter, sans-serif");
-    k.faktor = kreis;
-    const abstand = R * kreis;
-    const zeile = 16 * schrift;
-    k.schild.setAttribute("transform", `translate(0 ${k.oben ? -abstand - 11 - (k.rolle ? zeile : 0) : abstand + 6 + 12.5 * schrift}) scale(${schrift / mitte})`);
-    rolle.setAttribute("y", 16);
+let size = 0;
+const textScaleFor = (s) => clamp(0.86 / s, 1, 2.3), circleScaleFor = (s) => clamp(0.66 / s, 1, 1.35);
+/** When zooming out, circles and text shrink more slowly than the network so that they stay readable. */
+function updateLabels(force = false) {
+  const textScale = textScaleFor(view.s), circle = circleScaleFor(view.s);
+  if (!force && Math.abs(textScale - size) < 0.02) return;
+  size = textScale;
+  for (const k of nodes) {
+    const [name, role] = k.caption.children, center = k.large ? 1.3 : 1;
+    name.textContent = shorten(k.short, (k.width * center) / textScale);
+    role.textContent = k.role && shorten(k.role, (k.width * 1.4) / textScale, "600 12px Inter, sans-serif");
+    k.factor = circle;
+    const gap = R * circle;
+    const lineHeight = 16 * textScale;
+    k.caption.setAttribute("transform", `translate(0 ${k.above ? -gap - 11 - (k.role ? lineHeight : 0) : gap + 6 + 12.5 * textScale}) scale(${textScale / center})`);
+    role.setAttribute("y", 16);
   }
-  for (const f of familiennamen) f.setAttribute("font-size", 13 * schrift);
-  for (const teil of plus.querySelectorAll(":scope > :not(.schild)")) teil.setAttribute("transform", `scale(${kreis})`);
-  plus.lastChild.setAttribute("transform", `translate(0 ${R * kreis + 6 + 12.5 * schrift}) scale(${schrift})`);
+  for (const f of familyNames) f.setAttribute("font-size", 13 * textScale);
+  for (const part of plus.querySelectorAll(":scope > :not(.caption)")) part.setAttribute("transform", `scale(${circle})`);
+  plus.lastChild.setAttribute("transform", `translate(0 ${R * circle + 6 + 12.5 * textScale}) scale(${textScale})`);
 }
 
-function malen() {
-  ebene.setAttribute("transform", `translate(${blick.x} ${blick.y}) scale(${blick.s})`);
-  beschriften();
-  for (const k of knoten) {
-    const { x, y, k: g, o } = k.jetzt;
-    const weg_ = o < 0.02;
-    if (weg_ !== k.weg) k.e.classList.toggle("weg", (k.weg = weg_));
-    if (weg_) continue;
+function paint() {
+  layer.setAttribute("transform", `translate(${view.x} ${view.y}) scale(${view.s})`);
+  updateLabels();
+  for (const k of nodes) {
+    const { x, y, k: g, o } = k.now;
+    const gone = o < 0.02;
+    if (gone !== k.gone) k.e.classList.toggle("gone", (k.gone = gone));
+    if (gone) continue;
     k.e.setAttribute("transform", `translate(${x} ${y}) scale(${g})`);
     k.e.setAttribute("opacity", o);
-    // Nur der Kreis wächst mit, die Schrift hat ihr eigenes Maß.
-    if (k.gemalt !== k.faktor) for (const teil of k.e.querySelectorAll(":scope > :not(.schild, title)")) teil.setAttribute("transform", `scale(${k.faktor})`);
-    k.gemalt = k.faktor;
+    // Only the circle grows too, the text has its own scale.
+    if (k.paintedScale !== k.factor) for (const part of k.e.querySelectorAll(":scope > :not(.caption, title)")) part.setAttribute("transform", `scale(${k.factor})`);
+    k.paintedScale = k.factor;
   }
-  const p = pluslage.jetzt;
+  const p = plusState.now;
   plus.setAttribute("transform", `translate(${p.x} ${p.y}) scale(${p.k})`);
   plus.setAttribute("opacity", p.o);
-  plus.classList.toggle("weg", p.o < 0.02);
-  for (const s of speichen) if (s.a !== undefined) s.el.setAttribute("d", bogen(knoten[s.a].jetzt, s.b === null ? p : knoten[s.b].jetzt, s.biegung));
+  plus.classList.toggle("gone", p.o < 0.02);
+  for (const s of spokes) if (s.a !== undefined) s.el.setAttribute("d", arc(nodes[s.a].now, s.b === null ? p : nodes[s.b].now, s.bend));
 }
 
-// --- Bewegen ---
+// --- Moving ---
 
-let uhr = 0;
-const sanft = (t) => 1 - (1 - t) ** 3.2;
-function bewegen(ziel, sofort = false) {
-  cancelAnimationFrame(uhr);
-  const dauer = sofort || ruhig.matches ? 0 : 460;
-  const teile = [...knoten, pluslage];
-  for (const k of teile) k.von = { ...k.jetzt };
-  // Der Blick wird über die Mitte der Fläche geführt, sonst schwimmt das Bild beim Vergrößern.
-  const f = frei(), mx = f.x + f.b / 2, my = f.y + f.h / 2;
-  const mitte = (b) => ({ x: (mx - b.x) / b.s, y: (my - b.y) / b.s, s: b.s });
-  const von = mitte(blick), nach = mitte(ziel);
-  const beginn = performance.now();
-  const schritt = (jetzt) => {
-    const t = dauer ? begrenzt((jetzt - beginn) / dauer, 0, 1) : 1, w = sanft(t);
-    for (const k of teile) {
-      for (const m of ["x", "y", "k"]) k.jetzt[m] = k.von[m] + (k.nach[m] - k.von[m]) * w;
-      // Wer geht, ist schnell weg. Wer kommt, erscheint unterwegs.
-      const o = k.nach.o < k.von.o ? Math.min(1, w * 1.8) : w;
-      k.jetzt.o = k.von.o + (k.nach.o - k.von.o) * o;
+let animation = 0;
+const eased = (t) => 1 - (1 - t) ** 3.2;
+function moveTo(target, instant = false) {
+  cancelAnimationFrame(animation);
+  const duration = instant || reducedMotion.matches ? 0 : 460;
+  const parts = [...nodes, plusState];
+  for (const k of parts) k.from = { ...k.now };
+  // The view is guided by the middle of the area, otherwise the picture drifts while zooming.
+  const f = freeArea(), mx = f.x + f.w / 2, my = f.y + f.h / 2;
+  const center = (b) => ({ x: (mx - b.x) / b.s, y: (my - b.y) / b.s, s: b.s });
+  const from = center(view), to = center(target);
+  const start = performance.now();
+  const step = (now) => {
+    const t = duration ? clamp((now - start) / duration, 0, 1) : 1, w = eased(t);
+    for (const k of parts) {
+      for (const m of ["x", "y", "k"]) k.now[m] = k.from[m] + (k.to[m] - k.from[m]) * w;
+      // People who leave are gone quickly. People who arrive appear on the way.
+      const o = k.to.o < k.from.o ? Math.min(1, w * 1.8) : w;
+      k.now.o = k.from.o + (k.to.o - k.from.o) * o;
     }
-    const s = von.s * (nach.s / von.s) ** w;
-    blick = { s, x: mx - (von.x + (nach.x - von.x) * w) * s, y: my - (von.y + (nach.y - von.y) * w) * s };
-    malen();
-    if (t < 1) uhr = requestAnimationFrame(schritt);
-    else buehne.removeAttribute("data-bewegt");
+    const s = from.s * (to.s / from.s) ** w;
+    view = { s, x: mx - (from.x + (to.x - from.x) * w) * s, y: my - (from.y + (to.y - from.y) * w) * s };
+    paint();
+    if (t < 1) animation = requestAnimationFrame(step);
+    else stage.removeAttribute("data-moving");
   };
-  buehne.setAttribute("data-bewegt", "");
-  schritt(beginn);
+  stage.setAttribute("data-moving", "");
+  step(start);
 }
 
-/** Der Platz auf der Bühne, den Kopfzeile, Fuß und Personenansicht übrig lassen. */
-function frei() {
-  const b = buehne.getBoundingClientRect();
-  const kopf = $(".netzkopf").getBoundingClientRect(), fuss = $("#netzfuss").getBoundingClientRect();
-  const oben = kopf.bottom - b.top + 4;
-  let breite = b.width, unten = fuss.height ? b.bottom - fuss.top + 4 : 12;
-  if (!rand.hidden) {
-    const r = rand.getBoundingClientRect();
-    if (schmal.matches) unten = Math.min(b.height * 0.62, rand.classList.contains("offen") ? KLEIN + 12 : b.bottom - r.top + 4);
-    else breite = r.left - b.left;
+/** The room on the stage that header, footer and person view leave. */
+function freeArea() {
+  const b = stage.getBoundingClientRect();
+  const header = $(".network-header").getBoundingClientRect(), footer = $("#network-footer").getBoundingClientRect();
+  const top = header.bottom - b.top + 4;
+  let width = b.width, bottom = footer.height ? b.bottom - footer.top + 4 : 12;
+  if (!panel.hidden) {
+    const r = panel.getBoundingClientRect();
+    if (narrow.matches) bottom = Math.min(b.height * 0.62, panel.classList.contains("open") ? COLLAPSED_HEIGHT + 12 : b.bottom - r.top + 4);
+    else width = r.left - b.left;
   }
-  return { x: 0, y: oben, b: breite, h: Math.max(120, b.height - oben - unten) };
+  return { x: 0, y: top, w: width, h: Math.max(120, b.height - top - bottom) };
 }
-const KLEIN = 196; // Höhe der eingeklappten Personenansicht am Handy, wie in style.css
+const COLLAPSED_HEIGHT = 196; // Height of the collapsed person view on a phone, same as in style.css
 
-function einpassen(orte, hoechstens) {
-  const f = frei();
-  if (!orte.length) return { x: f.x + f.b / 2, y: f.y + f.h / 2, s: 1 };
-  const xs = orte.map((o) => o.x), ys = orte.map((o) => o.y);
+function fitToView(positions, maxScale) {
+  const f = freeArea();
+  if (!positions.length) return { x: f.x + f.w / 2, y: f.y + f.h / 2, s: 1 };
+  const xs = positions.map((o) => o.x), ys = positions.map((o) => o.y);
   const [l, r] = [Math.min(...xs) - 58, Math.max(...xs) + 58];
   let o, u, s = 1;
-  // Die Schrift wächst beim Verkleinern mit und braucht dann oben und unten mehr Platz.
+  // The text grows while zooming out and then needs more room above and below.
   for (let n = 0; n < 4; n++) {
-    const kreis = R * kreismass(s), schrift = schriftmass(s), person = zustand.art === "person";
-    o = Math.min(...ys) - (person ? kreis + 12 + 30 * schrift : 66 + 14 * schrift);
-    u = Math.max(...ys) + Math.max(person ? 0 : 78, kreis + 12 + (person ? 30 : 16) * schrift);
-    s = begrenzt(Math.min(f.b / (r - l), f.h / (u - o)), 0.12, hoechstens);
+    const circle = R * circleScaleFor(s), textScale = textScaleFor(s), person = state.kind === "person";
+    o = Math.min(...ys) - (person ? circle + 12 + 30 * textScale : 66 + 14 * textScale);
+    u = Math.max(...ys) + Math.max(person ? 0 : 78, circle + 12 + (person ? 30 : 16) * textScale);
+    s = clamp(Math.min(f.w / (r - l), f.h / (u - o)), 0.12, maxScale);
   }
-  return { s, x: f.x + f.b / 2 - ((l + r) / 2) * s, y: f.y + f.h / 2 - ((o + u) / 2) * s };
+  return { s, x: f.x + f.w / 2 - ((l + r) / 2) * s, y: f.y + f.h / 2 - ((o + u) / 2) * s };
 }
 
-// --- Was gerade zu sehen ist ---
+// --- What is visible right now ---
 
-function zeigen(sofort = false) {
-  const { art, i, j } = zustand;
-  const mitte = i === undefined ? null : verbunden(i) ? netz.orte[i] : { x: 0, y: 0 };
-  ansicht = [];
-  speichen = [];
-  for (const k of knoten) {
-    const da = verbunden(k.i);
-    Object.assign(k, { nach: { ...netz.orte[k.i], k: da ? 1 : 0.4, o: 0 }, rolle: "", oben: false, gross: false, breite: 84 });
-    if (da && (art === "ganz" || art === "waehlen")) {
-      k.nach.o = 1;
-      ansicht.push(k.nach);
+function render(instant = false) {
+  const { kind, i, j } = state;
+  const center = i === undefined ? null : isConnected(i) ? layout.positions[i] : { x: 0, y: 0 };
+  inView = [];
+  spokes = [];
+  for (const k of nodes) {
+    const present = isConnected(k.i);
+    Object.assign(k, { to: { ...layout.positions[k.i], k: present ? 1 : 0.4, o: 0 }, role: "", above: false, large: false, width: 84 });
+    if (present && (kind === "all" || kind === "choose")) {
+      k.to.o = 1;
+      inView.push(k.to);
     }
-    k.e.classList.toggle("an", k.i === i || k.i === j);
-    k.e.classList.remove("perle");
+    k.e.classList.toggle("active", k.i === i || k.i === j);
+    k.e.classList.remove("bead");
   }
-  pluslage.nach = { ...(mitte ?? { x: 0, y: 0 }), k: 0.4, o: 0 };
+  plusState.to = { ...(center ?? { x: 0, y: 0 }), k: 0.4, o: 0 };
 
-  if (art === "waehlen" && !verbunden(i)) {
-    // Wer noch keine Verbindung hat, steht beim Auswählen unter den anderen.
-    const unten = ansicht.length ? Math.max(...ansicht.map((o) => o.y)) + 170 : 0;
-    knoten[i].nach = { x: 0, y: unten, k: 1, o: 1 };
-    ansicht.push(knoten[i].nach);
+  if (kind === "choose" && !isConnected(i)) {
+    // People without a connection stand below the others while choosing.
+    const bottom = inView.length ? Math.max(...inView.map((o) => o.y)) + 170 : 0;
+    nodes[i].to = { x: 0, y: bottom, k: 1, o: 1 };
+    inView.push(nodes[i].to);
   }
-  if (art === "person") {
-    const f = frei();
-    const { plaetze, plus: p } = umfeld(i, daten.kanten, netz.orte, f.b / f.h);
-    Object.assign(knoten[i], { nach: { ...mitte, k: 1.3, o: 1 }, gross: true, breite: 120 });
-    const gezeigt = new Set([i, ...plaetze.map((q) => q.i)]);
-    for (const platz of plaetze) {
-      const ort = { x: mitte.x + platz.x, y: mitte.y + platz.y, k: 1, o: 1 };
-      const rolle = [...new Set(platz.kanten.map((k) => (k.a === i ? k.b_ist : k.a_ist)))].join(", ");
-      Object.assign(knoten[platz.i], { nach: ort, rolle, breite: 94, oben: platz.y < -60 });
-      speichen.push({ a: i, b: platz.i, biegung: 0 });
-      // Wen diese Person noch kennt, hängt als kleine Perle daneben: Hier geht es weiter.
-      const weitere = nachbarnVon(platz.i, daten.kanten).filter((q) => !gezeigt.has(q.i)).slice(0, 4);
-      weitere.forEach((q, n) => {
-        gezeigt.add(q.i);
-        const w = (n - (weitere.length - 1) / 2) * 0.42, seite = platz.x < -1 ? -1 : 1;
-        knoten[q.i].nach = { x: ort.x + Math.cos(w) * 43 * seite, y: ort.y + Math.sin(w) * 43, k: 0.2, o: 1 };
-        knoten[q.i].e.classList.add("perle");
+  if (kind === "person") {
+    const f = freeArea();
+    const { places, plus: p } = surroundings(i, data.edges, layout.positions, f.w / f.h);
+    Object.assign(nodes[i], { to: { ...center, k: 1.3, o: 1 }, large: true, width: 120 });
+    const shown = new Set([i, ...places.map((q) => q.i)]);
+    for (const place of places) {
+      const position = { x: center.x + place.x, y: center.y + place.y, k: 1, o: 1 };
+      const role = [...new Set(place.edges.map((k) => (k.a === i ? k.b_is : k.a_is)))].join(", ");
+      Object.assign(nodes[place.i], { to: position, role, width: 94, above: place.y < -60 });
+      spokes.push({ a: i, b: place.i, bend: 0 });
+      // Others this person knows hang next to them as small beads: this is where it goes on.
+      const furtherOnes = neighborsOf(place.i, data.edges).filter((q) => !shown.has(q.i)).slice(0, 4);
+      furtherOnes.forEach((q, n) => {
+        shown.add(q.i);
+        const w = (n - (furtherOnes.length - 1) / 2) * 0.42, side = place.x < -1 ? -1 : 1;
+        nodes[q.i].to = { x: position.x + Math.cos(w) * 43 * side, y: position.y + Math.sin(w) * 43, k: 0.2, o: 1 };
+        nodes[q.i].e.classList.add("bead");
       });
-      ansicht.push(ort);
+      inView.push(position);
     }
-    pluslage.nach = { x: mitte.x + p.x, y: mitte.y + p.y, k: 1, o: 1 };
-    speichen.push({ a: i, b: null, biegung: 0 });
-    ansicht.push(knoten[i].nach, pluslage.nach);
+    plusState.to = { x: center.x + p.x, y: center.y + p.y, k: 1, o: 1 };
+    spokes.push({ a: i, b: null, bend: 0 });
+    inView.push(nodes[i].to, plusState.to);
   }
-  if (art === "paar") {
-    const pfad = weg(daten.kanten, i, j);
-    const orte = pfad ? kette(pfad, daten.kanten) : [{ i, x: -90, y: 0 }, { i: j, x: 90, y: 0 }];
-    orte.forEach((o, n) => {
-      Object.assign(knoten[o.i], { nach: { x: o.x, y: o.y, k: 1, o: 1 }, breite: 124 });
-      ansicht.push(knoten[o.i].nach);
-      if (n && pfad) speichen.push({ a: orte[n - 1].i, b: o.i, biegung: 0 });
+  if (kind === "pair") {
+    const path = findPath(data.edges, i, j);
+    const positions = path ? chain(path, data.edges) : [{ i, x: -90, y: 0 }, { i: j, x: 90, y: 0 }];
+    positions.forEach((o, n) => {
+      Object.assign(nodes[o.i], { to: { x: o.x, y: o.y, k: 1, o: 1 }, width: 124 });
+      inView.push(nodes[o.i].to);
+      if (n && path) spokes.push({ a: positions[n - 1].i, b: o.i, bend: 0 });
     });
-    if (!pfad) speichen.push({ a: i, b: j, biegung: 0, offen: true });
+    if (!path) spokes.push({ a: i, b: j, bend: 0, open: true });
   }
-  for (const s of speichen) s.el = el("path", { class: s.b === null || s.offen ? "offen" : "" });
-  speichenebene.replaceChildren(...speichen.map((s) => s.el));
-  const ganz = art === "ganz" || art === "waehlen";
-  grund.classList.toggle("fern", !ganz);
-  speichenebene.classList.toggle("schwach", ganz);
-  for (const k of knoten) k.e.setAttribute("aria-label", [k.name, k.rolle].filter(Boolean).join(", "));
-  for (const k of knoten) k.e.firstChild.textContent = k.name;
-  hervorheben();
-  beschriften(true);
-  bewegen(einpassen(ansicht, art === "person" ? 1.3 : 1.2), sofort);
-  tabstopp(i ?? ersteSichtbare());
+  for (const s of spokes) s.el = el("path", { class: s.b === null || s.open ? "open" : "" });
+  spokeLayer.replaceChildren(...spokes.map((s) => s.el));
+  const whole = kind === "all" || kind === "choose";
+  background.classList.toggle("away", !whole);
+  spokeLayer.classList.toggle("faint", whole);
+  for (const k of nodes) k.e.setAttribute("aria-label", [k.name, k.role].filter(Boolean).join(", "));
+  for (const k of nodes) k.e.firstChild.textContent = k.name;
+  highlight();
+  updateLabels(true);
+  moveTo(fitToView(inView, kind === "person" ? 1.3 : 1.2), instant);
+  setTabStop(i ?? firstVisible());
 }
-let ansicht = [];
-const sichtbar = (k) => k.nach.o > 0 && !k.e.classList.contains("perle");
-const ersteSichtbare = () => knoten.filter(sichtbar).sort((a, b) => a.nach.y - b.nach.y || a.nach.x - b.nach.x)[0]?.i;
-function tabstopp(i) {
-  for (const k of knoten) k.e.setAttribute("tabindex", k.i === i ? 0 : -1);
+let inView = [];
+const isVisible = (k) => k.to.o > 0 && !k.e.classList.contains("bead");
+const firstVisible = () => nodes.filter(isVisible).sort((a, b) => a.to.y - b.to.y || a.to.x - b.to.x)[0]?.i;
+function setTabStop(i) {
+  for (const k of nodes) k.e.setAttribute("tabindex", k.i === i ? 0 : -1);
 }
 
-/** Wer hell bleibt: der Filter oder, beim Zeigen mit der Maus, eine Person und ihre Verbindungen. */
-let angesehen = null, maus = null;
-addEventListener("pointermove", (e) => (maus = `${e.clientX},${e.clientY}`));
-function hervorheben() {
-  const ganz = zustand.art === "ganz" || zustand.art === "waehlen";
-  let hell = null;
-  if (ganz && filter && !angesehen) hell = passende();
-  if (ganz && angesehen) hell = new Set([angesehen.i, ...angesehen.nachbarn.map((n) => n.i)]);
-  for (const k of knoten) k.e.classList.toggle("blass", !!hell && !hell.has(k.i));
-  grund.classList.toggle("leise", ganz && (!!angesehen || filter?.kreis !== undefined));
-  grund.dataset.nur = ganz && !angesehen ? (filter?.gruppe ?? "") : "";
-  for (const e of document.querySelectorAll("#netzallein li a"))
-    e.classList.toggle("blass", !!filter && !angesehen && !passende().has(vonPfad(e.href)));
+/** Who stays bright: the filter or, when pointing with the mouse, one person and their connections. */
+let hovered = null, mouse = null;
+addEventListener("pointermove", (e) => (mouse = `${e.clientX},${e.clientY}`));
+function highlight() {
+  const whole = state.kind === "all" || state.kind === "choose";
+  let bright = null;
+  if (whole && filter && !hovered) bright = matching();
+  if (whole && hovered) bright = new Set([hovered.i, ...hovered.neighbors.map((n) => n.i)]);
+  for (const k of nodes) k.e.classList.toggle("dimmed", !!bright && !bright.has(k.i));
+  background.classList.toggle("muted", whole && (!!hovered || filter?.circle !== undefined));
+  background.dataset.only = whole && !hovered ? (filter?.group ?? "") : "";
+  for (const e of document.querySelectorAll("#network-alone li a"))
+    e.classList.toggle("dimmed", !!filter && !hovered && !matching().has(nodeByPath(e.href)));
 }
-const passende = () => new Set(knoten.filter((k) => (filter.kreis !== undefined
-  ? k.kreise.includes(filter.kreis)
-  : nachbarnVon(k.i, daten.kanten).some((n) => n.kanten.some((x) => gruppeVon(x.art) === filter.gruppe)))).map((k) => k.i));
+const matching = () => new Set(nodes.filter((k) => (filter.circle !== undefined
+  ? k.circles.includes(filter.circle)
+  : neighborsOf(k.i, data.edges).some((n) => n.edges.some((x) => groupOf(x.kind) === filter.group)))).map((k) => k.i));
 
-function ansehen(i) {
-  if ((zustand.art !== "ganz" && zustand.art !== "waehlen") || finger.size || (i === null && !angesehen)) return;
-  for (const k of knoten) k.rolle = "";
-  speichen = [];
-  angesehen = i === null ? null : { i, nachbarn: nachbarnVon(i, daten.kanten) };
-  for (const n of angesehen?.nachbarn ?? []) {
-    knoten[n.i].rolle = [...new Set(n.kanten.map((k) => (k.a === i ? k.b_ist : k.a_ist)))].join(", ");
-    // Nur vorhandene Linien leuchten auf. Wer bloß abgeleitet verwandt ist, bekommt seine Bezeichnung.
-    for (const s of netz.strecken)
-      if ((s.a === i && s.b === n.i) || (s.b === i && s.a === n.i)) speichen.push({ el: el("path", { d: s.d }) });
+function hover(i) {
+  if ((state.kind !== "all" && state.kind !== "choose") || pointers.size || (i === null && !hovered)) return;
+  for (const k of nodes) k.role = "";
+  spokes = [];
+  hovered = i === null ? null : { i, neighbors: neighborsOf(i, data.edges) };
+  for (const n of hovered?.neighbors ?? []) {
+    nodes[n.i].role = [...new Set(n.edges.map((k) => (k.a === i ? k.b_is : k.a_is)))].join(", ");
+    // Only existing lines light up. People whose relation is only derived get their label.
+    for (const s of layout.segments)
+      if ((s.a === i && s.b === n.i) || (s.b === i && s.a === n.i)) spokes.push({ el: el("path", { d: s.d }) });
   }
-  speichenebene.replaceChildren(...speichen.map((s) => s.el));
-  hervorheben();
-  beschriften(true);
-  malen();
+  spokeLayer.replaceChildren(...spokes.map((s) => s.el));
+  highlight();
+  updateLabels(true);
+  paint();
 }
 
-// --- Auswählen ---
+// --- Selecting ---
 
-function antippen(i) {
-  if (zustand.art !== "waehlen") gehe({ art: "person", i });
-  else if (i !== zustand.i) gehe({ art: "paar", i: zustand.i, j: i });
+function pick(i) {
+  if (state.kind !== "choose") go({ kind: "person", i });
+  else if (i !== state.i) go({ kind: "pair", i: state.i, j: i });
 }
-function adresse({ art, i, j }) {
-  if (art === "ganz") return "/netz";
-  return `/netz?${new URLSearchParams({ person: knoten[i].kennung, ...(art === "paar" && { mit: knoten[j].kennung }) })}`;
+function urlFor({ kind, i, j }) {
+  if (kind === "all") return "/network";
+  return `/network?${new URLSearchParams({ person: nodes[i].slug, ...(kind === "pair" && { with: nodes[j].slug }) })}`;
 }
-let lauf = 0;
-async function gehe(neu, { sofort = false, verlauf = true } = {}) {
-  const nummer = ++lauf;
-  ansehen(null);
-  zustand = neu;
-  if (neu.art === "waehlen" && filter) filtern(null);
-  const { art, i } = neu;
-  listeZeigen(false);
-  sucheLeeren();
-  if (art !== "waehlen" && verlauf) history.pushState(null, "", adresse(neu));
-  document.body.classList.toggle("mit-person", art === "person" || art === "paar");
-  rand.classList.remove("offen");
-  griffText();
-  $("#netzganz").hidden = art === "ganz" || art === "waehlen";
-  $("#netzfrage").hidden = art !== "waehlen";
-  $("#netzfilter").hidden = art !== "ganz";
-  $("#netzleer")?.toggleAttribute("hidden", art !== "ganz");
-  if (art === "waehlen") $("#netzfrage span").textContent = text(daten.texte.waehlen, { name: knoten[i].kurz });
-  paarkarte.hidden = art !== "paar";
-  $("#netzinhalt").hidden = art !== "person";
-  rand.classList.toggle("paar", art === "paar");
-  // Erst die Bewegung, der Inhalt kommt dazu, sobald er da ist.
-  rand.hidden = art === "ganz" || art === "waehlen";
-  if (art === "paar") paarZeigen();
-  zeigen(sofort);
-  if (!sofort) fokussieren();
-  if (art === "person") {
-    $("#netzansage").textContent = text(daten.texte.verbindungen, { name: knoten[i].name, n: nachbarnVon(i, daten.kanten).length });
-    if ($("#netzinhalt #person")?.dataset.pfad !== knoten[i].pfad || neu.frisch) {
-      const inhalt = await personHolen(knoten[i].pfad);
-      if (nummer !== lauf) return;
-      $("#netzinhalt").innerHTML = inhalt;
+let latestRun = 0;
+async function go(next, { instant = false, pushHistory = true } = {}) {
+  const thisRun = ++latestRun;
+  hover(null);
+  state = next;
+  if (next.kind === "choose" && filter) setFilter(null);
+  const { kind, i } = next;
+  showList(false);
+  clearSearch();
+  if (kind !== "choose" && pushHistory) history.pushState(null, "", urlFor(next));
+  document.body.classList.toggle("with-person", kind === "person" || kind === "pair");
+  panel.classList.remove("open");
+  updateGrip();
+  $("#network-all").hidden = kind === "all" || kind === "choose";
+  $("#network-question").hidden = kind !== "choose";
+  $("#network-filter").hidden = kind !== "all";
+  $("#network-empty")?.toggleAttribute("hidden", kind !== "all");
+  if (kind === "choose") $("#network-question span").textContent = text(data.texts.choose, { name: nodes[i].short });
+  pairCard.hidden = kind !== "pair";
+  $("#network-content").hidden = kind !== "person";
+  panel.classList.toggle("pair", kind === "pair");
+  // The movement comes first, the content follows as soon as it is there.
+  panel.hidden = kind === "all" || kind === "choose";
+  if (kind === "pair") showPair();
+  render(instant);
+  if (!instant) moveFocus();
+  if (kind === "person") {
+    $("#network-status").textContent = text(data.texts.connections, { name: nodes[i].name, n: neighborsOf(i, data.edges).length });
+    if ($("#network-content #person")?.dataset.path !== nodes[i].path || next.fresh) {
+      const content = await fetchPerson(nodes[i].path);
+      if (thisRun !== latestRun) return;
+      $("#network-content").innerHTML = content;
     }
-    rand.scrollTo(0, 0);
+    panel.scrollTo(0, 0);
   }
 }
-/** Die Tastatur landet dort, wo es weitergeht, und nie auf etwas, das gerade verschwunden ist. */
-function fokussieren() {
-  const { art, i } = zustand;
-  if (art === "paar") $("h2", paarkarte).focus({ preventScroll: true });
-  else if (art === "person") knoten[i].e.focus({ preventScroll: true });
-  else if (art === "ganz") flaeche.querySelector('[tabindex="0"]:not(.plus)')?.focus({ preventScroll: true });
+/** The keyboard lands where things go on, and never on something that has just disappeared. */
+function moveFocus() {
+  const { kind, i } = state;
+  if (kind === "pair") $("h2", pairCard).focus({ preventScroll: true });
+  else if (kind === "person") nodes[i].e.focus({ preventScroll: true });
+  else if (kind === "all") canvas.querySelector('[tabindex="0"]:not(.plus)')?.focus({ preventScroll: true });
 }
-function zurueck() {
-  if (zustand.art === "ganz") return filtern(null);
-  const vorher = zustand.i;
-  if (zustand.art !== "person") return gehe({ art: "person", i: vorher });
-  gehe({ art: "ganz" });
-  if (!verbunden(vorher)) return;
-  tabstopp(vorher);
-  fokussieren();
+function back() {
+  if (state.kind === "all") return setFilter(null);
+  const previous = state.i;
+  if (state.kind !== "person") return go({ kind: "person", i: previous });
+  go({ kind: "all" });
+  if (!isConnected(previous)) return;
+  setTabStop(previous);
+  moveFocus();
 }
-function waehlen(i) {
-  gehe({ art: "waehlen", i });
-  if (!schmal.matches) eingabe.focus();
+function choose(i) {
+  go({ kind: "choose", i });
+  if (!narrow.matches) input.focus();
 }
 
-const vonPfad = (href) => knoten.findIndex((k) => k.pfad === new URL(href, location).pathname);
-buehne.addEventListener("click", (e) => {
+const nodeByPath = (href) => nodes.findIndex((k) => k.path === new URL(href, location).pathname);
+stage.addEventListener("click", (e) => {
   const link = e.target.closest("a[data-person]");
   if (!link || e.metaKey || e.ctrlKey || e.shiftKey) return;
-  const i = vonPfad(link.href);
+  const i = nodeByPath(link.href);
   if (i < 0) return;
   e.preventDefault();
-  antippen(i);
+  pick(i);
 });
-rand.querySelector(".zu").addEventListener("click", zurueck);
-$("#netzganz").addEventListener("click", () => gehe({ art: "ganz" }));
-$("#netzfrage button").addEventListener("click", zurueck);
-const griffText = () => {
-  const offen = rand.classList.contains("offen");
-  $("#netzgriff").setAttribute("aria-expanded", offen);
-  $("#netzgriff span").textContent = offen ? daten.texte.weniger : daten.texte.mehr;
+panel.querySelector(".close").addEventListener("click", back);
+$("#network-all").addEventListener("click", () => go({ kind: "all" }));
+$("#network-question button").addEventListener("click", back);
+const updateGrip = () => {
+  const open = panel.classList.contains("open");
+  $("#network-grip").setAttribute("aria-expanded", open);
+  $("#network-grip span").textContent = open ? data.texts.less : data.texts.more;
 };
-$("#netzgriff").addEventListener("click", () => {
-  rand.classList.toggle("offen");
-  if (!rand.classList.contains("offen")) rand.scrollTo(0, 0);
-  griffText();
+$("#network-grip").addEventListener("click", () => {
+  panel.classList.toggle("open");
+  if (!panel.classList.contains("open")) panel.scrollTo(0, 0);
+  updateGrip();
 });
 
 // --- Filter ---
 
-function filtern(neu) {
-  filter = neu;
-  for (const knopf of document.querySelectorAll("#netzfilter [data-gruppe]"))
-    knopf.setAttribute("aria-pressed", neu?.gruppe === +knopf.dataset.gruppe);
-  const marke = $("#netzfilter [data-kreis]");
-  marke.hidden = neu?.kreis === undefined;
-  marke.firstElementChild.textContent = neu?.kreis ?? "";
-  hervorheben();
+function setFilter(next) {
+  filter = next;
+  for (const button of document.querySelectorAll("#network-filter [data-group]"))
+    button.setAttribute("aria-pressed", next?.group === +button.dataset.group);
+  const chip = $("#network-filter [data-circle]");
+  chip.hidden = next?.circle === undefined;
+  chip.firstElementChild.textContent = next?.circle ?? "";
+  highlight();
 }
-$("#netzfilter").addEventListener("click", (e) => {
-  const knopf = e.target.closest("button");
-  if (!knopf) return;
-  const an = knopf.getAttribute("aria-pressed") === "true";
-  filtern(an ? null : { gruppe: +knopf.dataset.gruppe });
+$("#network-filter").addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (!button) return;
+  const pressed = button.getAttribute("aria-pressed") === "true";
+  setFilter(pressed ? null : { group: +button.dataset.group });
 });
 
-// --- Suchen ---
+// --- Searching ---
 
-const einfach = (wort) => wort.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-let auswahl = -1;
-function sucheLeeren() {
-  eingabe.value = "";
-  trefferZeigen();
+const simplified = (word) => word.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+let activeIndex = -1;
+function clearSearch() {
+  input.value = "";
+  showResults();
 }
-function trefferZeigen() {
-  const worte = einfach(eingabe.value).split(/\s+/).filter(Boolean);
-  const passt = (name) => worte.every((w) => einfach(name).split(/[\s-]+/).some((teil) => teil.startsWith(w)));
-  const gefunden = [];
-  if (worte.length) {
-    // Wer mit Vornamen so heißt, kommt zuerst.
-    const vorn = (k) => einfach(k.name).startsWith(worte[0]);
-    for (const k of knoten.filter((k) => k.i !== zustand.i && passt(k.name)).sort((a, b) => vorn(b) - vorn(a)).slice(0, 7)) gefunden.push({ name: k.name, farbe: k.farbe, bild: k.initialen, tun: () => antippen(k.i) });
-    const kreise = zustand.art === "waehlen" ? [] : [...new Set(knoten.flatMap((k) => k.kreise))].filter(passt);
-    for (const kreis of kreise) gefunden.push({ name: kreis, art: daten.texte.kreis, tun: async () => { if (zustand.art !== "ganz") await gehe({ art: "ganz" }); sucheLeeren(); filtern({ kreis }); } });
+function showResults() {
+  const words = simplified(input.value).split(/\s+/).filter(Boolean);
+  const matches = (name) => words.every((w) => simplified(name).split(/[\s-]+/).some((part) => part.startsWith(w)));
+  const found = [];
+  if (words.length) {
+    // People with this first name come first.
+    const isFirstName = (k) => simplified(k.name).startsWith(words[0]);
+    for (const k of nodes.filter((k) => k.i !== state.i && matches(k.name)).sort((a, b) => isFirstName(b) - isFirstName(a)).slice(0, 7)) found.push({ name: k.name, color: k.color, avatar: k.initials, action: () => pick(k.i) });
+    const circles = state.kind === "choose" ? [] : [...new Set(nodes.flatMap((k) => k.circles))].filter(matches);
+    for (const circle of circles) found.push({ name: circle, kind: data.texts.circle, action: async () => { if (state.kind !== "all") await go({ kind: "all" }); clearSearch(); setFilter({ circle }); } });
   }
-  auswahl = gefunden.length ? 0 : -1;
-  treffer.replaceChildren(...gefunden.map((t, n) => {
+  activeIndex = found.length ? 0 : -1;
+  results.replaceChildren(...found.map((t, n) => {
     const li = document.createElement("li");
-    Object.assign(li, { id: `treffer${n}`, role: "option" });
-    const bild = Object.assign(document.createElement("span"), { className: t.bild ? `bild s ${t.farbe}` : "bild s kreis", textContent: t.bild ?? "" });
+    Object.assign(li, { id: `result${n}`, role: "option" });
+    const avatar = Object.assign(document.createElement("span"), { className: t.avatar ? `avatar s ${t.color}` : "avatar s circle", textContent: t.avatar ?? "" });
     const name = Object.assign(document.createElement("strong"), { textContent: t.name });
-    li.append(bild, name);
-    if (t.art) li.append(Object.assign(document.createElement("small"), { textContent: t.art }));
+    li.append(avatar, name);
+    if (t.kind) li.append(Object.assign(document.createElement("small"), { textContent: t.kind }));
     li.addEventListener("pointerdown", (e) => e.preventDefault());
-    li.addEventListener("click", t.tun);
+    li.addEventListener("click", t.action);
     return li;
   }));
-  if (worte.length && !gefunden.length) treffer.append(Object.assign(document.createElement("li"), { className: "nichts", textContent: daten.texte.nichts_gefunden }));
-  treffer.hidden = !worte.length;
-  eingabe.setAttribute("aria-expanded", !!gefunden.length);
-  markieren();
+  if (words.length && !found.length) results.append(Object.assign(document.createElement("li"), { className: "none", textContent: data.texts.nothing_found }));
+  results.hidden = !words.length;
+  input.setAttribute("aria-expanded", !!found.length);
+  markActive();
 }
-function markieren() {
-  treffer.querySelectorAll("[role=option]").forEach((li, n) => li.setAttribute("aria-selected", n === auswahl));
-  if (auswahl < 0) eingabe.removeAttribute("aria-activedescendant");
-  else eingabe.setAttribute("aria-activedescendant", `treffer${auswahl}`);
+function markActive() {
+  results.querySelectorAll("[role=option]").forEach((li, n) => li.setAttribute("aria-selected", n === activeIndex));
+  if (activeIndex < 0) input.removeAttribute("aria-activedescendant");
+  else input.setAttribute("aria-activedescendant", `result${activeIndex}`);
 }
-eingabe.addEventListener("input", trefferZeigen);
-eingabe.addEventListener("focus", trefferZeigen);
-eingabe.addEventListener("blur", () => (treffer.hidden = true));
-eingabe.addEventListener("keydown", (e) => {
-  const zahl = treffer.querySelectorAll("[role=option]").length;
-  if (["ArrowDown", "ArrowUp"].includes(e.key) && zahl) {
+input.addEventListener("input", showResults);
+input.addEventListener("focus", showResults);
+input.addEventListener("blur", () => (results.hidden = true));
+input.addEventListener("keydown", (e) => {
+  const count = results.querySelectorAll("[role=option]").length;
+  if (["ArrowDown", "ArrowUp"].includes(e.key) && count) {
     e.preventDefault();
-    auswahl = (auswahl + (e.key === "ArrowDown" ? 1 : zahl - 1)) % zahl;
-    markieren();
-  } else if (e.key === "Escape" && eingabe.value) {
+    activeIndex = (activeIndex + (e.key === "ArrowDown" ? 1 : count - 1)) % count;
+    markActive();
+  } else if (e.key === "Escape" && input.value) {
     e.preventDefault();
     e.stopPropagation();
-    sucheLeeren();
-  } else if (e.key === "Escape") eingabe.blur();
+    clearSearch();
+  } else if (e.key === "Escape") input.blur();
 });
-$("#netzsuche").addEventListener("submit", (e) => {
+$("#network-search").addEventListener("submit", (e) => {
   e.preventDefault();
-  treffer.querySelectorAll("[role=option]")[auswahl]?.click();
+  results.querySelectorAll("[role=option]")[activeIndex]?.click();
 });
 
-// --- Zwei Menschen ---
+// --- Two people ---
 
-function paarZeigen() {
-  const { i, j } = zustand, t = daten.texte;
-  const pfad = weg(daten.kanten, i, j);
-  $("h2", paarkarte).textContent = text(t.und, { a: knoten[i].kurz, b: knoten[j].kurz });
-  const dazwischen = (pfad ?? []).slice(1, -1).map((n) => knoten[n].kurz);
-  const namen = dazwischen.length > 1 ? text(t.und, { a: dazwischen.slice(0, -1).join(", "), b: dazwischen.at(-1) }) : dazwischen[0];
-  $(".wie", paarkarte).textContent = !pfad ? t.nicht_verbunden : namen ? text(t.ueber, { names: namen }) : t.direkt;
-  const schritte = (pfad ?? []).slice(1).map((b, n) => {
-    const a = pfad[n], { kanten } = nachbarnVon(a, daten.kanten).find((p) => p.i === b);
-    const saetze = kanten.map((k) => satz(a, k.a === a ? k.art : daten.arten[k.art].gegen, b));
-    return Object.assign(document.createElement("li"), { textContent: `${saetze.join(". ")}.` });
+function showPair() {
+  const { i, j } = state, t = data.texts;
+  const path = findPath(data.edges, i, j);
+  $("h2", pairCard).textContent = text(t.and, { a: nodes[i].short, b: nodes[j].short });
+  const between = (path ?? []).slice(1, -1).map((n) => nodes[n].short);
+  const names = between.length > 1 ? text(t.and, { a: between.slice(0, -1).join(", "), b: between.at(-1) }) : between[0];
+  $(".how", pairCard).textContent = !path ? t.not_connected : names ? text(t.through, { names }) : t.direct;
+  const steps = (path ?? []).slice(1).map((b, n) => {
+    const a = path[n], { edges } = neighborsOf(a, data.edges).find((p) => p.i === b);
+    const sentences = edges.map((k) => sentence(a, k.a === a ? k.kind : data.kinds[k.kind].inverse, b));
+    return Object.assign(document.createElement("li"), { textContent: `${sentences.join(". ")}.` });
   });
-  $("ol", paarkarte).replaceChildren(...schritte);
-  $("ol", paarkarte).hidden = !schritte.length;
+  $("ol", pairCard).replaceChildren(...steps);
+  $("ol", pairCard).hidden = !steps.length;
 
-  const formular = $("form", paarkarte);
-  formular.action = `${knoten[j].pfad}/beziehung`;
-  formular.elements.person.value = knoten[i].uid;
-  // Jede Auswahl ist ein ganzer Satz mit beiden Namen. So kann niemand die Richtung verwechseln.
-  formular.elements.art.replaceChildren(formular.elements.art.options[0], ...daten.gruppen.map((g) => {
-    const gruppe = Object.assign(document.createElement("optgroup"), { label: g.titel });
-    gruppe.append(...g.arten.map((art) => new Option(satz(i, art, j), art)));
-    return gruppe;
+  const form = $("form", pairCard);
+  form.action = `${nodes[j].path}/relationships`;
+  form.elements.person.value = nodes[i].uid;
+  // Every option is a whole sentence with both names, so nobody can mix up the direction.
+  form.elements.kind.replaceChildren(form.elements.kind.options[0], ...data.groups.map((g) => {
+    const group = Object.assign(document.createElement("optgroup"), { label: g.title });
+    group.append(...g.kinds.map((kind) => new Option(sentence(i, kind, j), kind)));
+    return group;
   }));
-  formular.elements.art.value = "";
-  $(".fehler", formular)?.remove();
-  umgekehrt();
+  form.elements.kind.value = "";
+  $(".error", form)?.remove();
+  showInverse();
 }
-function umgekehrt() {
-  const art = $("form", paarkarte).elements.art.value, gegen = art && daten.arten[art].gegen;
-  const andersherum = art && gegen !== art ? satz(zustand.j, gegen, zustand.i) : "";
-  $(".umgekehrt", paarkarte).textContent = andersherum && andersherum !== satz(zustand.i, art, zustand.j) ? `${andersherum}.` : "";
+function showInverse() {
+  const kind = $("form", pairCard).elements.kind.value, inverse = kind && data.kinds[kind].inverse;
+  const inverseSentence = kind && inverse !== kind ? sentence(state.j, inverse, state.i) : "";
+  $(".inverse", pairCard).textContent = inverseSentence && inverseSentence !== sentence(state.i, kind, state.j) ? `${inverseSentence}.` : "";
 }
-$("form", paarkarte).elements.art.addEventListener("change", umgekehrt);
+$("form", pairCard).elements.kind.addEventListener("change", showInverse);
 
-// Beziehungen ändern, hier und in der Personenansicht, ohne das Netz zu verlassen.
-rand.addEventListener("submit", async (e) => {
-  const formular = e.target.closest('form[action*="/beziehung"]');
-  if (!formular) return;
+// Change relationships, here and in the person view, without leaving the network.
+panel.addEventListener("submit", async (e) => {
+  const form = e.target.closest('form[action*="/relationships"]');
+  if (!form) return;
   e.preventDefault();
-  const i = zustand.i, knopf = $("button:not([type=button])", formular);
-  $(".fehler", formular)?.remove();
-  knopf.disabled = true;
+  const i = state.i, button = $("button:not([type=button])", form);
+  $(".error", form)?.remove();
+  button.disabled = true;
   try {
-    const antwort = await fetch(formular.action, { method: "POST", body: new URLSearchParams(new FormData(formular)), headers: { "X-Teil": "person" } });
-    if (new URL(antwort.url).pathname.startsWith("/anmelden")) return location.reload();
-    if (!antwort.ok) throw new Error(await antwort.text());
-    const kennung = knoten[i].kennung;
-    await neuLaden();
-    await gehe({ art: "person", i: knoten.findIndex((k) => k.kennung === kennung), frisch: true }, { verlauf: zustand.art === "paar" });
-  } catch (fehler) {
-    const meldung = Object.assign(document.createElement("p"), { className: "fehler", textContent: fehler instanceof TypeError ? daten.texte.keine_leitung : fehler.message });
-    meldung.setAttribute("role", "alert");
-    formular.append(meldung);
+    const response = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), headers: { "X-Fragment": "person" } });
+    if (new URL(response.url).pathname.startsWith("/login")) return location.reload();
+    if (!response.ok) throw new Error(await response.text());
+    const slug = nodes[i].slug;
+    await reload();
+    await go({ kind: "person", i: nodes.findIndex((k) => k.slug === slug), fresh: true }, { pushHistory: state.kind === "pair" });
+  } catch (error) {
+    const message = Object.assign(document.createElement("p"), { className: "error", textContent: error instanceof TypeError ? data.texts.no_connection : error.message });
+    message.setAttribute("role", "alert");
+    form.append(message);
   } finally {
-    knopf.disabled = false;
+    button.disabled = false;
   }
 });
-async function neuLaden() {
-  const seite = new DOMParser().parseFromString(await holen("/netz"), "text/html");
-  daten = JSON.parse($("#netzdaten", seite).textContent);
-  for (const teil of ["#netzliste", "#netzfilter", "#netzallein", "#netzleer"]) {
-    const [alt, neu] = [$(teil), $(teil, seite)];
-    if (alt && neu) alt.replaceChildren(...neu.childNodes);
-    else if (alt) alt.remove();
-    else if (neu) $(teil === "#netzallein" ? "#netzfuss" : "#buehne").append(neu);
+async function reload() {
+  const page = new DOMParser().parseFromString(await fetchPage("/network"), "text/html");
+  data = JSON.parse($("#network-data", page).textContent);
+  for (const part of ["#network-list", "#network-filter", "#network-alone", "#network-empty"]) {
+    const [old, next] = [$(part), $(part, page)];
+    if (old && next) old.replaceChildren(...next.childNodes);
+    else if (old) old.remove();
+    else if (next) $(part === "#network-alone" ? "#network-footer" : "#stage").append(next);
   }
   filter = null;
-  ordnen();
-  knotenBauen();
-  grundZeichnen();
+  layOut();
+  buildNodes();
+  drawBackground();
 }
 
-// --- Verschieben und Vergrößern ---
+// --- Panning and zooming ---
 
-function zoomen(faktor, x, y) {
-  cancelAnimationFrame(uhr);
-  const s = begrenzt(blick.s * faktor, 0.12, 3);
-  blick = { s, x: x - ((x - blick.x) * s) / blick.s, y: y - ((y - blick.y) * s) / blick.s };
-  malen();
+function zoomBy(factor, x, y) {
+  cancelAnimationFrame(animation);
+  const s = clamp(view.s * factor, 0.12, 3);
+  view = { s, x: x - ((x - view.x) * s) / view.s, y: y - ((y - view.y) * s) / view.s };
+  paint();
 }
-flaeche.addEventListener("wheel", (e) => {
+canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
-  const { left, top } = flaeche.getBoundingClientRect();
-  zoomen(Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.0015)), e.clientX - left, e.clientY - top);
+  const { left, top } = canvas.getBoundingClientRect();
+  zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.0015)), e.clientX - left, e.clientY - top);
 }, { passive: false });
 
-const finger = new Map();
-let gezogen = false;
-flaeche.addEventListener("pointerdown", (e) => {
-  if (!finger.size) gezogen = false;
-  finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
+const pointers = new Map();
+let dragged = false;
+canvas.addEventListener("pointerdown", (e) => {
+  if (!pointers.size) dragged = false;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 });
 addEventListener("pointermove", (e) => {
-  const alt = finger.get(e.pointerId);
-  if (!alt) return;
-  const neu = { x: e.clientX, y: e.clientY };
-  if (!gezogen && Math.hypot(neu.x - alt.x, neu.y - alt.y) < 5) return;
-  if (!gezogen) cancelAnimationFrame(uhr);
-  gezogen = true;
-  const andere = [...finger].find(([id]) => id !== e.pointerId)?.[1];
-  const { left, top } = flaeche.getBoundingClientRect();
-  if (andere) {
-    const faktor = Math.hypot(neu.x - andere.x, neu.y - andere.y) / Math.max(1, Math.hypot(alt.x - andere.x, alt.y - andere.y));
-    zoomen(faktor, (neu.x + andere.x) / 2 - left, (neu.y + andere.y) / 2 - top);
+  const old = pointers.get(e.pointerId);
+  if (!old) return;
+  const next = { x: e.clientX, y: e.clientY };
+  if (!dragged && Math.hypot(next.x - old.x, next.y - old.y) < 5) return;
+  if (!dragged) cancelAnimationFrame(animation);
+  dragged = true;
+  const other = [...pointers].find(([id]) => id !== e.pointerId)?.[1];
+  const { left, top } = canvas.getBoundingClientRect();
+  if (other) {
+    const factor = Math.hypot(next.x - other.x, next.y - other.y) / Math.max(1, Math.hypot(old.x - other.x, old.y - other.y));
+    zoomBy(factor, (next.x + other.x) / 2 - left, (next.y + other.y) / 2 - top);
   } else {
-    blick = { ...blick, x: blick.x + neu.x - alt.x, y: blick.y + neu.y - alt.y };
-    malen();
+    view = { ...view, x: view.x + next.x - old.x, y: view.y + next.y - old.y };
+    paint();
   }
-  finger.set(e.pointerId, neu);
+  pointers.set(e.pointerId, next);
 });
-for (const art of ["pointerup", "pointercancel"]) addEventListener(art, (e) => finger.delete(e.pointerId));
-flaeche.addEventListener("dragstart", (e) => e.preventDefault());
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => pointers.delete(e.pointerId));
+canvas.addEventListener("dragstart", (e) => e.preventDefault());
 
-function knopfzoom(faktor) {
-  const f = frei();
-  if (faktor) zoomen(faktor, f.x + f.b / 2, f.y + f.h / 2);
-  else bewegen(einpassen(ansicht, 1.2));
+function zoomStep(factor) {
+  const f = freeArea();
+  if (factor) zoomBy(factor, f.x + f.w / 2, f.y + f.h / 2);
+  else moveTo(fitToView(inView, 1.2));
 }
-for (const knopf of document.querySelectorAll("[data-zoom]")) knopf.addEventListener("click", () => knopfzoom(+knopf.dataset.zoom));
+for (const button of document.querySelectorAll("[data-zoom]")) button.addEventListener("click", () => zoomStep(+button.dataset.zoom));
 
-// --- Tastatur und Liste ---
+// --- Keyboard and list ---
 
-const RICHTUNG = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-flaeche.addEventListener("keydown", (e) => {
-  const richtung = RICHTUNG[e.key], hier = knoten.find((k) => k.e === document.activeElement) ?? (document.activeElement === plus && pluslage);
-  if (!richtung || !hier) return;
+const DIRECTIONS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+canvas.addEventListener("keydown", (e) => {
+  const direction = DIRECTIONS[e.key], here = nodes.find((k) => k.e === document.activeElement) ?? (document.activeElement === plus && plusState);
+  if (!direction || !here) return;
   e.preventDefault();
   let best = null;
-  for (const k of [...knoten.filter(sichtbar), ...(pluslage.nach.o ? [pluslage] : [])]) {
-    const dx = k.nach.x - hier.nach.x, dy = k.nach.y - hier.nach.y;
-    const vor = dx * richtung[0] + dy * richtung[1], quer = Math.abs(dx * richtung[1]) + Math.abs(dy * richtung[0]);
-    if (vor < 5 || quer > vor * 3) continue;
-    const wert = vor + quer * 2;
-    if (!best || wert < best.wert) best = { wert, k };
+  for (const k of [...nodes.filter(isVisible), ...(plusState.to.o ? [plusState] : [])]) {
+    const dx = k.to.x - here.to.x, dy = k.to.y - here.to.y;
+    const ahead = dx * direction[0] + dy * direction[1], across = Math.abs(dx * direction[1]) + Math.abs(dy * direction[0]);
+    if (ahead < 5 || across > ahead * 3) continue;
+    const value = ahead + across * 2;
+    if (!best || value < best.value) best = { value, k };
   }
   if (!best) return;
   (best.k.e ?? plus).focus({ preventScroll: true });
-  if (best.k.e) tabstopp(best.k.i);
-  // Wer außerhalb des Bildes steht, wird hereingeholt.
-  const f = frei(), x = best.k.nach.x * blick.s + blick.x, y = best.k.nach.y * blick.s + blick.y;
-  const dx = begrenzt(x, f.x + 50, f.x + f.b - 50) - x, dy = begrenzt(y, f.y + 40, f.y + f.h - 50) - y;
-  if (dx || dy) bewegen({ ...blick, x: blick.x + dx, y: blick.y + dy });
+  if (best.k.e) setTabStop(best.k.i);
+  // Someone outside the picture is brought into view.
+  const f = freeArea(), x = best.k.to.x * view.s + view.x, y = best.k.to.y * view.s + view.y;
+  const dx = clamp(x, f.x + 50, f.x + f.w - 50) - x, dy = clamp(y, f.y + 40, f.y + f.h - 50) - y;
+  if (dx || dy) moveTo({ ...view, x: view.x + dx, y: view.y + dy });
 });
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === "Escape") buehne.classList.contains("alsliste") ? listeZeigen(false) : zurueck();
-  else if (e.key === "+") knopfzoom(1.3);
-  else if (e.key === "-") knopfzoom(0.77);
-  else if (e.key === "0") knopfzoom(0);
+  if (e.key === "Escape") stage.classList.contains("as-list") ? showList(false) : back();
+  else if (e.key === "+") zoomStep(1.3);
+  else if (e.key === "-") zoomStep(0.77);
+  else if (e.key === "0") zoomStep(0);
 });
-function listeZeigen(an) {
-  buehne.classList.toggle("alsliste", an);
-  $("#alsliste").setAttribute("aria-pressed", an);
+function showList(on) {
+  stage.classList.toggle("as-list", on);
+  $("#as-list").setAttribute("aria-pressed", on);
 }
-$("#alsliste").addEventListener("click", () => listeZeigen(!buehne.classList.contains("alsliste")));
+$("#as-list").addEventListener("click", () => showList(!stage.classList.contains("as-list")));
 
-// --- Los ---
+// --- Start ---
 
-let breiteVorher = innerWidth;
+let previousWidth = innerWidth;
 addEventListener("resize", () => {
-  // Die Bildschirmtastatur ändert nur die Höhe. Dabei soll nichts springen.
-  if (schmal.matches && innerWidth === breiteVorher) return;
-  breiteVorher = innerWidth;
-  zeigen(true);
+  // The on-screen keyboard only changes the height. Nothing should jump then.
+  if (narrow.matches && innerWidth === previousWidth) return;
+  previousWidth = innerWidth;
+  render(true);
 });
-schmal.addEventListener("change", () => {
-  ordnen();
-  grundZeichnen();
-  zeigen(true);
+narrow.addEventListener("change", () => {
+  layOut();
+  drawBackground();
+  render(true);
 });
 
-daten = JSON.parse($("#netzdaten").textContent);
-buehne.classList.add("bereit");
-plus.lastChild.firstChild.textContent = daten.texte.verbinden;
-plus.setAttribute("aria-label", daten.texte.verbinden);
-ordnen();
-knotenBauen();
-grundZeichnen();
-const mit = daten.knoten.findIndex((k) => k.kennung === new URLSearchParams(location.search).get("mit"));
-const anfang = daten.gewaehlt === null ? { art: "ganz" } : mit >= 0 && mit !== daten.gewaehlt ? { art: "paar", i: daten.gewaehlt, j: mit } : { art: "person", i: daten.gewaehlt };
-gehe(anfang, { sofort: true, verlauf: false });
-document.fonts?.ready.then(() => beschriften(true));
+data = JSON.parse($("#network-data").textContent);
+stage.classList.add("ready");
+plus.lastChild.firstChild.textContent = data.texts.connect;
+plus.setAttribute("aria-label", data.texts.connect);
+layOut();
+buildNodes();
+drawBackground();
+const otherIndex = data.nodes.findIndex((k) => k.slug === new URLSearchParams(location.search).get("with"));
+const initial = data.selected === null ? { kind: "all" } : otherIndex >= 0 && otherIndex !== data.selected ? { kind: "pair", i: data.selected, j: otherIndex } : { kind: "person", i: data.selected };
+go(initial, { instant: true, pushHistory: false });
+document.fonts?.ready.then(() => updateLabels(true));

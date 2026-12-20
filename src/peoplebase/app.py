@@ -1,4 +1,4 @@
-"""Setzt die Anwendung zusammen: Oberfläche, KI-Schnittstelle und Abgleich in einem Dienst."""
+"""Puts the app together: web interface, MCP endpoint and sync in one service."""
 
 import os
 import secrets
@@ -15,96 +15,96 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 
-from .auth import Oidc, Pruefer
+from .auth import Oidc, TokenVerifier
 from .dav import Dav
-from .mcp_server import ki_server
-from .service import Verwaltung
+from .mcp_server import create_mcp_server
+from .service import ContactService
 from .store import Store
-from .web import SITZUNGSDAUER, Schutz, routen
+from .web import SESSION_DURATION, SecurityMiddleware, routes
 
 
 @dataclass(frozen=True)
-class Einstellungen:
+class Settings:
     origin: str
-    daten: Path
+    data_dir: Path
     oidc_issuer: str
     oidc_client_id: str
     oidc_client_secret: str
-    oidc_nutzer: str = ""
+    oidc_subject: str = ""
 
     @classmethod
-    def aus_umgebung(cls, umgebung=os.environ) -> "Einstellungen":
-        noetig = ("ORIGIN", "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET")
-        if fehlend := [n for n in noetig if not umgebung.get(n)]:
-            raise SystemExit(f"Missing settings: {', '.join(fehlend)}")
-        origin = umgebung["ORIGIN"].rstrip("/")
-        teile = urlsplit(origin)
-        if teile.scheme != "https" and teile.hostname not in ("localhost", "127.0.0.1"):
+    def from_env(cls, env=os.environ) -> "Settings":
+        required = ("ORIGIN", "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET")
+        if missing := [name for name in required if not env.get(name)]:
+            raise SystemExit(f"Missing settings: {', '.join(missing)}")
+        origin = env["ORIGIN"].rstrip("/")
+        parts = urlsplit(origin)
+        if parts.scheme != "https" and parts.hostname not in ("localhost", "127.0.0.1"):
             raise SystemExit("ORIGIN has to start with https://.")
         return cls(
             origin=origin,
-            daten=Path(umgebung.get("DATEN", "data")),
-            oidc_issuer=umgebung["OIDC_ISSUER"],
-            oidc_client_id=umgebung["OIDC_CLIENT_ID"],
-            oidc_client_secret=umgebung["OIDC_CLIENT_SECRET"],
-            oidc_nutzer=umgebung.get("OIDC_NUTZER", ""),
+            data_dir=Path(env.get("DATA_DIR", "data")),
+            oidc_issuer=env["OIDC_ISSUER"],
+            oidc_client_id=env["OIDC_CLIENT_ID"],
+            oidc_client_secret=env["OIDC_CLIENT_SECRET"],
+            oidc_subject=env.get("OIDC_SUBJECT", ""),
         )
 
 
-def anwendung(e: Einstellungen, dav: Dav | None = None, store: Store | None = None) -> Starlette:
-    store = store or Store(e.daten)
-    dav = dav or Dav(e.daten, store)
-    verwaltung = Verwaltung(dav, store)
-    oidc = Oidc(e.oidc_issuer, e.oidc_client_id, e.oidc_client_secret, e.origin)
-    pruefer = Pruefer(oidc, e.oidc_nutzer, store)
-    ki = ki_server(verwaltung, pruefer, e.origin, e.oidc_issuer)
-    ki_app = ki.streamable_http_app(
+def create_app(settings: Settings, dav: Dav | None = None, store: Store | None = None) -> Starlette:
+    store = store or Store(settings.data_dir)
+    dav = dav or Dav(settings.data_dir, store)
+    service = ContactService(dav, store)
+    oidc = Oidc(settings.oidc_issuer, settings.oidc_client_id, settings.oidc_client_secret, settings.origin)
+    verifier = TokenVerifier(oidc, settings.oidc_subject, store)
+    mcp = create_mcp_server(service, verifier, settings.origin, settings.oidc_issuer)
+    mcp_app = mcp.streamable_http_app(
         stateless_http=True,
         json_response=True,
         transport_security=TransportSecuritySettings(
-            allowed_hosts=[urlsplit(e.origin).netloc], allowed_origins=[e.origin]
+            allowed_hosts=[urlsplit(settings.origin).netloc], allowed_origins=[settings.origin]
         ),
     )
 
     @asynccontextmanager
-    async def lebensdauer(_):
-        async with ki.session_manager.run():
+    async def lifespan(_):
+        async with mcp.session_manager.run():
             yield
 
-    async def zum_abgleich(_):
-        return RedirectResponse(e.origin + "/dav/", 308)
+    async def to_dav(_):
+        return RedirectResponse(settings.origin + "/dav/", 308)
 
-    async def lebenszeichen(_):
+    async def health(_):
         return JSONResponse({"ok": True})
 
-    https = e.origin.startswith("https://")
+    https = settings.origin.startswith("https://")
     return Starlette(
         routes=[
-            Route("/healthz", lebenszeichen),
-            Route("/.well-known/carddav", zum_abgleich, methods=["GET", "PROPFIND", "OPTIONS"]),
-            Route("/.well-known/caldav", zum_abgleich, methods=["GET", "PROPFIND", "OPTIONS"]),
+            Route("/healthz", health),
+            Route("/.well-known/carddav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
+            Route("/.well-known/caldav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
             Mount("/dav", WSGIMiddleware(dav)),
-            *routen(verwaltung, store, oidc, pruefer, e.oidc_nutzer, e.origin),
-            Mount("/", ki_app),
+            *routes(service, store, oidc, verifier, settings.oidc_subject, settings.origin),
+            Mount("/", mcp_app),
         ],
         middleware=[
-            Middleware(Schutz, origin=e.origin),
+            Middleware(SecurityMiddleware, origin=settings.origin),
             Middleware(
                 SessionMiddleware,
-                secret_key=_sitzungsgeheimnis(e.daten),
+                secret_key=_session_secret(settings.data_dir),
                 session_cookie="__Host-peoplebase" if https else "peoplebase",
-                max_age=int(SITZUNGSDAUER.total_seconds()),
+                max_age=int(SESSION_DURATION.total_seconds()),
                 same_site="lax",
                 https_only=https,
             ),
         ],
-        lifespan=lebensdauer,
+        lifespan=lifespan,
     )
 
 
-def _sitzungsgeheimnis(ordner: Path) -> str:
-    datei = ordner / "sitzungsgeheimnis"
-    if not datei.exists():
-        datei.touch(0o600)
-        datei.write_text(secrets.token_urlsafe(48))
-    return datei.read_text()
+def _session_secret(folder: Path) -> str:
+    file = folder / "session-secret"
+    if not file.exists():
+        file.touch(0o600)
+        file.write_text(secrets.token_urlsafe(48))
+    return file.read_text()

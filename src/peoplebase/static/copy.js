@@ -1,12 +1,12 @@
-// Zeigt die Tasten zum Kopieren nur dort, wo der Browser das kann.
+// Shows the copy buttons only where the browser can copy.
 if (navigator.clipboard) {
-  for (const taste of document.querySelectorAll("[data-kopieren]")) {
-    const text = taste.textContent;
-    taste.hidden = false;
-    taste.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(taste.previousElementSibling.textContent);
-      taste.textContent = taste.dataset.kopiert;
-      setTimeout(() => (taste.textContent = text), 2000);
+  for (const button of document.querySelectorAll("[data-copy]")) {
+    const text = button.textContent;
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+      button.textContent = button.dataset.copied;
+      setTimeout(() => (button.textContent = text), 2000);
     });
   }
 }

@@ -1,458 +1,468 @@
-"""Das Netz: wie es sich ordnet und wie man sich darin bewegt. Alles läuft im Browser."""
+"""The network: how it arranges itself and how to move around in it. Everything runs in the browser."""
 
 import math
 from itertools import combinations
 
-import network_samples as nb
+import network_samples as samples
 import pytest
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 
-ORDNEN = """async ([daten, hoch, vorher]) => {
-  const { anordnen } = await import("/statisch/network-layout.js");
+ARRANGE = """async ([data, tall, previous]) => {
+  const { arrange } = await import("/static/network-layout.js");
   const start = performance.now();
-  return { ...anordnen(daten.knoten, daten.kanten, { hoch, vorher }), dauer: performance.now() - start };
+  return { ...arrange(data.nodes, data.edges, { tall, previous }), duration: performance.now() - start };
 }"""
-RING = """async ([daten, mitte, form]) => {
-  const o = await import("/statisch/network-layout.js");
-  return o.umfeld(mitte, daten.kanten, o.anordnen(daten.knoten, daten.kanten).orte, form);
+SURROUNDINGS = """async ([data, center, aspect]) => {
+  const o = await import("/static/network-layout.js");
+  return o.surroundings(center, data.edges, o.arrange(data.nodes, data.edges).positions, aspect);
 }"""
 
 
 @pytest.fixture
-def ordnen(browser):  # noqa: F811
-    def machen(kanten, namen=(), hoch=False, vorher=None):
-        daten = nb.als_daten(kanten, namen)
-        ergebnis = browser.evaluate(ORDNEN, [daten, hoch, vorher or {}])
-        ergebnis["ort"] = {
-            k["kennung"]: (o["x"], o["y"]) for k, o in zip(daten["knoten"], ergebnis["orte"], strict=True)
+def arrange(browser):  # noqa: F811
+    def run(edges, names=(), tall=False, previous=None):
+        data = samples.as_data(edges, names)
+        result = browser.evaluate(ARRANGE, [data, tall, previous or {}])
+        result["position"] = {
+            k["slug"]: (o["x"], o["y"]) for k, o in zip(data["nodes"], result["positions"], strict=True)
         }
-        return ergebnis
+        return result
 
-    return machen
-
-
-def ohne_ueberdeckung(orte):
-    return all(abs(a[0] - b[0]) >= 60 or abs(a[1] - b[1]) >= 60 for a, b in combinations(orte, 2))
+    return run
 
 
-# --- Anordnung ---
+def no_overlap(positions):
+    return all(abs(a[0] - b[0]) >= 60 or abs(a[1] - b[1]) >= 60 for a, b in combinations(positions, 2))
 
 
-@pytest.mark.parametrize("hoch", [False, True])
-def test_familie_steht_nach_generationen_und_paare_nebeneinander(ordnen, hoch):
-    ort = ordnen(nb.BEZIEHUNGEN, hoch=hoch)["ort"]
-    assert ohne_ueberdeckung(ort.values())
-    for a, art, b in nb.BEZIEHUNGEN:
-        if art in ("elternteil", "grosselternteil", "onkel_tante"):
-            assert ort[a][1] < ort[b][1], f"{a} steht nicht über {b}"
-        elif art in ("verheiratet", "geschwister", "cousin"):
-            assert ort[a][1] == ort[b][1]
-        if art == "verheiratet":
-            zwischen = [n for n, (x, y) in ort.items() if y == ort[a][1] and ort[a][0] < x < ort[b][0]]
-            assert not zwischen and abs(ort[a][0] - ort[b][0]) < 100
+# --- Layout ---
 
 
-def test_familienlinien_kreuzen_sich_nicht(ordnen):
-    """Geschwister stehen beieinander, und keine Familie schiebt sich in eine andere."""
-    ort = ordnen(nb.BEZIEHUNGEN)["ort"]
-    eltern = {}
-    for a, art, b in nb.BEZIEHUNGEN:
-        if art == "elternteil":
-            eltern.setdefault(b, []).append(a)
-    striche = [(sum(ort[e][0] for e in es) / 2, ort[k][0], ort[k][1]) for k, es in eltern.items()]
-    kreuzungen = [
-        (p, q) for p, q in combinations(striche, 2) if p[2] == q[2] and (p[0] - q[0]) * (p[1] - q[1]) < -1
+@pytest.mark.parametrize("tall", [False, True])
+def test_family_stands_by_generation_and_couples_side_by_side(arrange, tall):
+    position = arrange(samples.RELATIONSHIPS, tall=tall)["position"]
+    assert no_overlap(position.values())
+    for a, kind, b in samples.RELATIONSHIPS:
+        if kind in ("parent", "grandparent", "aunt_uncle"):
+            assert position[a][1] < position[b][1], f"{a} isn't above {b}"
+        elif kind in ("spouse", "sibling", "cousin"):
+            assert position[a][1] == position[b][1]
+        if kind == "spouse":
+            between = [
+                n
+                for n, (x, y) in position.items()
+                if y == position[a][1] and position[a][0] < x < position[b][0]
+            ]
+            assert not between and abs(position[a][0] - position[b][0]) < 100
+
+
+def test_family_lines_do_not_cross(arrange):
+    """Siblings stand together, and no family pushes its way into another one."""
+    position = arrange(samples.RELATIONSHIPS)["position"]
+    parents = {}
+    for a, kind, b in samples.RELATIONSHIPS:
+        if kind == "parent":
+            parents.setdefault(b, []).append(a)
+    strokes = [
+        (sum(position[e][0] for e in es) / 2, position[k][0], position[k][1]) for k, es in parents.items()
     ]
-    assert kreuzungen == []
+    crossings = [
+        (p, q) for p, q in combinations(strokes, 2) if p[2] == q[2] and (p[0] - q[0]) * (p[1] - q[1]) < -1
+    ]
+    assert crossings == []
 
 
-def test_freunde_und_arbeit_stehen_ausserhalb_der_familie(ordnen):
-    ergebnis = ordnen(nb.BEZIEHUNGEN)
-    ort = ergebnis["ort"]
-    draussen = {"Cem", "Oskar", "Greta", "Marek", "Özlem"}
-    for f in draussen:
-        for name in ort.keys() - draussen:
-            dx, dy = abs(ort[f][0] - ort[name][0]), abs(ort[f][1] - ort[name][1])
-            assert dx >= 115 or dy >= 140, f"{f} steht in der Familie bei {name}"
+def test_friends_and_work_stand_outside_the_family(arrange):
+    result = arrange(samples.RELATIONSHIPS)
+    position = result["position"]
+    outside = {"Cem", "Oskar", "Greta", "Marek", "Özlem"}
+    for f in outside:
+        for name in position.keys() - outside:
+            dx, dy = abs(position[f][0] - position[name][0]), abs(position[f][1] - position[name][1])
+            assert dx >= 115 or dy >= 140, f"{f} stands in the family next to {name}"
 
 
-def test_gleiche_daten_gleiches_bild_und_abgeleitetes_aendert_nichts(ordnen):
-    erst = ordnen(nb.BEZIEHUNGEN)["ort"]
-    assert ordnen(nb.BEZIEHUNGEN[::-1])["ort"] == erst
-    assert ordnen([*nb.BEZIEHUNGEN, ("Ruth", "grosselternteil", "Tim")])["ort"] == erst
+def test_same_data_same_picture_and_derived_relationships_change_nothing(arrange):
+    first = arrange(samples.RELATIONSHIPS)["position"]
+    assert arrange(samples.RELATIONSHIPS[::-1])["position"] == first
+    assert arrange([*samples.RELATIONSHIPS, ("Ruth", "grandparent", "Tim")])["position"] == first
 
 
 @pytest.mark.parametrize(
-    "neu",
+    "new",
     [
-        ("Neu", "freund", "Mia"),
-        ("Neu", "kind", "Sabine"),
-        ("Neu", "partner", "Lea"),
-        ("Cem", "freund", "Lea"),
+        ("New", "friend", "Mia"),
+        ("New", "child", "Sabine"),
+        ("New", "partner", "Lea"),
+        ("Cem", "friend", "Lea"),
     ],
 )
-def test_eine_neue_beziehung_wirbelt_nicht_alles_durcheinander(ordnen, neu):
-    def reihen(ort):
-        namen = [n for n in nb.FAMILIEN if n not in ("Cem", "Oskar", "Greta", "Marek", "Özlem")]
-        zeilen = {}
-        for n in sorted(namen, key=lambda n: ort[n][0]):
-            zeilen.setdefault(ort[n][1] - ort["Jan"][1], []).append(n)
-        return zeilen
+def test_a_new_relationship_does_not_shuffle_everything(arrange, new):
+    def rows(position):
+        names = [n for n in samples.FAMILIES if n not in ("Cem", "Oskar", "Greta", "Marek", "Özlem")]
+        lines = {}
+        for n in sorted(names, key=lambda n: position[n][0]):
+            lines.setdefault(position[n][1] - position["Jan"][1], []).append(n)
+        return lines
 
-    erst = ordnen(nb.BEZIEHUNGEN)["ort"]
-    danach = ordnen([*nb.BEZIEHUNGEN, neu], vorher=erst)["ort"]
-    assert reihen(danach) == reihen(erst)
-    # Auch Freunde und Arbeit bleiben auf ihrer Seite.
+    first = arrange(samples.RELATIONSHIPS)["position"]
+    afterwards = arrange([*samples.RELATIONSHIPS, new], previous=first)["position"]
+    assert rows(afterwards) == rows(first)
+    # Friends and work stay on their side too.
     for name in ("Cem", "Oskar", "Greta", "Marek", "Özlem"):
         assert (
             math.dist(
-                [danach[name][n] - danach["Jan"][n] for n in (0, 1)],
-                [erst[name][n] - erst["Jan"][n] for n in (0, 1)],
+                [afterwards[name][n] - afterwards["Jan"][n] for n in (0, 1)],
+                [first[name][n] - first["Jan"][n] for n in (0, 1)],
             )
             < 260
         ), name
-    assert ordnen(nb.BEZIEHUNGEN, vorher=erst)["ort"] == erst
+    assert arrange(samples.RELATIONSHIPS, previous=first)["position"] == first
 
 
 @pytest.mark.parametrize(
-    "kanten",
+    "edges",
     [
         [],
-        [("A", "freund", "B")],
-        [("A", "elternteil", "B"), ("B", "elternteil", "C"), ("C", "elternteil", "A")],
-        [("A", "elternteil", "B"), ("B", "elternteil", "A"), ("A", "verheiratet", "B")],
+        [("A", "friend", "B")],
+        [("A", "parent", "B"), ("B", "parent", "C"), ("C", "parent", "A")],
+        [("A", "parent", "B"), ("B", "parent", "A"), ("A", "spouse", "B")],
         [("A", "partner", x) for x in "BCDEF"] + [("B", "partner", "C")],
-        [("A", "elternteil", "B"), ("A", "geschwister", "B"), ("A", "enkelkind", "B"), ("C", "ex", "A")],
-        [(a, "geschwister", b) for a, b in combinations("ABCDEFG", 2)],
-        nb.NABE,
+        [("A", "parent", "B"), ("A", "sibling", "B"), ("A", "grandchild", "B"), ("C", "ex", "A")],
+        [(a, "sibling", b) for a, b in combinations("ABCDEFG", 2)],
+        samples.HUB,
     ],
 )
-def test_widerspruechliche_und_besondere_daten(ordnen, kanten):
-    ergebnis = ordnen(kanten, ["A"])
-    assert all(math.isfinite(w) for o in ergebnis["ort"].values() for w in o)
-    assert ohne_ueberdeckung(ergebnis["ort"].values())
-    assert "NaN" not in str(ergebnis)
+def test_contradictory_and_special_data(arrange, edges):
+    result = arrange(edges, ["A"])
+    assert all(math.isfinite(w) for o in result["position"].values() for w in o)
+    assert no_overlap(result["position"].values())
+    assert "NaN" not in str(result)
 
 
-@pytest.mark.parametrize("anzahl, hoechstens", [(30, 400), (200, 1500)])
-def test_viele_personen(ordnen, anzahl, hoechstens):
-    namen, kanten = nb.viele(anzahl)
-    ergebnis = ordnen(kanten, namen)
-    assert len(ergebnis["ort"]) == anzahl and ohne_ueberdeckung(ergebnis["ort"].values())
-    assert ergebnis["dauer"] < hoechstens
+@pytest.mark.parametrize("count, at_most", [(30, 400), (200, 1500)])
+def test_many_people(arrange, count, at_most):
+    names, edges = samples.many(count)
+    result = arrange(edges, names)
+    assert len(result["position"]) == count and no_overlap(result["position"].values())
+    assert result["duration"] < at_most
 
 
-def test_abgeleitete_beziehungen_werden_nicht_gezeichnet(ordnen):
-    """Großmutter, Onkel, Cousine ergeben sich aus dem Stammbaum. Eigene Linien würden ihn nur zudecken."""
-    ohne = [
-        k for k in nb.BEZIEHUNGEN if k[1] not in ("geschwister", "grosselternteil", "onkel_tante", "cousin")
+def test_derived_relationships_are_not_drawn(arrange):
+    """Grandmother, uncle and cousin follow from the family tree. Lines of their own would only clutter it."""
+    without = [
+        k for k in samples.RELATIONSHIPS if k[1] not in ("sibling", "grandparent", "aunt_uncle", "cousin")
     ]
-    assert len(ordnen(nb.BEZIEHUNGEN)["linien"]) == len(ordnen(ohne)["linien"])
-    allein = [("Oma", "grosselternteil", "Kind")]
-    assert len(ordnen(allein)["linien"]) == 1
+    assert len(arrange(samples.RELATIONSHIPS)["lines"]) == len(arrange(without)["lines"])
+    alone = [("Grandma", "grandparent", "Child")]
+    assert len(arrange(alone)["lines"]) == 1
 
 
-# --- Eine Person und ihr Umfeld ---
+# --- One person and their surroundings ---
 
 
-@pytest.mark.parametrize("form", [0.6, 1, 1.5])
-def test_umfeld_aeltere_oben_juengere_unten_ohne_ueberdeckung(browser, form):  # noqa: F811
-    daten = nb.als_daten(nb.NABE)
-    namen = [k["kennung"] for k in daten["knoten"]]
-    ring = browser.evaluate(RING, [daten, namen.index("Nabe"), form])
-    ort = {namen[p["i"]]: (p["x"], p["y"]) for p in ring["plaetze"]}
-    assert len(ort) == 15 and ohne_ueberdeckung(
-        [*ort.values(), (0, 0), (ring["plus"]["x"], ring["plus"]["y"])]
+@pytest.mark.parametrize("aspect", [0.6, 1, 1.5])
+def test_surroundings_older_above_younger_below_without_overlap(browser, aspect):  # noqa: F811
+    data = samples.as_data(samples.HUB)
+    names = [k["slug"] for k in data["nodes"]]
+    ring = browser.evaluate(SURROUNDINGS, [data, names.index("Hub"), aspect])
+    position = {names[p["i"]]: (p["x"], p["y"]) for p in ring["places"]}
+    assert len(position) == 15 and no_overlap(
+        [*position.values(), (0, 0), (ring["plus"]["x"], ring["plus"]["y"])]
     )
-    for a, art, b in nb.NABE:
-        if art in ("kind", "enkelkind", "neffe_nichte"):
-            assert ort[b][1] < -30, b
-        if art == "elternteil":
-            assert ort[b][1] > 30, b
+    for a, kind, b in samples.HUB:
+        if kind in ("child", "grandchild", "niece_nephew"):
+            assert position[b][1] < -30, b
+        if kind == "parent":
+            assert position[b][1] > 30, b
 
 
-def test_weg_zwischen_zweien(browser):  # noqa: F811
-    daten = nb.als_daten(nb.BEZIEHUNGEN, ["Allein"])
-    namen = [k["kennung"] for k in daten["knoten"]]
-    suchen = """async ([kanten, a, b]) => (await import("/statisch/network-layout.js")).weg(kanten, a, b)"""
+def test_path_between_two_people(browser):  # noqa: F811
+    data = samples.as_data(samples.RELATIONSHIPS, ["Alone"])
+    names = [k["slug"] for k in data["nodes"]]
+    search = """async ([edges, a, b]) => (await import("/static/network-layout.js")).findPath(edges, a, b)"""
 
-    def weg(a, b):
-        gefunden = browser.evaluate(suchen, [daten["kanten"], namen.index(a), namen.index(b)])
-        return gefunden and [namen[i] for i in gefunden]
+    def path(a, b):
+        found = browser.evaluate(search, [data["edges"], names.index(a), names.index(b)])
+        return found and [names[i] for i in found]
 
-    assert weg("Emil", "Oskar") == ["Emil", "Jan", "Cem", "Oskar"]
-    assert weg("Emil", "Allein") is None
-    assert weg("Jan", "Sara") == ["Jan", "Sara"]
+    assert path("Emil", "Oskar") == ["Emil", "Jan", "Cem", "Oskar"]
+    assert path("Emil", "Alone") is None
+    assert path("Jan", "Sara") == ["Jan", "Sara"]
 
 
-# --- Bedienung ---
+# --- Interaction ---
 
 
 @pytest.fixture
-def familie(verwaltung):
-    return nb.anlegen(verwaltung)
+def family(service):
+    return samples.create(service)
 
 
-def ruhig(seite):
-    seite.locator("#buehne.bereit:not([data-bewegt])").wait_for()
+def wait_until_still(page):
+    page.locator("#stage.ready:not([data-moving])").wait_for()
 
 
-def person(seite, name):
-    """Der Kreis einer Person, die gerade zu sehen ist."""
-    return seite.locator(f'#netz .knoten:not(.weg, .perle)[aria-label^="{name}"]')
+def person(page, name):
+    """The circle of a person who is currently visible."""
+    return page.locator(f'#network .node:not(.gone, .bead)[aria-label^="{name}"]')
 
 
-def rollen(seite):
-    return sorted(filter(None, seite.locator("#netz .knoten:not(.weg) .rolle").all_text_contents()))
+def roles(page):
+    return sorted(filter(None, page.locator("#network .node:not(.gone) .role").all_text_contents()))
 
 
-def test_person_oeffnen_weitergehen_und_zurueck(browser, familie):  # noqa: F811
-    browser.goto("/netz")
+def test_opening_a_person_moving_on_and_going_back(browser, family):  # noqa: F811
+    browser.goto("/network")
     person(browser, "Emil").click()
-    browser.locator("#netzinhalt h1", has_text="Emil Sommer").wait_for()
-    ruhig(browser)
-    assert rollen(browser) == ["Mutter", "Vater"]
+    browser.locator("#network-content h1", has_text="Emil Sommer").wait_for()
+    wait_until_still(browser)
+    assert roles(browser) == ["Father", "Mother"]
     expect(person(browser, "Walter")).to_have_count(0)
-    assert browser.url.endswith(f"/netz?person={familie['Emil']}")
+    assert browser.url.endswith(f"/network?person={family['Emil']}")
     person(browser, "Jan").click()
-    browser.locator("#netzinhalt h1", has_text="Jan Sommer").wait_for()
-    browser.locator("#netzganz").click()
-    ruhig(browser)
+    browser.locator("#network-content h1", has_text="Jan Sommer").wait_for()
+    browser.locator("#network-all").click()
+    wait_until_still(browser)
     expect(person(browser, "Walter")).to_be_visible()
-    expect(browser.locator("#netzperson")).to_be_hidden()
+    expect(browser.locator("#network-person")).to_be_hidden()
     browser.go_back()
-    browser.locator("#netzinhalt h1", has_text="Jan Sommer").wait_for()
+    browser.locator("#network-content h1", has_text="Jan Sommer").wait_for()
 
 
-def test_verbinden_nur_mit_der_tastatur(browser, verwaltung, familie):  # noqa: F811
-    browser.goto(f"/netz?person={familie['Lena']}")
-    browser.locator("#netz .plus").focus()
+def test_connecting_with_the_keyboard_only(browser, service, family):  # noqa: F811
+    browser.goto(f"/network?person={family['Lena']}")
+    browser.locator("#network .plus").focus()
     browser.keyboard.press("Enter")
-    expect(browser.locator("#netzfrage")).to_contain_text("Wer gehört zu Lena?")
-    expect(browser.locator("#netzsuche input")).to_be_focused()
+    expect(browser.locator("#network-question")).to_contain_text("Who belongs to Lena?")
+    expect(browser.locator("#network-search input")).to_be_focused()
     browser.keyboard.type("sabi")
     browser.keyboard.press("Enter")
-    auswahl = browser.locator("#netzpaar select")
-    expect(browser.locator("#netzpaar")).to_contain_text("Noch keine Verbindung.")
-    auswahl.select_option(label="Lena ist Kind von Sabine")
-    expect(browser.locator("#netzpaar .umgekehrt")).to_have_text("Sabine ist Mutter von Lena.")
-    auswahl.focus()
+    selection = browser.locator("#network-pair select")
+    expect(browser.locator("#network-pair")).to_contain_text("Not connected yet.")
+    selection.select_option(label="Lena is the child of Sabine")
+    expect(browser.locator("#network-pair .inverse")).to_have_text("Sabine is the mother of Lena.")
+    selection.focus()
     browser.keyboard.press("Tab")
     browser.keyboard.press("Enter")
-    browser.locator("#netzinhalt h1", has_text="Lena").wait_for()
-    ruhig(browser)
-    assert rollen(browser) == ["Mutter"]
-    assert [(b["name"], b["art"]) for b in verwaltung.kontakt(familie["Lena"])["beziehungen"]] == [
-        ("Sabine Berger", "elternteil")
+    browser.locator("#network-content h1", has_text="Lena").wait_for()
+    wait_until_still(browser)
+    assert roles(browser) == ["Mother"]
+    assert [(b["name"], b["kind"]) for b in service.contact(family["Lena"])["relationships"]] == [
+        ("Sabine Berger", "parent")
     ]
     browser.keyboard.press("Escape")
-    expect(browser.locator("#alleintitel")).to_have_text("11 noch ohne Verbindung")
+    expect(browser.locator("#alone-title")).to_have_text("11 not connected yet")
     expect(person(browser, "Lena")).to_be_focused()
 
 
-def test_jede_art_steht_als_satz_zur_auswahl_und_wird_so_gespeichert(browser, verwaltung):  # noqa: F811
-    from peoplebase.relationships import ARTEN
+def test_every_kind_is_offered_as_a_sentence_and_saved_that_way(browser, service):  # noqa: F811
+    from peoplebase.relationships import KINDS
 
-    uid = nb.anlegen(verwaltung, {}, [("Ada", "freund", "Bo")], [])
-    browser.goto(f"/netz?person={uid['Ada']}&mit={uid['Bo']}")
-    saetze = browser.locator("#netzpaar select option:not([value=''])")
-    assert sorted(saetze.evaluate_all("e => e.map((o) => o.value)")) == sorted(ARTEN)
-    assert all("Ada" in s and "Bo" in s and "{" not in s for s in saetze.all_text_contents())
-    expect(browser.locator("#netzpaar li")).to_have_text(["Ada ist mit Bo befreundet."])
-    browser.locator("#netzpaar select").select_option("mentor")
-    browser.locator("#netzpaar button").click()
-    browser.locator("#netzinhalt h1", has_text="Ada").wait_for()
-    assert {b["art"] for b in verwaltung.kontakt(uid["Bo"])["beziehungen"]} == {"mentor", "freund"}
+    uid = samples.create(service, {}, [("Ada", "friend", "Bo")], [])
+    browser.goto(f"/network?person={uid['Ada']}&with={uid['Bo']}")
+    sentences = browser.locator("#network-pair select option:not([value=''])")
+    assert sorted(sentences.evaluate_all("e => e.map((o) => o.value)")) == sorted(KINDS)
+    assert all("Ada" in s and "Bo" in s and "{" not in s for s in sentences.all_text_contents())
+    expect(browser.locator("#network-pair li")).to_have_text(["Ada and Bo are friends."])
+    browser.locator("#network-pair select").select_option("mentor")
+    browser.locator("#network-pair button").click()
+    browser.locator("#network-content h1", has_text="Ada").wait_for()
+    assert {b["kind"] for b in service.contact(uid["Bo"])["relationships"]} == {"mentor", "friend"}
 
 
-def test_wie_zwei_zusammenhaengen(browser, familie):  # noqa: F811
-    browser.goto(f"/netz?person={familie['Emil']}&mit={familie['Oskar']}")
-    expect(browser.locator("#netzpaar h2")).to_have_text("Emil und Oskar")
-    expect(browser.locator("#netzpaar .wie")).to_have_text("Verbunden über Jan und Cem.")
-    expect(browser.locator("#netzpaar li")).to_have_text(
-        ["Emil ist Sohn von Jan.", "Jan ist mit Cem eng befreundet.", "Cem ist mit Oskar befreundet."]
+def test_how_two_people_are_connected(browser, family):  # noqa: F811
+    browser.goto(f"/network?person={family['Emil']}&with={family['Oskar']}")
+    expect(browser.locator("#network-pair h2")).to_have_text("Emil and Oskar")
+    expect(browser.locator("#network-pair .how")).to_have_text("Connected through Jan and Cem.")
+    expect(browser.locator("#network-pair li")).to_have_text(
+        ["Emil is the son of Jan.", "Jan and Cem are close friends.", "Cem and Oskar are friends."]
     )
 
 
-def test_beziehung_in_der_personenansicht_entfernen_bleibt_im_netz(browser, verwaltung, familie):  # noqa: F811
-    browser.goto(f"/netz?person={familie['Greta']}")
-    browser.evaluate("window.dieselbeSeite = true")
-    browser.locator("#netzinhalt .umfeld li").hover()
-    browser.locator("#netzinhalt .umfeld .weg").click()
-    expect(browser.locator("#netzinhalt .umfeld")).to_have_count(0)
-    assert browser.evaluate("window.dieselbeSeite") and "/netz" in browser.url
-    assert verwaltung.kontakt(familie["Greta"])["beziehungen"] == []
+def test_removing_a_relationship_in_the_person_view_stays_in_the_network(browser, service, family):  # noqa: F811
+    browser.goto(f"/network?person={family['Greta']}")
+    browser.evaluate("window.samePage = true")
+    browser.locator("#network-content .surroundings li").hover()
+    browser.locator("#network-content .surroundings .remove").click()
+    expect(browser.locator("#network-content .surroundings")).to_have_count(0)
+    assert browser.evaluate("window.samePage") and "/network" in browser.url
+    assert service.contact(family["Greta"])["relationships"] == []
 
 
-def test_fehler_beim_verbinden_steht_im_formular(browser, verwaltung, familie):  # noqa: F811
-    browser.goto(f"/netz?person={familie['Lena']}&mit={familie['Tom']}")
-    verwaltung.loeschen(familie["Tom"], "Handy")
-    browser.locator("#netzpaar select").select_option("freund")
-    browser.locator("#netzpaar button").click()
-    expect(browser.locator("#netzpaar .fehler")).to_contain_text("gibt es nicht")
-    browser.erlaubte_fehler = ("404",)
+def test_error_while_connecting_appears_in_the_form(browser, service, family):  # noqa: F811
+    browser.goto(f"/network?person={family['Lena']}&with={family['Tom']}")
+    service.delete(family["Tom"], "Phone")
+    browser.locator("#network-pair select").select_option("friend")
+    browser.locator("#network-pair button").click()
+    expect(browser.locator("#network-pair .error")).to_contain_text("doesn’t exist")
+    browser.allowed_errors = ("404",)
 
 
-def test_filter_und_kreis(browser, familie):  # noqa: F811
-    browser.goto("/netz")
-    hell = browser.locator("#netz .knoten:not(.weg, .blass)")
-    expect(hell).to_have_count(27)
-    browser.locator("#netzfilter button", has_text="Arbeit").click()
-    expect(hell).to_have_count(3)
+def test_filter_and_circle(browser, family):  # noqa: F811
+    browser.goto("/network")
+    bright = browser.locator("#network .node:not(.gone, .dimmed)")
+    expect(bright).to_have_count(27)
+    browser.locator("#network-filter button", has_text="Work").click()
+    expect(bright).to_have_count(3)
     browser.keyboard.press("Escape")
-    expect(hell).to_have_count(27)
+    expect(bright).to_have_count(27)
     browser.keyboard.press("/")
-    browser.keyboard.type("chor")
-    expect(browser.locator("#netztreffer [role=option]")).to_have_count(1)
+    browser.keyboard.type("choir")
+    expect(browser.locator("#network-results [role=option]")).to_have_count(1)
     browser.keyboard.press("Enter")
-    expect(hell).to_have_count(1)
-    browser.locator("#netzfilter [data-kreis]").click()
-    expect(hell).to_have_count(27)
+    expect(bright).to_have_count(1)
+    browser.locator("#network-filter [data-circle]").click()
+    expect(bright).to_have_count(27)
 
 
-def test_pfeiltasten_gehen_zur_naechsten_person(browser, familie):  # noqa: F811
-    browser.goto("/netz")
+def test_arrow_keys_go_to_the_next_person(browser, family):  # noqa: F811
+    browser.goto("/network")
     person(browser, "Emil").focus()
     browser.keyboard.press("ArrowUp")
-    oben = browser.evaluate("document.activeElement.getAttribute('aria-label')")
-    assert oben in ("Jan Sommer", "Sara Demir")
+    above = browser.evaluate("document.activeElement.getAttribute('aria-label')")
+    assert above in ("Jan Sommer", "Sara Demir")
     browser.keyboard.press("ArrowDown")
     assert browser.evaluate("document.activeElement.getAttribute('aria-label')") in (
         "Emil Sommer",
         "Ida Sommer",
     )
-    assert browser.locator('#netz .knoten[tabindex="0"]').count() == 1
+    assert browser.locator('#network .node[tabindex="0"]').count() == 1
     browser.keyboard.press("Enter")
-    browser.locator("#netzinhalt h1").wait_for()
+    browser.locator("#network-content h1").wait_for()
 
 
-def test_liste_statt_bild(browser, familie):  # noqa: F811
-    browser.goto("/netz")
-    browser.locator("#alsliste").click()
-    emil = browser.locator("#netzliste > ul > li", has=browser.locator("a", has_text="Emil Sommer"))
-    expect(emil.locator("li")).to_have_text(["Vater Jan Sommer", "Mutter Sara Demir"])
+def test_list_instead_of_picture(browser, family):  # noqa: F811
+    browser.goto("/network")
+    browser.locator("#as-list").click()
+    emil = browser.locator("#network-list > ul > li", has=browser.locator("a", has_text="Emil Sommer"))
+    expect(emil.locator("li")).to_have_text(["Father Jan Sommer", "Mother Sara Demir"])
     emil.locator("a").click()
-    browser.locator("#netzinhalt h1", has_text="Emil").wait_for()
-    expect(browser.locator("#netzliste")).to_be_hidden()
+    browser.locator("#network-content h1", has_text="Emil").wait_for()
+    expect(browser.locator("#network-list")).to_be_hidden()
 
 
-def test_namen_sind_nur_text(browser, verwaltung):  # noqa: F811
-    boese = "<img src=x onerror=alert(1)>"
-    a = verwaltung.anlegen({"vorname": boese, "nachname": "<b>A"}, "Test")
-    b = verwaltung.anlegen({"vorname": "Bo", "kreise": [boese]}, "Test")
-    verwaltung.beziehung_setzen(a, "freund", b, "Test")
-    browser.goto(f"/netz?person={a}&mit={b}")
-    expect(browser.locator("#netzpaar h2")).to_have_text(f"{boese} und Bo")
+def test_names_are_only_text(browser, service):  # noqa: F811
+    evil = "<img src=x onerror=alert(1)>"
+    a = service.create({"first_name": evil, "last_name": "<b>A"}, "Test")
+    b = service.create({"first_name": "Bo", "circles": [evil]}, "Test")
+    service.set_relationship(a, "friend", b, "Test")
+    browser.goto(f"/network?person={a}&with={b}")
+    expect(browser.locator("#network-pair h2")).to_have_text(f"{evil} and Bo")
     browser.keyboard.press("/")
     browser.keyboard.type("<img")
-    expect(browser.locator("#netztreffer [role=option]").first).to_contain_text(boese)
-    assert browser.locator("#buehne img[src=x], #buehne b").count() == 0
+    expect(browser.locator("#network-results [role=option]").first).to_contain_text(evil)
+    assert browser.locator("#stage img[src=x], #stage b").count() == 0
 
 
-def test_am_handy_passt_alles_und_laesst_sich_treffen(browser, familie):  # noqa: F811
+def test_everything_fits_on_a_phone_and_can_be_tapped(browser, family):  # noqa: F811
     browser.set_viewport_size({"width": 390, "height": 844})
-    for pfad in (
-        "/netz",
-        f"/netz?person={familie['Jan']}",
-        f"/netz?person={familie['Emil']}&mit={familie['Oskar']}",
+    for path in (
+        "/network",
+        f"/network?person={family['Jan']}",
+        f"/network?person={family['Emil']}&with={family['Oskar']}",
     ):
-        browser.goto(pfad)
-        ruhig(browser)
+        browser.goto(path)
+        wait_until_still(browser)
         assert browser.evaluate("document.documentElement.scrollWidth") <= 390
-        zu_klein = browser.locator("#buehne :is(button, select, .allein a, .suche)").evaluate_all(
-            "es => es.filter(e => e.checkVisibility() && !e.closest('#netzinhalt') && !e.matches('.griff'))"
+        too_small = browser.locator("#stage :is(button, select, .alone a, .search)").evaluate_all(
+            "es => es.filter(e => e.checkVisibility() && !e.closest('#network-content') && !e.matches('.grip'))"
             ".map(e => [e.outerHTML.slice(0, 60), e.getBoundingClientRect()])"
             ".filter(([, r]) => r.width < 43.5 || r.height < 43.5).map(([t]) => t)"
         )
-        assert zu_klein == []
-    browser.goto(f"/netz?person={familie['Jan']}")
-    ruhig(browser)
-    blatt = browser.locator("#netzperson").bounding_box()
+        assert too_small == []
+    browser.goto(f"/network?person={family['Jan']}")
+    wait_until_still(browser)
+    sheet = browser.locator("#network-person").bounding_box()
     for name in ("Emil", "Petra", "Lea", "Cem", "Walter"):
-        ort = person(browser, name).locator(".scheibe").bounding_box()
-        assert ort["x"] >= 0 and ort["x"] + ort["width"] <= 390 and ort["y"] + ort["height"] < blatt["y"]
-    browser.locator("#netzgriff").click()
-    expect(browser.locator("#netzgriff")).to_have_attribute("aria-expanded", "true")
-    expect(browser.locator("#netzperson")).to_have_class("netzperson glas offen")
+        position = person(browser, name).locator(".disc").bounding_box()
+        assert (
+            position["x"] >= 0
+            and position["x"] + position["width"] <= 390
+            and position["y"] + position["height"] < sheet["y"]
+        )
+    browser.locator("#network-grip").click()
+    expect(browser.locator("#network-grip")).to_have_attribute("aria-expanded", "true")
+    expect(browser.locator("#network-person")).to_have_class("network-person glass open")
 
 
-def test_weniger_bewegung_springt_sofort(browser, familie):  # noqa: F811
+def test_reduced_motion_jumps_at_once(browser, family):  # noqa: F811
     browser.emulate_media(reduced_motion="reduce")
-    browser.goto("/netz")
-    ruhig(browser)
+    browser.goto("/network")
+    wait_until_still(browser)
     person(browser, "Lea").dispatch_event("click")
-    assert browser.locator("#buehne[data-bewegt]").count() == 0
+    assert browser.locator("#stage[data-moving]").count() == 0
 
 
-def test_noch_nichts_und_noch_niemand_verbunden(browser, verwaltung):  # noqa: F811
-    browser.goto("/netz")
-    expect(browser.locator(".karte-netz")).to_contain_text("entsteht hier dein Netz")
-    verwaltung.anlegen({"vorname": "Lena"}, "Test")
-    browser.goto("/netz")
-    expect(browser.locator("#netzleer")).to_be_visible()
-    browser.locator("#netzallein a").click()
-    browser.locator("#netzinhalt h1", has_text="Lena").wait_for()
-    expect(browser.locator("#netz .plus")).to_be_visible()
+def test_nothing_yet_and_nobody_connected_yet(browser, service):  # noqa: F811
+    browser.goto("/network")
+    expect(browser.locator(".network-stage")).to_contain_text("your network starts to grow here")
+    service.create({"first_name": "Lena"}, "Test")
+    browser.goto("/network")
+    expect(browser.locator("#network-empty")).to_be_visible()
+    browser.locator("#network-alone a").click()
+    browser.locator("#network-content h1", has_text="Lena").wait_for()
+    expect(browser.locator("#network .plus")).to_be_visible()
 
 
-def test_gleiche_rufnamen_bekommen_den_nachnamen_dazu():
-    from peoplebase.web import rufnamen
+def test_same_first_names_get_the_last_name_added():
+    from peoplebase.web import short_names
 
-    def p(uid, vorname, nachname="", verstorben=False):
+    def p(uid, first_name, last_name="", deceased=False):
         return {
             "uid": uid,
-            "vorname": vorname,
-            "nachname": nachname,
-            "name": vorname or "Werkstatt",
-            "verstorben": verstorben,
+            "first_name": first_name,
+            "last_name": last_name,
+            "name": first_name or "Workshop",
+            "deceased": deceased,
         }
 
-    leute = [p("1", "Anna", "Muster"), p("2", "Anna", "Brandt"), p("3", "Ernst", "Muster", True), p("4", "")]
-    assert list(rufnamen(leute).values()) == ["Anna M.", "Anna B.", "Ernst †", "Werkstatt"]
+    group = [p("1", "Anna", "Muster"), p("2", "Anna", "Brandt"), p("3", "Ernst", "Muster", True), p("4", "")]
+    assert list(short_names(group).values()) == ["Anna M.", "Anna B.", "Ernst †", "Workshop"]
 
 
-def test_bogen_geht_ueber_wen_hinweg_der_dazwischen_steht(ordnen):
-    """Drei gemeinsame Freunde in einer Reihe, die äußeren kennen sich auch."""
-    vorher = {"A": [0, 0], "B": [102, 0], "C": [204, 0]}
-    linien = ordnen([("A", "freund", "B"), ("B", "freund", "C"), ("A", "freund", "C")], vorher=vorher)
-    ort = linien["ort"]
-    reihe = sorted("ABC", key=lambda n: ort[n][0])
-    hoehen = [float(li["d"].split("Q")[1].split()[1]) - ort[reihe[0]][1] for li in linien["linien"]]
-    assert len({y for _, y in ort.values()}) == 1
-    assert min(hoehen) <= -70  # Der Scheitel liegt auf halber Höhe, also über dem Kreis.
+def test_arc_goes_over_someone_standing_in_between(arrange):
+    """Three friends in a row, and the outer two know each other too."""
+    previous = {"A": [0, 0], "B": [102, 0], "C": [204, 0]}
+    lines = arrange([("A", "friend", "B"), ("B", "friend", "C"), ("A", "friend", "C")], previous=previous)
+    position = lines["position"]
+    row = sorted("ABC", key=lambda n: position[n][0])
+    heights = [float(li["d"].split("Q")[1].split()[1]) - position[row[0]][1] for li in lines["lines"]]
+    assert len({y for _, y in position.values()}) == 1
+    assert min(heights) <= -70  # The top of the arc is at half of this height, so it is above the circle.
 
 
-AUF_LINIE = """() => {
-  const linien = [...document.querySelectorAll("#netz .linie")];
-  for (const l of linien) l.style.strokeWidth = "6px";
-  const daneben = [];
-  const wege = [...document.querySelectorAll("#netz .speichen path")];
-  for (const w of wege)
+ON_LINE = """() => {
+  const lines = [...document.querySelectorAll("#network .line")];
+  for (const l of lines) l.style.strokeWidth = "6px";
+  const beside = [];
+  const paths = [...document.querySelectorAll("#network .spokes path")];
+  for (const w of paths)
     for (let n = 0; n <= 20; n++) {
       const p = w.getPointAtLength((w.getTotalLength() * n) / 20);
-      if (!linien.some((l) => l.isPointInStroke(p))) daneben.push([p.x, p.y]);
+      if (!lines.some((l) => l.isPointInStroke(p))) beside.push([p.x, p.y]);
     }
-  for (const l of linien) l.style.strokeWidth = "";
-  return { wege: wege.length, daneben };
+  for (const l of lines) l.style.strokeWidth = "";
+  return { paths: paths.length, beside };
 }"""
 
 
-# Wie viele gezeichnete Linien an einer Person hängen. Onkel, Cousins und Großeltern haben keine eigene.
-@pytest.mark.parametrize("name, linien", [("Özlem", 1), ("Cem", 2), ("Jan", 8), ("Petra", 6), ("Greta", 1)])
-def test_zeigen_mit_der_maus_hebt_vorhandene_linien_hervor(browser, verwaltung, familie, name, linien):  # noqa: F811
-    browser.goto("/netz")
-    ruhig(browser)
-    kreis = person(browser, verwaltung.kontakt(familie[name])["name"]).locator(".scheibe").bounding_box()
-    x, y = kreis["x"] + kreis["width"] / 2, kreis["y"] + kreis["height"] / 2
+# How many drawn lines a person has. Uncles, cousins and grandparents have none of their own.
+@pytest.mark.parametrize("name, lines", [("Özlem", 1), ("Cem", 2), ("Jan", 8), ("Petra", 6), ("Greta", 1)])
+def test_pointing_with_the_mouse_highlights_existing_lines(browser, service, family, name, lines):  # noqa: F811
+    browser.goto("/network")
+    wait_until_still(browser)
+    circle = person(browser, service.contact(family[name])["name"]).locator(".disc").bounding_box()
+    x, y = circle["x"] + circle["width"] / 2, circle["y"] + circle["height"] / 2
     browser.mouse.move(x - 5, y - 5)
     browser.mouse.move(x, y)
-    ergebnis = browser.evaluate(AUF_LINIE)
-    assert ergebnis["wege"] == linien
-    assert ergebnis["daneben"] == []
+    result = browser.evaluate(ON_LINE)
+    assert result["paths"] == lines
+    assert result["beside"] == []
 
 
-def test_hinter_den_personen_liegen_keine_flaechen(browser, familie):  # noqa: F811
-    browser.goto("/netz")
-    browser.locator("#netz .linie").first.wait_for(state="attached")
-    assert browser.locator("#netz .gebiet").count() == 0
+def test_there_are_no_areas_behind_the_people(browser, family):  # noqa: F811
+    browser.goto("/network")
+    browser.locator("#network .line").first.wait_for(state="attached")
+    assert browser.locator("#network .area").count() == 0

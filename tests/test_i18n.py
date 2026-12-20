@@ -1,4 +1,4 @@
-"""Englisch als Vorgabe, Deutsch und jede weitere Sprache als Katalog."""
+"""English by default, German and every other language as a catalogue."""
 
 import json
 import re
@@ -6,209 +6,204 @@ import sqlite3
 import string
 
 import pytest
-from helpers import BUCH, KALENDER, feld, formular, vcard
-from source_texts import PAKET, alle, sichtbar, vorlagen, woerter
-from walkthrough import EIGENE, ansehen, ausloesen, bestuecken, leer
+from helpers import ADDRESS_BOOK, CALENDAR, field, read_form, vcard
+from source_texts import PACKAGE, all_texts, templates, visible, words
+from walkthrough import OWN_WORDS, empty_pages, populate, trigger, visit
 
-from peoplebase import i18n as spr
-from peoplebase.dates import als_iso, als_text
-from peoplebase.relationships import ARTEN, PAARE
+from peoplebase import i18n
+from peoplebase.dates import format_date, parse_date
+from peoplebase.relationships import KINDS, MUTUAL
 from peoplebase.store import Store
-from peoplebase.vcard import Ungueltig, als_dict, anwenden, lesen
+from peoplebase.vcard import InvalidInput, apply, as_dict, parse
 
-UEBERSETZT = [k for k in spr.KATALOGE if k != spr.STANDARD]
-WER = "Weboberfläche"
-
-
-@pytest.fixture
-def sprache():
-    return "en"
+TRANSLATED = [k for k in i18n.CATALOGUES if k != i18n.DEFAULT]
+ACTOR = "Browser"
 
 
-# --- Kataloge sind vollständig ---
+# --- Catalogues are complete ---
 
 
-@pytest.mark.parametrize("kuerzel", UEBERSETZT)
-def test_katalog_enthaelt_jeden_text_und_keinen_zu_viel(kuerzel):
-    katalog, texte = spr.KATALOGE[kuerzel], alle()
-    assert len(texte) > 300
-    assert texte - katalog.keys() == set(), "fehlt im Katalog"
-    assert katalog.keys() - texte == set(), "wird nicht mehr benutzt"
-    assert [k for k, w in katalog.items() if not w.strip()] == []
+@pytest.mark.parametrize("code", TRANSLATED)
+def test_catalogue_contains_every_text_and_none_too_many(code):
+    catalogue, texts = i18n.CATALOGUES[code], all_texts()
+    assert len(texts) > 300
+    assert texts - catalogue.keys() == set(), "missing from the catalogue"
+    assert catalogue.keys() - texts == set(), "no longer used"
+    assert [k for k, w in catalogue.items() if not w.strip()] == []
 
 
-def platzhalter(text):
+def placeholders(text):
     return sorted(name for _, name, _, _ in string.Formatter().parse(text) if name is not None)
 
 
-@pytest.mark.parametrize("kuerzel", UEBERSETZT)
-def test_platzhalter_stimmen_ueberein(kuerzel):
-    falsch = [q for q, w in spr.KATALOGE[kuerzel].items() if platzhalter(q) != platzhalter(w)]
-    assert falsch == []
+@pytest.mark.parametrize("code", TRANSLATED)
+def test_placeholders_match(code):
+    wrong = [q for q, w in i18n.CATALOGUES[code].items() if placeholders(q) != placeholders(w)]
+    assert wrong == []
 
 
-def test_katalog_ohne_doppelte_eintraege():
-    for datei in (PAKET / "locales").glob("*.json"):
-        paare = json.loads(datei.read_text(), object_pairs_hook=list)
-        assert len({k for k, _ in paare}) == len(paare)
+def test_catalogue_without_duplicate_entries():
+    for file in (PACKAGE / "locales").glob("*.json"):
+        pairs = json.loads(file.read_text(), object_pairs_hook=list)
+        assert len({k for k, _ in pairs}) == len(pairs)
 
 
-def test_vorlagen_enthalten_keinen_text_ohne_uebersetzung():
+def test_templates_contain_no_untranslated_text():
     from jinja2 import nodes
 
-    for name, vorlage in vorlagen().items():
-        klassen = {b for b in vorlage.find_all(nodes.Block) if b.name == "art"}  # CSS, kein Text
-        keine = {ausgabe for b in klassen for ausgabe in b.find_all(nodes.Output)}
-        ausgaben = (a for a in vorlage.find_all(nodes.Output) if a not in keine)
-        teile = (t for ausgabe in ausgaben for t in ausgabe.nodes)
-        html = "".join(t.data if isinstance(t, nodes.TemplateData) else "0" for t in teile)
-        uebrig = [t for t in sichtbar(html) if woerter(t.replace("Peoplebase", "").replace("https", ""))]
-        assert uebrig == [], name
+    for name, template in templates().items():
+        classes = {b for b in template.find_all(nodes.Block) if b.name == "body_class"}  # CSS, not text
+        not_text = {output for b in classes for output in b.find_all(nodes.Output)}
+        outputs = (a for a in template.find_all(nodes.Output) if a not in not_text)
+        parts = (t for output in outputs for t in output.nodes)
+        html = "".join(t.data if isinstance(t, nodes.TemplateData) else "0" for t in parts)
+        remaining = [t for t in visible(html) if words(t.replace("Peoplebase", "").replace("https", ""))]
+        assert remaining == [], name
 
 
-def test_skripte_enthalten_keine_texte():
-    """Was JavaScript anzeigt, steht in data-Attributen der Seite."""
-    setzt = re.compile(
+def test_scripts_contain_no_texts():
+    """What JavaScript shows comes from data attributes of the page."""
+    sets = re.compile(
         r"""(?:textContent|ariaLabel|"aria-label"|title|placeholder)\s*[=:,]\s*(["'`][^\n;]*)"""
     )
-    for datei in (PAKET / "static").glob("*.js"):
-        for wert in setzt.findall(datei.read_text()):
-            fest = re.sub(r"\$\{[^}]*\}", "", wert).replace("Peoplebase", "")
-            assert not woerter(fest), (datei.name, wert)
+    for file in (PACKAGE / "static").glob("*.js"):
+        for value in sets.findall(file.read_text()):
+            fixed = re.sub(r"\$\{[^}]*\}", "", value).replace("Peoplebase", "")
+            assert not words(fixed), (file.name, value)
 
 
-def test_jede_gegenseitige_beziehung_hat_eine_bezeichnung_fuer_beide():
-    assert PAARE.keys() == {art for art, (gegen, *_) in ARTEN.items() if art == gegen}
+def test_every_mutual_relationship_has_a_label_for_both():
+    assert MUTUAL.keys() == {kind for kind, (inverse, *_) in KINDS.items() if kind == inverse}
 
 
-def test_fehlende_uebersetzung_faellt_auf_englisch_zurueck(monkeypatch):
-    monkeypatch.setitem(spr.KATALOGE, "xx", {})
-    spr.waehlen("xx")
-    assert spr.t("{name} has been deleted.", name="Ben") == "Ben has been deleted."
-    assert spr.t("friend|female") == "friend"
+def test_missing_translation_falls_back_to_english(monkeypatch):
+    monkeypatch.setitem(i18n.CATALOGUES, "xx", {})
+    i18n.select_language("xx")
+    assert i18n.t("{name} has been deleted.", name="Ben") == "Ben has been deleted."
+    assert i18n.t("friend|female") == "friend"
 
 
-# --- Alle Seiten ---
+# --- All pages ---
 
 
-def rundgang(ich, verwaltung, store):
-    antworten = leer(ich)
-    uid = bestuecken(verwaltung, store)
-    return antworten | ansehen(ich, uid) | ausloesen(ich, verwaltung, uid)
+def walkthrough(me, service, store):
+    responses = empty_pages(me)
+    uid = populate(service, store)
+    return responses | visit(me, uid) | trigger(me, service, uid)
 
 
-def zeigt(antwort):
-    html = antwort.headers["content-type"].startswith("text/html")
-    return sichtbar(antwort.text) if html else [antwort.text]
+def shown_texts(response):
+    html = response.headers["content-type"].startswith("text/html")
+    return visible(response.text) if html else [response.text]
 
 
-def test_jeder_angezeigte_text_kommt_aus_dem_katalog(ich, verwaltung, store, monkeypatch):
-    """Mit einer Kunstsprache, die jeden Text einklammert. Was draußen steht, ist nicht übersetzbar."""
-    kunst = {q: f"⟦{q.partition('|')[0]}⟧" for q in alle()}
-    monkeypatch.setitem(spr.KATALOGE, "xx", kunst)
-    store.sprache_setzen("xx")
-    erlaubt = woerter(" ".join(EIGENE)) | {"peoplebase", "english", "deutsch", "org", "https"}
-    for name, antwort in rundgang(ich, verwaltung, store).items():
-        for text in zeigt(antwort):
+def test_every_shown_text_comes_from_the_catalogue(me, service, store, monkeypatch):
+    """With an invented language that puts brackets around every text. Whatever is outside can't be translated."""
+    invented = {q: f"⟦{q.partition('|')[0]}⟧" for q in all_texts()}
+    monkeypatch.setitem(i18n.CATALOGUES, "xx", invented)
+    store.set_language("xx")
+    allowed = words(" ".join(OWN_WORDS)) | {"peoplebase", "english", "deutsch", "org", "https"}
+    for name, response in walkthrough(me, service, store).items():
+        for text in shown_texts(response):
             rest = text
             while rest != (rest := re.sub("⟦[^⟦⟧]*⟧", " ", rest)):
                 pass
-            assert woerter(rest) <= erlaubt, (name, text)
+            assert words(rest) <= allowed, (name, text)
 
 
-@pytest.mark.parametrize("sprache", ["en", "de"])
-def test_keine_seite_mischt_die_sprachen(ich, verwaltung, store, sprache):
-    texte = {"en": woerter(" ".join(alle())), "de": woerter(" ".join(spr.KATALOGE["de"].values()))}
-    andere = texte.pop("de" if sprache == "en" else "en")
-    fremd = andere - texte[sprache] - woerter(" ".join(EIGENE))
-    # Die Namen der Sprachen und die Arten von Beziehungen, die eine Fehlermeldung aufzählt.
-    fremd -= {"deutsch", "english"} | woerter(" ".join(ARTEN).replace("_", " "))
-    for name, antwort in rundgang(ich, verwaltung, store).items():
-        assert f'<html lang="{sprache}">' in antwort.text or "<html" not in antwort.text
-        for text in zeigt(antwort):
-            assert not woerter(text) & fremd, (name, text)
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_no_page_mixes_the_languages(me, service, store, language):
+    texts = {"en": words(" ".join(all_texts())), "de": words(" ".join(i18n.CATALOGUES["de"].values()))}
+    other = texts.pop("de" if language == "en" else "en")
+    foreign = other - texts[language] - words(" ".join(OWN_WORDS))
+    # The names of the languages and the kinds of relationships that an error message lists.
+    foreign -= {"deutsch", "english"} | words(" ".join(KINDS).replace("_", " "))
+    for name, response in walkthrough(me, service, store).items():
+        assert f'<html lang="{language}">' in response.text or "<html" not in response.text
+        for text in shown_texts(response):
+            assert not words(text) & foreign, (name, text)
 
 
-def test_jede_meldung_des_rundgangs_kommt_auch_wirklich_vor(ich, verwaltung, store):
-    """Sonst prüften die beiden Tests darüber nur immer dieselbe Fehlerseite."""
-    stand = {n: a.status_code for n, a in rundgang(ich, verwaltung, store).items()}
-    assert stand["konflikt"] == stand["feld_konflikt"] == stand["eintrag_konflikt2"] == 409
-    assert stand["steuerzeichen"] == stand["datum"] == stand["beziehung_selbst"] == 400
-    assert stand["unbekannt"] == stand["eintrag_weg"] == stand["verlauf_weg"] == 404
-    assert (stand["zu_gross"], stand["fremde_seite"], stand["geloescht"]) == (413, 403, 200)
+def test_every_message_of_the_walkthrough_really_occurs(me, service, store):
+    """Otherwise the two tests above would only ever check the same error page."""
+    status = {n: a.status_code for n, a in walkthrough(me, service, store).items()}
+    assert status["conflict"] == status["field_conflict"] == status["entry_conflict2"] == 409
+    assert status["control_chars"] == status["date"] == status["relationship_self"] == 400
+    assert status["unknown"] == status["entry_gone"] == status["history_gone"] == 404
+    assert (status["too_big"], status["foreign_page"], status["deleted"]) == (413, 403, 200)
 
 
-def test_beispiele_auf_englisch(ich, verwaltung, store):
-    uid = bestuecken(verwaltung, store)
-    person = " ".join(sichtbar(ich.get(f"/kontakt/{uid['zora']}").text))
+def test_examples_in_english(me, service, store):
+    uid = populate(service, store)
+    person = " ".join(visible(me.get(f"/contacts/{uid['zora']}").text))
     for text in ("Mobile", "Work", "Home", "Since 1 September 2014", "Place: Corge", "Son", "Friend"):
         assert text in person
-    heute = " ".join(sichtbar(ich.get("/").text))
-    assert "tomorrow" in heute and "turns 43" in heute and "Who are you looking for?" in heute
-    verlauf = " ".join(sichtbar(ich.get("/verlauf").text))
+    today = " ".join(visible(me.get("/").text))
+    assert "tomorrow" in today and "turns 43" in today and "Who are you looking for?" in today
+    history = " ".join(visible(me.get("/history").text))
     for text in (
         "Contact deleted",
         "Pet removed: Grault",
         "Relationship added: Zora Quill is the parent of Yan",
     ):
-        assert text in verlauf
-    assert "Changed: Job, Phone" in verlauf and "Relationship removed: " in verlauf
-    assert "{n} year" not in person and "1 year old" in ich.get(f"/kontakt/{uid['thud']}").text
+        assert text in history
+    assert "Changed: Job, Phone" in history and "Relationship removed: " in history
+    assert "{n} year" not in person and "1 year old" in me.get(f"/contacts/{uid['thud']}").text
 
 
-# --- Einstellung und Umschalten ---
+# --- Setting and switching ---
 
 
-def test_neue_und_aeltere_datenbanken_beginnen_auf_englisch(tmp_path):
-    spr.waehlen("de")
-    Store(tmp_path / "neu")
-    assert spr.aktuell() == "en"
-    spr.waehlen("de")
+def test_new_and_older_databases_start_in_english(tmp_path):
+    i18n.select_language("de")
+    Store(tmp_path / "new")
+    assert i18n.current() == "en"
+    i18n.select_language("de")
     db = sqlite3.connect(tmp_path / "peoplebase.sqlite")
-    db.execute("CREATE TABLE zusatz (uid TEXT PRIMARY KEY, kennengelernt TEXT NOT NULL DEFAULT '')")
+    db.execute("CREATE TABLE extras (uid TEXT PRIMARY KEY, how_met TEXT NOT NULL DEFAULT '')")
     db.commit()
     db.close()
     Store(tmp_path)
-    assert spr.aktuell() == "en"
+    assert i18n.current() == "en"
 
 
-def test_einstellung_ueberlebt_den_neustart(tmp_path, store):
-    store.sprache_setzen("de")
-    spr.waehlen("en")
+def test_setting_survives_a_restart(tmp_path, store):
+    store.set_language("de")
+    i18n.select_language("en")
     Store(tmp_path)
-    assert spr.aktuell() == "de"
+    assert i18n.current() == "de"
 
 
-def test_vergessene_sprache_faellt_auf_englisch_zurueck(tmp_path, store):
-    store.sprache_setzen("xx")
+def test_forgotten_language_falls_back_to_english(tmp_path, store):
+    store.set_language("xx")
     Store(tmp_path)
-    assert spr.aktuell() == "en" and spr.t("Saved.") == "Saved."
+    assert i18n.current() == "en" and i18n.t("Saved.") == "Saved."
 
 
-def test_browsersprache_spielt_keine_rolle(ich):
-    assert '<html lang="en">' in ich.get("/", headers={"Accept-Language": "de"}).text
+def test_browser_language_does_not_matter(me):
+    assert '<html lang="en">' in me.get("/", headers={"Accept-Language": "de"}).text
 
 
-def test_umschalten_auf_der_seite(ich):
-    seite = ich.get("/zugaenge").text
-    assert re.search(r'value="en" lang="en" aria-current="true">English<', seite)
-    assert re.search(r'value="de" lang="de">Deutsch<', seite)
-    seite = ich.post("/sprache", data={"sprache": "de"}).text
-    assert "Die Sprache ist jetzt Deutsch." in seite and "Geräte und KI" in seite
-    assert '<html lang="de">' in seite
-    assert "Du bist abgemeldet." in ich.post("/abmelden").text
-    assert "Diese Anmeldung ist abgelaufen" in ich.get("/anmelden/zurueck").text
+def test_switching_on_the_page(me):
+    page = me.get("/devices").text
+    assert re.search(r'value="en" lang="en" aria-current="true">English<', page)
+    assert re.search(r'value="de" lang="de">Deutsch<', page)
+    page = me.post("/language", data={"language": "de"}).text
+    assert "Die Sprache ist jetzt Deutsch." in page and "Geräte und KI" in page
+    assert '<html lang="de">' in page
+    assert "Du bist abgemeldet." in me.post("/logout").text
+    assert "Diese Anmeldung ist abgelaufen" in me.get("/login/callback").text
 
 
-def test_umschalten_nur_angemeldet_und_nur_in_bekannte_sprachen(gast, store, ich):
-    antwort = ich.post("/sprache", data={"sprache": "../xx"})
-    assert antwort.status_code == 400 and "That language isn’t available." in antwort.text
-    ich.post("/abmelden")
-    gast.post("/sprache", data={"sprache": "de"})
-    assert spr.aktuell() == "en"
+def test_switching_only_signed_in_and_only_to_known_languages(guest, store, me):
+    response = me.post("/language", data={"language": "../xx"})
+    assert response.status_code == 400 and "That language isn’t available." in response.text
+    me.post("/logout")
+    guest.post("/language", data={"language": "de"})
+    assert i18n.current() == "en"
 
 
-# --- vCards bleiben, wie sie sind ---
+# --- vCards stay as they are ---
 
 LABELS = (
     "TEL;TYPE=cell,voice:1",
@@ -224,228 +219,228 @@ LABELS = (
     "ADR;TYPE=HOME:;;Weg 1;Aachen;;52062;",
     "URL;TYPE=WORK:https://example.org",
     "IMPP;TYPE=HOME:xmpp:a@example.org",
-    "CATEGORIES:Arbeit,Chor",
+    "CATEGORIES:Arbeit,Choir",
     "BDAY:1990-05-06",
 )
 
 
-@pytest.mark.parametrize("sprache", ["en", "de"])
-def test_oeffnen_und_speichern_aendert_die_karte_in_keiner_sprache(ich, pc, verwaltung, sprache):
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", *LABELS), neu=True)
-    etag, eintraege = pc.etag("a1.vcf"), len(verwaltung.verlauf())
-    f = formular(ich.get("/kontakt/a1/bearbeiten").text)
-    privat, mobil, fax = ("Home", "Mobile", "Fax") if sprache == "en" else ("Privat", "Mobil", "Fax")
-    assert f["telefon_label"] == [mobil, fax, privat, "Arbeit", "Mobile", ""]
-    assert ich.post("/kontakt/a1/bearbeiten", data=f).status_code == 200
-    assert pc.etag("a1.vcf") == etag and len(verwaltung.verlauf()) == eintraege
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_opening_and_saving_does_not_change_the_card_in_any_language(me, pc, service, language):
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", *LABELS), new=True)
+    etag, entries = pc.etag("a1.vcf"), len(service.history())
+    f = read_form(me.get("/contacts/a1/edit").text)
+    home, mobile, fax = ("Home", "Mobile", "Fax") if language == "en" else ("Privat", "Mobil", "Fax")
+    assert f["phone_label"] == [mobile, fax, home, "Arbeit", "Mobile", ""]
+    assert me.post("/contacts/a1/edit", data=f).status_code == 200
+    assert pc.etag("a1.vcf") == etag and len(service.history()) == entries
 
 
-def test_formular_von_vor_dem_umschalten_aendert_nichts(ich, pc, verwaltung):
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", *LABELS), neu=True)
-    vorher = pc.get(BUCH + "a1.vcf").text
-    f = formular(ich.get("/kontakt/a1/bearbeiten").text) | {"beruf": "Chefin"}
-    verwaltung.sprache_setzen("de")
-    ich.post("/kontakt/a1/bearbeiten", data=f)
-    nachher = {z.lower() for z in pc.get(BUCH + "a1.vcf").text.replace("\r\n ", "").splitlines()}
-    assert nachher - {z.lower() for z in vorher.splitlines()} == {"title:chefin"}
+def test_form_from_before_switching_changes_nothing(me, pc, service):
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", *LABELS), new=True)
+    before = pc.get(ADDRESS_BOOK + "a1.vcf").text
+    f = read_form(me.get("/contacts/a1/edit").text) | {"job": "Boss"}
+    service.set_language("de")
+    me.post("/contacts/a1/edit", data=f)
+    after = {z.lower() for z in pc.get(ADDRESS_BOOK + "a1.vcf").text.replace("\r\n ", "").splitlines()}
+    assert after - {z.lower() for z in before.splitlines()} == {"title:boss"}
 
 
-def test_umschalten_schreibt_keine_daten(ich, pc, verwaltung, store):
-    uid = bestuecken(verwaltung, store)
-    vorher = (pc.kontakte(), store.zusatz(), store.eintraege(), store.verlauf())
-    stand = verwaltung.kontakt(uid["zora"])["stand"]
-    ich.post("/sprache", data={"sprache": "de"})
-    ich.get("/")
-    assert (pc.kontakte(), store.zusatz(), store.eintraege(), store.verlauf()) == vorher
-    k = verwaltung.kontakt(uid["zora"])
-    assert k["stand"] == stand and [n["label"] for n in k["telefone"]] == ["Mobil", "Arbeit"]
-    ich.post("/sprache", data={"sprache": "en"})
-    assert verwaltung.kontakt(uid["zora"])["telefone"][0]["label"] == "Mobile"
+def test_switching_writes_no_data(me, pc, service, store):
+    uid = populate(service, store)
+    before = (pc.contacts(), store.extras(), store.entries(), store.history())
+    version = service.contact(uid["zora"])["version"]
+    me.post("/language", data={"language": "de"})
+    me.get("/")
+    assert (pc.contacts(), store.extras(), store.entries(), store.history()) == before
+    k = service.contact(uid["zora"])
+    assert k["version"] == version and [n["label"] for n in k["phones"]] == ["Mobil", "Arbeit"]
+    me.post("/language", data={"language": "en"})
+    assert service.contact(uid["zora"])["phones"][0]["label"] == "Mobile"
 
 
-@pytest.mark.parametrize("sprache", ["en", "de"])
+@pytest.mark.parametrize("language", ["en", "de"])
 @pytest.mark.parametrize(
-    "label, typ", [("Mobil", "CELL"), ("Mobile", "CELL"), ("Home", "HOME"), ("Arbeit", "WORK")]
+    "label, vcard_type", [("Mobil", "CELL"), ("Mobile", "CELL"), ("Home", "HOME"), ("Arbeit", "WORK")]
 )
-def test_uebliche_labels_aller_sprachen_werden_zum_typ(sprache, label, typ):
-    karte = anwenden(None, {"uid": "a", "vorname": "A", "telefone": [{"wert": "1", "label": label}]})
-    assert f"TEL;TYPE={typ}:1" in karte and "X-ABLABEL" not in karte
+def test_common_labels_of_all_languages_become_the_type(language, label, vcard_type):
+    card = apply(None, {"uid": "a", "first_name": "A", "phones": [{"value": "1", "label": label}]})
+    assert f"TEL;TYPE={vcard_type}:1" in card and "X-ABLABEL" not in card
 
 
-def test_eigenes_label_das_wie_ein_uebliches_heisst_laesst_sich_trotzdem_aendern():
-    """`Mobil` als eigenes Label ist ein Text. Wer daraus `Mobile` macht, bekommt auch `Mobile`."""
-    karte = vcard("a1", "A", "B", "item1.TEL:1", "item1.X-ABLabel:Mobil")
-    assert als_dict(lesen(karte))["telefone"] == [{"wert": "1", "label": "Mobil"}]
-    neu = anwenden(karte, {"telefone": [{"wert": "1", "label": "Mobile"}]})
-    assert als_dict(lesen(neu))["telefone"] == [{"wert": "1", "label": "Mobile"}]
+def test_custom_label_named_like_a_common_one_can_still_be_changed():
+    """`Mobil` as a custom label is a text. Changing it to `Mobile` really gives `Mobile`."""
+    card = vcard("a1", "A", "B", "item1.TEL:1", "item1.X-ABLabel:Mobil")
+    assert as_dict(parse(card))["phones"] == [{"value": "1", "label": "Mobil"}]
+    new = apply(card, {"phones": [{"value": "1", "label": "Mobile"}]})
+    assert as_dict(parse(new))["phones"] == [{"value": "1", "label": "Mobile"}]
 
 
-def test_platzhalter_fuer_fehlende_namen_wechselt_nur_in_der_anzeige(pc, verwaltung):
-    namenlos = vcard("a1").replace("FN:Anna Muster", "FN:Ohne Namen").replace("N:Muster;Anna;;;", "N:;;;;")
-    pc.put("a1.vcf", namenlos, neu=True)
-    assert "FN:Ohne Namen" in pc.get(BUCH + "a1.vcf").text
-    assert verwaltung.kontakt("a1")["name"] == "No name"
-    pc.put("b2.vcf", namenlos.replace("UID:a1", "UID:b2").replace("FN:Ohne Namen\r\n", ""), neu=True)
-    assert "FN:No name" in pc.get(BUCH + "b2.vcf").text
-    verwaltung.sprache_setzen("de")
-    assert verwaltung.kontakt("b2")["name"] == "Ohne Namen"
-    verwaltung.aendern("b2", {"vorname": "Ben"}, None, WER)
-    assert verwaltung.kontakt("b2")["name"] == "Ben"
+def test_placeholder_for_missing_names_only_switches_when_shown(pc, service):
+    nameless = vcard("a1").replace("FN:Anna Muster", "FN:Ohne Namen").replace("N:Muster;Anna;;;", "N:;;;;")
+    pc.put("a1.vcf", nameless, new=True)
+    assert "FN:Ohne Namen" in pc.get(ADDRESS_BOOK + "a1.vcf").text
+    assert service.contact("a1")["name"] == "No name"
+    pc.put("b2.vcf", nameless.replace("UID:a1", "UID:b2").replace("FN:Ohne Namen\r\n", ""), new=True)
+    assert "FN:No name" in pc.get(ADDRESS_BOOK + "b2.vcf").text
+    service.set_language("de")
+    assert service.contact("b2")["name"] == "Ohne Namen"
+    service.update("b2", {"first_name": "Ben"}, None, ACTOR)
+    assert service.contact("b2")["name"] == "Ben"
 
 
-# --- Kreise ---
+# --- Circles ---
 
 
-def test_uebliche_kreise_folgen_der_sprache_ausser_sie_sind_schon_benutzt(verwaltung):
-    assert [n for n, _ in verwaltung.kreise()] == ["Family", "Friends", "Work"]
-    uid = verwaltung.anlegen({"vorname": "Anna", "kreise": ["Familie", "Chor"]}, WER)
-    assert verwaltung.kreise() == [("Familie", 1), ("Friends", 0), ("Work", 0), ("Chor", 1)]
-    verwaltung.aendern(uid, {"kreise": ["Work"]}, None, WER)
-    verwaltung.sprache_setzen("de")
-    assert verwaltung.kreise() == [("Familie", 0), ("Freunde", 0), ("Work", 1)]
+def test_common_circles_follow_the_language_unless_already_used(service):
+    assert [n for n, _ in service.circles()] == ["Family", "Friends", "Work"]
+    uid = service.create({"first_name": "Anna", "circles": ["Familie", "Choir"]}, ACTOR)
+    assert service.circles() == [("Familie", 1), ("Friends", 0), ("Work", 0), ("Choir", 1)]
+    service.update(uid, {"circles": ["Work"]}, None, ACTOR)
+    service.set_language("de")
+    assert service.circles() == [("Familie", 0), ("Freunde", 0), ("Work", 1)]
 
 
-def test_kreis_der_in_beiden_sprachen_benutzt_wird_verliert_niemanden(verwaltung):
-    verwaltung.anlegen({"vorname": "Anna", "kreise": ["Familie"]}, WER)
-    verwaltung.anlegen({"vorname": "Ben", "kreise": ["Family"]}, WER)
-    assert verwaltung.kreise()[:2] == [("Family", 1), ("Familie", 1)]
+def test_circle_used_in_both_languages_loses_nobody(service):
+    service.create({"first_name": "Anna", "circles": ["Familie"]}, ACTOR)
+    service.create({"first_name": "Ben", "circles": ["Family"]}, ACTOR)
+    assert service.circles()[:2] == [("Family", 1), ("Familie", 1)]
 
 
-# --- Verlauf ---
+# --- History ---
 
 
-def test_wer_im_verlauf_folgt_der_sprache_ausser_bei_eigenen_namen(verwaltung, store):
-    for wer in ("Weboberfläche", "KI (OAuth)", "Handy"):
-        verwaltung.anlegen({"vorname": "A"}, wer)
-    assert [e["wer"] for e in verwaltung.verlauf()] == ["Handy", "AI (OAuth)", "Browser"]
-    assert [k["von"] for k in verwaltung.zu_ergaenzen()] == ["Handy", "AI (OAuth)", "Browser"]
-    verwaltung.sprache_setzen("de")
-    assert [e["wer"] for e in verwaltung.verlauf()] == ["Handy", "KI (OAuth)", "Weboberfläche"]
-    assert [e["wer"] for e in store.verlauf()] == ["Handy", "KI (OAuth)", "Weboberfläche"]
+def test_actor_in_the_history_follows_the_language_except_custom_names(service, store):
+    for actor in ("Browser", "AI (OAuth)", "Phone"):
+        service.create({"first_name": "A"}, actor)
+    assert [e["actor"] for e in service.history()] == ["Phone", "AI (OAuth)", "Browser"]
+    assert [k["by"] for k in service.contacts_to_complete()] == ["Phone", "AI (OAuth)", "Browser"]
+    service.set_language("de")
+    assert [e["actor"] for e in service.history()] == ["Phone", "KI (OAuth)", "Weboberfläche"]
+    assert [e["actor"] for e in store.history()] == ["Phone", "AI (OAuth)", "Browser"]
 
 
-# --- Geburtstagskalender ---
+# --- Birthday calendar ---
 
 
-def test_umschalten_uebersetzt_die_termine_und_meldet_sie_als_geaendert(ich, pc):
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "BDAY:1990-05-06"), neu=True)
-    pc.put("b2.vcf", vcard("b2", "Ben", "Muster"), neu=True)
-    ((pfad, termin),) = pc.termine().items()
-    assert feld(termin, "SUMMARY") == "Birthday: Anna Muster (1990)"
-    marke, *_ = pc.abgleich(KALENDER)
-    ich.post("/sprache", data={"sprache": "de"})
-    marke, geaendert, weg = pc.abgleich(KALENDER, marke)
-    assert (geaendert, weg) == ({pfad}, set())
-    assert feld(pc.termine()[pfad], "SUMMARY") == "Geburtstag: Anna Muster (1990)"
-    ich.post("/sprache", data={"sprache": "de"})
+def test_switching_translates_the_events_and_reports_them_as_changed(me, pc):
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "BDAY:1990-05-06"), new=True)
+    pc.put("b2.vcf", vcard("b2", "Ben", "Muster"), new=True)
+    ((path, event),) = pc.events().items()
+    assert field(event, "SUMMARY") == "Birthday: Anna Muster (1990)"
+    token, *_ = pc.sync(CALENDAR)
+    me.post("/language", data={"language": "de"})
+    token, changed, gone = pc.sync(CALENDAR, token)
+    assert (changed, gone) == ({path}, set())
+    assert field(pc.events()[path], "SUMMARY") == "Geburtstag: Anna Muster (1990)"
+    me.post("/language", data={"language": "de"})
     for _ in range(10):
-        text = pc.get(BUCH + "a1.vcf").text
+        text = pc.get(ADDRESS_BOOK + "a1.vcf").text
         pc.put("a1.vcf", text, etag=pc.etag("a1.vcf"))
-    assert pc.abgleich(KALENDER, marke)[1:] == (set(), set()) and len(pc.termine()) == 1
+    assert pc.sync(CALENDAR, token)[1:] == (set(), set()) and len(pc.events()) == 1
 
 
-def test_aelterer_kalender_wird_beim_start_uebersetzt(tmp_path, store, pc, verwaltung):
+def test_calendar_in_another_language_is_translated_at_start(tmp_path, store, pc, service):
     from peoplebase.dav import Dav
 
-    verwaltung.sprache_setzen("de")
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "BDAY:1990-05-06"), neu=True)
+    service.set_language("de")
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "BDAY:1990-05-06"), new=True)
     with store.db() as db:
-        db.execute("DROP TABLE einstellung")  # so sah die Datenbank vorher aus
+        db.execute("DROP TABLE setting")  # as if no language had ever been set
     Dav(tmp_path, Store(tmp_path))
-    (termin,) = pc.termine().values()
-    assert feld(termin, "SUMMARY") == "Birthday: Anna Muster (1990)"
+    (event,) = pc.events().values()
+    assert field(event, "SUMMARY") == "Birthday: Anna Muster (1990)"
 
 
-def test_namen_von_adressbuch_und_kalender_bei_neuer_installation(pc, verwaltung):
-    def namen():
-        antwort = pc.propfind("/ich/", "1", "<D:displayname/>").text
-        return set(re.findall("<displayname>(.+?)</displayname>", antwort))
+def test_names_of_address_book_and_calendar_in_a_new_installation(pc, service):
+    def names():
+        response = pc.propfind("/me/", "1", "<D:displayname/>").text
+        return set(re.findall("<displayname>(.+?)</displayname>", response))
 
-    assert namen() == {"Contacts", "Birthdays"}
-    verwaltung.sprache_setzen("de")
-    assert namen() == {"Contacts", "Birthdays"}  # vorhandene behalten ihren Namen
-
-
-# --- KI ---
+    assert names() == {"Contacts", "Birthdays"}
+    service.set_language("de")
+    assert names() == {"Contacts", "Birthdays"}  # existing ones keep their names
 
 
-def test_beschreibungen_fuer_die_ki_sind_immer_englisch(server, store):
+# --- AI ---
+
+
+def test_descriptions_for_the_ai_are_always_english(server, store):
     import asyncio
 
-    from test_mcp import ki, verbunden
+    from test_mcp import call_tools, connected
 
-    schluessel = store.schluessel_anlegen("Assistent", "api")
+    key = store.create_key("Assistant", "api")
 
-    async def los():
-        async with verbunden(server, schluessel) as client:
-            werkzeuge = [t.model_dump(mode="json") for t in (await client.list_tools()).tools]
-            return client.instructions, werkzeuge
+    async def run():
+        async with connected(server, key) as client:
+            tools = [t.model_dump(mode="json") for t in (await client.list_tools()).tools]
+            return client.instructions, tools
 
-    def beschreibungen(knoten):
-        if isinstance(knoten, dict):
-            eigene = [knoten["description"]] if isinstance(knoten.get("description"), str) else []
-            return eigene + [b for w in knoten.values() for b in beschreibungen(w)]
-        return [b for w in knoten for b in beschreibungen(w)] if isinstance(knoten, list) else []
+    def descriptions(nodes):
+        if isinstance(nodes, dict):
+            own = [nodes["description"]] if isinstance(nodes.get("description"), str) else []
+            return own + [b for w in nodes.values() for b in descriptions(w)]
+        return [b for w in nodes for b in descriptions(w)] if isinstance(nodes, list) else []
 
-    englisch = asyncio.run(los())
-    texte = [englisch[0], *beschreibungen(englisch[1])]
-    assert len(texte) > 40 and "Personal address book" in texte[0]
-    deutsch = {*"der die das und oder nicht ist ein eine mit von für zum über alle nur".split()} - {
+    english = asyncio.run(run())
+    texts = [english[0], *descriptions(english[1])]
+    assert len(texts) > 40 and "Personal address book" in texts[0]
+    german = {*"der die das und oder nicht ist ein eine mit von für zum über alle nur".split()} - {
         "die",
         "von",
     }
-    for text in texte:
-        assert not set(re.findall(r"\w+", text.lower())) & deutsch, text
-    frage = ("kontakt_lesen", {"uid": "gibtsnicht"})
-    assert "That contact doesn’t exist." in ki(server, schluessel, frage)[0]
-    store.sprache_setzen("de")
-    assert asyncio.run(los()) == englisch
-    assert "Diesen Kontakt gibt es nicht." in ki(server, schluessel, frage)[0]
+    for text in texts:
+        assert not set(re.findall(r"\w+", text.lower())) & german, text
+    question = ("get_contact", {"uid": "missing"})
+    assert "That contact doesn’t exist." in call_tools(server, key, question)[0]
+    store.set_language("de")
+    assert asyncio.run(run()) == english
+    assert "Diesen Kontakt gibt es nicht." in call_tools(server, key, question)[0]
 
 
-# --- Im Browser ---
+# --- In the browser ---
 
 
-def test_texte_aus_javascript_folgen_der_sprache(server, verwaltung, store):
+def test_texts_from_javascript_follow_the_language(server, service, store):
     from playwright.sync_api import expect, sync_playwright
 
-    anna = verwaltung.anlegen({"vorname": "Anna", "geschlecht": "w"}, WER)
-    ben = verwaltung.anlegen({"vorname": "Ben", "geschlecht": "m"}, WER)
-    verwaltung.beziehung_setzen(ben, "kind", anna, WER)
+    anna = service.create({"first_name": "Anna", "gender": "f"}, ACTOR)
+    ben = service.create({"first_name": "Ben", "gender": "m"}, ACTOR)
+    service.set_relationship(ben, "child", anna, ACTOR)
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        kontext = browser.new_context(base_url=server, permissions=["clipboard-write"], locale="de-DE")
-        seite = kontext.new_page()
-        seite.goto("/anmelden")
+        context = browser.new_context(base_url=server, permissions=["clipboard-write"], locale="de-DE")
+        page = context.new_page()
+        page.goto("/login")
 
-        def pruefen(verbindung, aendern, kopieren, kopiert, rolle):
-            seite.goto(f"/kontakt/{anna}")
-            seite.locator("[data-feld=notiz]").click()
-            assert seite.locator(".eingabe").get_attribute("aria-label") == aendern
-            kontext.set_offline(True)
-            seite.locator(".eingabe").fill("x")
-            seite.keyboard.press("Control+Enter")
-            expect(seite.locator(".fehler")).to_have_text(verbindung)
-            kontext.set_offline(False)
-            seite.goto(f"/netz?person={anna}")
-            expect(seite.locator(".rolle:not(:empty)")).to_have_text(rolle)
-            seite.goto("/zugaenge")
-            taste = seite.locator("[data-kopieren]").first
-            expect(taste).to_have_text(kopieren)
-            taste.click()
-            expect(taste).to_have_text(kopiert)
-            expect(taste).to_have_text(kopieren)
+        def check(connection, label, copy, copied, role):
+            page.goto(f"/contacts/{anna}")
+            page.locator("[data-field=note]").click()
+            assert page.locator(".input").get_attribute("aria-label") == label
+            context.set_offline(True)
+            page.locator(".input").fill("x")
+            page.keyboard.press("Control+Enter")
+            expect(page.locator(".error")).to_have_text(connection)
+            context.set_offline(False)
+            page.goto(f"/network?person={anna}")
+            expect(page.locator(".role:not(:empty)")).to_have_text(role)
+            page.goto("/devices")
+            button = page.locator("[data-copy]").first
+            expect(button).to_have_text(copy)
+            button.click()
+            expect(button).to_have_text(copied)
+            expect(button).to_have_text(copy)
 
-        pruefen(
+        check(
             "No connection. What you typed is still here.",
             "Something you want to remember",
             "Copy",
             "Copied",
             "Son",
         )
-        seite.locator("button", has_text="Deutsch").click()
-        expect(seite.locator("h1")).to_have_text("Geräte und KI")
-        pruefen(
+        page.locator("button", has_text="Deutsch").click()
+        expect(page.locator("h1")).to_have_text("Geräte und KI")
+        check(
             "Keine Verbindung. Deine Eingabe steht noch hier.",
             "Etwas, das du dir merken willst",
             "Kopieren",
@@ -455,12 +450,12 @@ def test_texte_aus_javascript_folgen_der_sprache(server, verwaltung, store):
         browser.close()
 
 
-# --- Datumsangaben ---
+# --- Dates ---
 
 
-@pytest.mark.parametrize("sprache", ["en", "de"])
+@pytest.mark.parametrize("language", ["en", "de"])
 @pytest.mark.parametrize(
-    "eingabe, iso",
+    "entered, iso",
     [
         ("2014", "2014"),
         ("9.2014", "2014-09"),
@@ -486,50 +481,50 @@ def test_texte_aus_javascript_folgen_der_sprache(server, verwaltung, store):
         ("2014-09-01", "2014-09-01"),
     ],
 )
-def test_datum_in_beiden_schreibweisen(sprache, eingabe, iso):
-    assert als_iso(eingabe) == iso
+def test_date_in_both_notations(language, entered, iso):
+    assert parse_date(entered) == iso
 
 
-@pytest.mark.parametrize("sprache", ["en", "de"])
-@pytest.mark.parametrize("eingabe", ["9/13/2014", "Ju 2014", "Jux 2014", "Ma 2014", "31 Feb 2014", "1 2014"])
-def test_unklares_datum_wird_nicht_geraten(sprache, eingabe):
-    with pytest.raises(Ungueltig):
-        als_iso(eingabe)
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("entered", ["9/13/2014", "Ju 2014", "Jux 2014", "Ma 2014", "31 Feb 2014", "1 2014"])
+def test_unclear_date_is_not_guessed(language, entered):
+    with pytest.raises(InvalidInput):
+        parse_date(entered)
 
 
-@pytest.mark.parametrize("kuerzel", spr.KATALOGE)
-def test_angezeigtes_datum_gilt_in_jeder_sprache_als_eingabe(kuerzel):
+@pytest.mark.parametrize("code", i18n.CATALOGUES)
+def test_shown_date_is_valid_input_in_every_language(code):
     for iso in ("2014", *(f"2014-{m:02}" for m in range(1, 13)), *(f"2014-{m:02}-01" for m in range(1, 13))):
-        spr.waehlen(kuerzel)
-        text = als_text(iso)
-        for andere in spr.KATALOGE:
-            spr.waehlen(andere)
-            assert als_iso(text) == iso
+        i18n.select_language(code)
+        text = format_date(iso)
+        for other in i18n.CATALOGUES:
+            i18n.select_language(other)
+            assert parse_date(text) == iso
 
 
-def test_datum_auf_englisch():
-    assert [als_text(d) for d in ("2014-09-01", "2014-09", "--05-06")] == [
+def test_date_in_english():
+    assert [format_date(d) for d in ("2014-09-01", "2014-09", "--05-06")] == [
         "1 September 2014",
         "September 2014",
         "6 May",
     ]
 
 
-def test_netz_bildet_englische_saetze(server, verwaltung):
+def test_network_builds_english_sentences(server, service):
     from playwright.sync_api import expect, sync_playwright
 
-    ben = verwaltung.anlegen({"vorname": "Ben"}, "Test")
-    anna = verwaltung.anlegen({"vorname": "Anna", "geschlecht": "w"}, "Test")
-    verwaltung.beziehung_setzen(ben, "freund", anna, "Test")
+    ben = service.create({"first_name": "Ben"}, "Test")
+    anna = service.create({"first_name": "Anna", "gender": "f"}, "Test")
+    service.set_relationship(ben, "friend", anna, "Test")
     with sync_playwright() as p:
-        seite = p.chromium.launch().new_page(base_url=server, viewport={"width": 1280, "height": 850})
-        seite.goto("/anmelden")
-        seite.goto(f"/netz?person={anna}")
-        seite.locator("svg#netz [aria-label='Connect']").click()
-        expect(seite.locator("#netzfrage")).to_contain_text("Who belongs to Anna?")
-        seite.locator("svg#netz a[aria-label^='Ben']").click()
-        paar = seite.locator("#netzpaar")
-        expect(paar).to_contain_text("Directly connected.")
-        expect(paar.locator("option")).to_contain_text(["Anna is the mother of Ben"])
-        paar.locator("select").select_option("elternteil")
-        expect(paar.locator(".umgekehrt")).to_have_text("Ben is the child of Anna.")
+        page = p.chromium.launch().new_page(base_url=server, viewport={"width": 1280, "height": 850})
+        page.goto("/login")
+        page.goto(f"/network?person={anna}")
+        page.locator("svg#network [aria-label='Connect']").click()
+        expect(page.locator("#network-question")).to_contain_text("Who belongs to Anna?")
+        page.locator("svg#network a[aria-label^='Ben']").click()
+        pair = page.locator("#network-pair")
+        expect(pair).to_contain_text("Directly connected.")
+        expect(pair.locator("option")).to_contain_text(["Anna is the mother of Ben"])
+        pair.locator("select").select_option("parent")
+        expect(pair.locator(".inverse")).to_have_text("Ben is the child of Anna.")

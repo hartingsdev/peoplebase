@@ -1,221 +1,225 @@
-"""Seltsame, kaputte oder böswillige Eingaben dürfen nur sich selbst schaden."""
+"""Strange, broken or malicious input may only harm itself."""
 
 import base64
 
 import httpx
 import pytest
-from helpers import BUCH, Geraet, feld, formular, vcard
+from helpers import ADDRESS_BOOK, Device, field, read_form, vcard
 
 from peoplebase.dav import Dav
-from peoplebase.vcard import Ungueltig, als_dict, anwenden, lesen
+from peoplebase.vcard import InvalidInput, apply, as_dict, parse
 
-GEB = "BDAY:1990-05-06"
+BIRTHDAY = "BDAY:1990-05-06"
 B64 = base64.b64encode
 
-SELTSAM = {
-    "steuerzeichen": ["NOTE;ENCODING=QUOTED-PRINTABLE:Hallo=0CWelt"],
-    "ungueltiges unicode": ["NOTE:a\ufffeb"],
-    "jahr 1": ["BDAY:0001-05-06"],
-    "jahr 190": ["BDAY:0190-05-06"],
-    "jahr 9999": ["BDAY:9999-12-31"],
-    "30. februar": ["BDAY:1990-02-30"],
-    "label als bytes": ["item1.TEL:1", "item1.X-ABLabel;ENCODING=B:aGk="],
-    "titel als bytes": ["TITLE;ENCODING=b:" + B64(b"Chef").decode()],
-    "spitzname als bytes": ["NICKNAME;ENCODING=b:/w=="],
+STRANGE = {
+    "control_chars": ["NOTE;ENCODING=QUOTED-PRINTABLE:Hello=0CWorld"],
+    "invalid unicode": ["NOTE:a\ufffeb"],
+    "year 1": ["BDAY:0001-05-06"],
+    "year 190": ["BDAY:0190-05-06"],
+    "year 9999": ["BDAY:9999-12-31"],
+    "30. february": ["BDAY:1990-02-30"],
+    "label as bytes": ["item1.TEL:1", "item1.X-ABLabel;ENCODING=B:aGk="],
+    "title as bytes": ["TITLE;ENCODING=b:" + B64(b"Boss").decode()],
+    "nickname as bytes": ["NICKNAME;ENCODING=b:/w=="],
 }
 
 
-@pytest.mark.parametrize("zeilen", SELTSAM.values(), ids=SELTSAM)
-def test_seltsame_karte_legt_nichts_lahm(dav, store, verwaltung, tmp_path, pc, zeilen):
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", GEB), neu=True)
-    pc.put("b2.vcf", vcard("b2", "Ben", "Seltsam", *zeilen), neu=True)
-    assert "Anna Muster" in [k["name"] for k in verwaltung.liste()]
-    assert "Ben Seltsam" in [k["name"] for k in verwaltung.liste()]
-    verwaltung.geburtstage(366)
-    verwaltung.verlauf()
-    verwaltung.export()
+@pytest.mark.parametrize("lines", STRANGE.values(), ids=STRANGE)
+def test_strange_card_breaks_nothing(dav, store, service, tmp_path, pc, lines):
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", BIRTHDAY), new=True)
+    pc.put("b2.vcf", vcard("b2", "Ben", "Strange", *lines), new=True)
+    assert "Anna Muster" in [k["name"] for k in service.contacts()]
+    assert "Ben Strange" in [k["name"] for k in service.contacts()]
+    service.upcoming_birthdays(366)
+    service.history()
+    service.export()
     pc.put("a1.vcf", vcard("a1"), etag=pc.etag("a1.vcf"))
-    assert not any("Anna" in t for t in pc.termine().values())
-    Dav(tmp_path, store)  # auch der Neustart klappt
+    assert not any("Anna" in t for t in pc.events().values())
+    Dav(tmp_path, store)  # restarting works too
 
 
-def test_anzeigename_als_bytes(verwaltung, pc):
-    karte = vcard("a1").replace("FN:Anna Muster", "FN;ENCODING=b:" + B64(b"Anna").decode())
-    pc.put("a1.vcf", karte, neu=True)
-    assert [k["name"] for k in verwaltung.liste()] == ["Anna"]
-    verwaltung.export()
+def test_display_name_as_bytes(service, pc):
+    card = vcard("a1").replace("FN:Anna Muster", "FN;ENCODING=b:" + B64(b"Anna").decode())
+    pc.put("a1.vcf", card, new=True)
+    assert [k["name"] for k in service.contacts()] == ["Anna"]
+    service.export()
 
 
-def test_schon_gespeicherte_kaputte_karte_legt_den_start_nicht_lahm(tmp_path, store, dav, pc):
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "NOTE:hier"), neu=True)
-    pc.put("b2.vcf", vcard("b2", "Ben", "Muster", GEB), neu=True)
-    (datei,) = tmp_path.rglob("kontakte/a1.vcf")
-    datei.write_text(datei.read_text().replace("hier", "hi\ufffeer"))
-    assert len(Dav(tmp_path, store).karten()) == 2
+def test_broken_card_already_stored_does_not_prevent_starting(tmp_path, store, dav, pc):
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "NOTE:here"), new=True)
+    pc.put("b2.vcf", vcard("b2", "Ben", "Muster", BIRTHDAY), new=True)
+    (file,) = tmp_path.rglob("contacts/a1.vcf")
+    file.write_text(file.read_text().replace("here", "hi\ufffeer"))
+    assert len(Dav(tmp_path, store).cards()) == 2
 
 
-def test_eigene_eingaben_mit_unzulaessigen_zeichen_werden_abgelehnt(verwaltung):
-    for felder in ({"vorname": "x\ufffe"}, {"vorname": "A", "notiz": "x\x0cy"}, {"vorname": "\ud800"}):
-        with pytest.raises(Ungueltig):
-            verwaltung.anlegen(felder, "Test")
+def test_our_own_input_with_forbidden_characters_is_rejected(service):
+    for fields in (
+        {"first_name": "x\ufffe"},
+        {"first_name": "A", "note": "x\x0cy"},
+        {"first_name": "\ud800"},
+    ):
+        with pytest.raises(InvalidInput):
+            service.create(fields, "Test")
 
 
-@pytest.mark.parametrize("jahr", ["0001", "1604", "1799", "2201"])
-def test_unsinnige_jahre_werden_abgelehnt(jahr):
-    with pytest.raises(Ungueltig):
-        anwenden(None, {"uid": "a", "vorname": "A", "geburtstag": f"{jahr}-05-06"})
+@pytest.mark.parametrize("year", ["0001", "1604", "1799", "2201"])
+def test_nonsensical_years_are_rejected(year):
+    with pytest.raises(InvalidInput):
+        apply(None, {"uid": "a", "first_name": "A", "birthday": f"{year}-05-06"})
 
 
-def test_karte_ohne_anzeigename_oder_kennung_wird_ergaenzt(pc, verwaltung):
-    ohne_fn = vcard("a1").replace("FN:Anna Muster\r\n", "")
-    assert pc.put("a1.vcf", ohne_fn, neu=True).status_code == 201
-    ohne_uid = vcard("b2", "Ben").replace("UID:b2\r\n", "")
-    assert pc.put("b2.vcf", ohne_uid, neu=True).status_code == 201
-    assert pc.put("b2.vcf", ohne_uid, etag=pc.etag("b2.vcf")).status_code == 204
-    assert [k["name"] for k in verwaltung.liste()] == ["Anna Muster", "Ben Muster"]
+def test_card_without_display_name_or_uid_is_completed(pc, service):
+    without_fn = vcard("a1").replace("FN:Anna Muster\r\n", "")
+    assert pc.put("a1.vcf", without_fn, new=True).status_code == 201
+    without_uid = vcard("b2", "Ben").replace("UID:b2\r\n", "")
+    assert pc.put("b2.vcf", without_uid, new=True).status_code == 201
+    assert pc.put("b2.vcf", without_uid, etag=pc.etag("b2.vcf")).status_code == 204
+    assert [k["name"] for k in service.contacts()] == ["Anna Muster", "Ben Muster"]
 
 
-# --- Schutz des Adressbuchs ---
+# --- Protecting the address book ---
 
 
-def test_adressbuch_laesst_sich_nicht_umwidmen(pc, verwaltung):
-    pc.put("a1.vcf", vcard("a1"), neu=True)
-    weg = (
+def test_address_book_cannot_be_repurposed(pc, service):
+    pc.put("a1.vcf", vcard("a1"), new=True)
+    gone = (
         '<D:propertyupdate xmlns:D="DAV:"><D:remove><D:prop><D:resourcetype/></D:prop></D:remove>'
         "</D:propertyupdate>"
     )
-    assert pc.http.request("PROPPATCH", BUCH, content=weg).status_code == 403
-    assert len(verwaltung.liste()) == 1
+    assert pc.http.request("PROPPATCH", ADDRESS_BOOK, content=gone).status_code == 403
+    assert len(service.contacts()) == 1
 
 
-def test_doppelter_vorsatz_hinter_dem_proxy_umgeht_nichts(server, store, verwaltung):
-    passwort = store.schluessel_anlegen("Handy", "dav")
-    kopf = {"X-Forwarded-For": "1.2.3.4", "X-Forwarded-Prefix": "/dav", "Content-Type": "text/vcard"}
-    with httpx.Client(base_url=server, auth=("ich", passwort), headers=kopf) as g:
-        assert g.put("/dav/dav/ich/kontakte/a1.vcf", content=vcard("a1")).status_code in (403, 404)
-        assert verwaltung.liste() == []
-        assert g.put("/dav/ich/kontakte/a1.vcf", content=vcard("a1")).status_code == 201
-        assert len(verwaltung.verlauf()) == 1
+def test_double_prefix_behind_the_proxy_bypasses_nothing(server, store, service):
+    password = store.create_key("Phone", "dav")
+    headers = {"X-Forwarded-For": "1.2.3.4", "X-Forwarded-Prefix": "/dav", "Content-Type": "text/vcard"}
+    with httpx.Client(base_url=server, auth=("me", password), headers=headers) as g:
+        assert g.put("/dav/dav/me/contacts/a1.vcf", content=vcard("a1")).status_code in (403, 404)
+        assert service.contacts() == []
+        assert g.put("/dav/me/contacts/a1.vcf", content=vcard("a1")).status_code == 201
+        assert len(service.history()) == 1
 
 
-def test_hochladen_ohne_laengenangabe(server, store, verwaltung):
-    def stueckweise():
+def test_uploading_without_a_length(server, store, service):
+    def in_pieces():
         yield vcard("a1").encode()[:30]
         yield vcard("a1").encode()[30:]
 
-    passwort = store.schluessel_anlegen("Handy", "dav")
-    antwort = httpx.put(
-        server + "/dav/ich/kontakte/a1.vcf",
-        content=stueckweise(),
-        auth=("ich", passwort),
+    password = store.create_key("Phone", "dav")
+    response = httpx.put(
+        server + "/dav/me/contacts/a1.vcf",
+        content=in_pieces(),
+        auth=("me", password),
         headers={"Content-Type": "text/vcard"},
     )
-    assert antwort.status_code == 201 and len(verwaltung.liste()) == 1
+    assert response.status_code == 201 and len(service.contacts()) == 1
 
 
-def test_zu_grosse_karte_wird_abgelehnt(pc):
-    riesig = vcard("a1", "Anna", "Muster", "NOTE:" + "x" * 21_000_000)
-    assert pc.put("a1.vcf", riesig, neu=True).status_code == 413
+def test_card_that_is_too_big_is_rejected(pc):
+    huge = vcard("a1", "Anna", "Muster", "NOTE:" + "x" * 21_000_000)
+    assert pc.put("a1.vcf", huge, new=True).status_code == 413
 
 
-# --- Treue zu fremden Angaben ---
+# --- Preserving details we don't know ---
 
 
 @pytest.mark.parametrize(
-    "zeile",
+    "line",
     [
         "X-ANDROID-CUSTOM:vnd.android.cursor.item/relation;Otto;14;;;",
-        "X-FREMD:a\\;b,c;d\\\\e\\nf",
+        "X-OTHER:a\\;b,c;d\\\\e\\nf",
         "URL:https://example.org/a;b,c",
-        "CATEGORIES:Chor,Familie",
+        "CATEGORIES:Choir,Family",
     ],
 )
-def test_unbekannte_felder_behalten_ihre_trennzeichen(pc, verwaltung, zeile):
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", zeile), neu=True)
-    assert zeile in pc.get(BUCH + "a1.vcf").text.replace("\r\n ", "").splitlines()
-    verwaltung.aendern("a1", {"beruf": "Chefin"}, None, "Test")
-    assert zeile in pc.get(BUCH + "a1.vcf").text.replace("\r\n ", "").splitlines()
+def test_unknown_fields_keep_their_separators(pc, service, line):
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", line), new=True)
+    assert line in pc.get(ADDRESS_BOOK + "a1.vcf").text.replace("\r\n ", "").splitlines()
+    service.update("a1", {"job": "Boss"}, None, "Test")
+    assert line in pc.get(ADDRESS_BOOK + "a1.vcf").text.replace("\r\n ", "").splitlines()
 
 
-def test_eigene_labels_mit_komma_bleiben_lesbar(pc, verwaltung):
-    pc.put("a1.vcf", vcard("a1", "A", "B", "item1.TEL:1", "item1.X-ABLabel:Oma\\, Opa"), neu=True)
-    assert verwaltung.kontakt("a1")["telefone"][0]["label"] == "Oma, Opa"
+def test_custom_labels_with_a_comma_stay_readable(pc, service):
+    pc.put("a1.vcf", vcard("a1", "A", "B", "item1.TEL:1", "item1.X-ABLabel:Grandma\\, Grandpa"), new=True)
+    assert service.contact("a1")["phones"][0]["label"] == "Grandma, Grandpa"
 
 
-def test_adresse_mit_postfach_zusatz_und_zeilenumbruch_bleibt_vollstaendig():
-    karte = vcard("a1", "A", "B", "ADR;TYPE=HOME:Postfach 9;c/o Otto;Weg 1\\nHinterhaus;Ort;;12345;D")
-    (alt,) = als_dict(lesen(karte))["adressen"]
-    assert (alt["postfach"], alt["zusatz"], alt["strasse"]) == ("Postfach 9", "c/o Otto", "Weg 1\nHinterhaus")
-    neu = anwenden(karte, {"adressen": [alt, {"strasse": "Weg 2", "ort": "X"}]})
-    assert als_dict(lesen(neu))["adressen"][0] == alt
-    neu = anwenden(karte, {"adressen": [{**alt, "plz": "54321"}]})
-    assert feld(neu, "ADR") == "Postfach 9;c/o Otto;Weg 1\\nHinterhaus;Ort;;54321;D"
+def test_address_with_po_box_extra_and_line_break_stays_complete():
+    card = vcard("a1", "A", "B", "ADR;TYPE=HOME:Box 9;c/o Otto;Street 1\\nCourtyard;Town;;12345;D")
+    (old,) = as_dict(parse(card))["addresses"]
+    assert (old["po_box"], old["extra"], old["street"]) == ("Box 9", "c/o Otto", "Street 1\nCourtyard")
+    new = apply(card, {"addresses": [old, {"street": "Street 2", "city": "X"}]})
+    assert as_dict(parse(new))["addresses"][0] == old
+    new = apply(card, {"addresses": [{**old, "postal_code": "54321"}]})
+    assert field(new, "ADR") == "Box 9;c/o Otto;Street 1\\nCourtyard;Town;;54321;D"
 
 
-def test_umbenannte_firma_heisst_ueberall_neu():
-    karte = anwenden(None, {"uid": "a", "firma": "Alt GmbH"})
-    assert als_dict(lesen(anwenden(karte, {"firma": "Neu GmbH"})))["name"] == "Neu GmbH"
+def test_renamed_company_has_the_new_name_everywhere():
+    card = apply(None, {"uid": "a", "company": "Old GmbH"})
+    assert as_dict(parse(apply(card, {"company": "New GmbH"})))["name"] == "New GmbH"
 
 
-def test_titel_bleibt_im_anzeigenamen():
-    karte = (
+def test_title_stays_in_the_display_name():
+    card = (
         vcard("a1")
         .replace("FN:Anna Muster", "FN:Dr. Anna Muster")
         .replace("N:Muster;Anna;;;", "N:Muster;Anna;;Dr.;")
     )
-    assert als_dict(lesen(anwenden(karte, {"nachname": "Neu"})))["name"] == "Dr. Anna Neu"
+    assert as_dict(parse(apply(card, {"last_name": "New"})))["name"] == "Dr. Anna New"
 
 
-# --- Sonstiges ---
+# --- Other ---
 
 
 @pytest.mark.parametrize("uid", ["AB/cd+1=", "x?y#z%41", "..", "a b", "~YWJj", "ü"])
-def test_kontakte_mit_ungewoehnlicher_kennung_lassen_sich_im_browser_pflegen(server, pc, verwaltung, uid):
+def test_contacts_with_an_unusual_uid_can_be_edited_in_the_browser(server, pc, service, uid):
     import re
 
-    pc.put("a1.vcf", vcard(uid), neu=True)
-    with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as ich:
-        ich.get("/anmelden")
-        (adresse,) = re.findall(r'href="(/kontakt/[^"]+)"', ich.get("/menschen").text)
-        assert "Anna Muster" in ich.get(adresse).text
-        angaben = formular(ich.get(adresse + "/bearbeiten").text) | {"notiz": "x"}
-        assert ich.post(adresse + "/bearbeiten", data=angaben).status_code == 200
-    assert verwaltung.kontakt(uid)["notiz"] == "x"
+    pc.put("a1.vcf", vcard(uid), new=True)
+    with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as me:
+        me.get("/login")
+        (address,) = re.findall(r'href="(/contacts/[^"]+)"', me.get("/people").text)
+        assert "Anna Muster" in me.get(address).text
+        details = read_form(me.get(address + "/edit").text) | {"note": "x"}
+        assert me.post(address + "/edit", data=details).status_code == 200
+    assert service.contact(uid)["note"] == "x"
 
 
-def test_token_mit_unpassendem_verfahren_wird_abgelehnt(server, anmeldedienst):
-    teile = anmeldedienst.unterschreiben().split(".")
-    teile[0] = base64.urlsafe_b64encode(b'{"alg":"ES256","kid":"k1","typ":"JWT"}').decode().rstrip("=")
-    kopf = {"Authorization": "Bearer " + ".".join(teile)}
-    assert httpx.post(server + "/mcp", json={}, headers=kopf).status_code == 401
+def test_token_with_a_mismatching_algorithm_is_rejected(server, identity_provider):
+    parts = identity_provider.sign().split(".")
+    parts[0] = base64.urlsafe_b64encode(b'{"alg":"ES256","kid":"k1","typ":"JWT"}').decode().rstrip("=")
+    headers = {"Authorization": "Bearer " + ".".join(parts)}
+    assert httpx.post(server + "/mcp", json={}, headers=headers).status_code == 401
 
 
-def test_abmelden_entwertet_auch_kopierte_cookies(server):
-    with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as ich:
-        ich.get("/anmelden")
-        kopie = dict(ich.cookies)
-        ich.post("/abmelden")
-    assert httpx.get(server + "/", cookies=kopie).status_code == 303
+def test_signing_out_invalidates_copied_cookies_too(server):
+    with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as me:
+        me.get("/login")
+        copy = dict(me.cookies)
+        me.post("/logout")
+    assert httpx.get(server + "/", cookies=copy).status_code == 303
 
 
-def test_misslungenes_anlegen_hinterlaesst_keinen_halben_kontakt(verwaltung, store, monkeypatch):
-    def kaputt(*_):
-        raise OSError("Platte voll")
+def test_failed_creation_leaves_no_half_contact(service, store, monkeypatch):
+    def broken(*_):
+        raise OSError("Disk full")
 
-    monkeypatch.setattr(store, "zusatz_setzen", kaputt)
+    monkeypatch.setattr(store, "set_extras", broken)
     with pytest.raises(OSError):
-        verwaltung.anlegen({"vorname": "Anna", "notiz": "x"}, "Test")
-    assert verwaltung.liste() == []
+        service.create({"first_name": "Anna", "note": "x"}, "Test")
+    assert service.contacts() == []
 
 
-def test_geraet_bekommt_erfolg_gemeldet_wenn_nur_der_verlauf_scheitert(pc, store, monkeypatch):
-    def kaputt(*_):
-        raise OSError("Platte voll")
+def test_device_is_told_success_if_only_the_history_fails(pc, store, monkeypatch):
+    def broken(*_):
+        raise OSError("Disk full")
 
-    monkeypatch.setattr(store, "merken", kaputt)
-    assert pc.put("a1.vcf", vcard("a1", "Anna", "Muster", GEB), neu=True).status_code == 201
-    assert len(pc.termine()) == 1
+    monkeypatch.setattr(store, "record", broken)
+    assert pc.put("a1.vcf", vcard("a1", "Anna", "Muster", BIRTHDAY), new=True).status_code == 201
+    assert len(pc.events()) == 1
 
 
-def test_passwort_gilt_nur_fuer_den_benutzer_ich(dav, store):
-    assert Geraet(dav, store.schluessel_anlegen("Handy", "dav"), "system").propfind("/").status_code == 401
+def test_password_is_only_valid_for_the_user_me(dav, store):
+    assert Device(dav, store.create_key("Phone", "dav"), "system").propfind("/").status_code == 401

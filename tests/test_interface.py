@@ -1,181 +1,181 @@
-"""Was die Oberfläche zeigt und wie sie sich im Browser verhält."""
+"""What the interface shows and how it behaves in the browser."""
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
-from peoplebase.web import anfang, artengruppen, initialen, umfeld
+from peoplebase.web import grouped_relationships, initial_letter, initials, kind_groups
 
 
 @pytest.mark.parametrize(
-    "name, buchstabe",
-    [("Änne", "A"), ("émile", "E"), ("Łukasz", "L"), ("3M", "#"), ("„Die Werkstatt“", "#"), ("", "#")],
+    "name, letter",
+    [("Änne", "A"), ("émile", "E"), ("Łukasz", "L"), ("3M", "#"), ("“The Workshop”", "#"), ("", "#")],
 )
-def test_register_buchstabe(name, buchstabe):
-    assert anfang(name) == buchstabe
+def test_index_letter(name, letter):
+    assert initial_letter(name) == letter
 
 
-def test_initialen():
-    assert initialen({"vorname": "Änne", "nachname": "Muster", "name": "Änne Muster"}) == "ÄM"
-    assert initialen({"vorname": "", "nachname": "", "name": "Stadtwerke Beispiel"}) == "S"
+def test_initials():
+    assert initials({"first_name": "Änne", "last_name": "Muster", "name": "Änne Muster"}) == "ÄM"
+    assert initials({"first_name": "", "last_name": "", "name": "Sample Utilities"}) == "S"
 
 
-def test_jede_beziehung_hat_genau_einen_platz_in_auswahl_und_anzeige():
-    from peoplebase.relationships import ARTEN
+def test_every_relationship_has_exactly_one_place_in_selection_and_display():
+    from peoplebase.relationships import KINDS
 
-    auswahl = [art for _, arten in artengruppen() for art, _ in arten]
-    assert sorted(auswahl) == sorted(ARTEN)
-    gezeigt = umfeld([{"uid": "x", "art": a} for a in ARTEN], {"x": {"name": "X"}})
-    assert sorted(p["art"] for _, gruppe in gezeigt for p in gruppe) == sorted(ARTEN)
-
-
-def test_familie_steht_nach_generationen():
-    arten = ("kind", "elternteil", "verheiratet", "grosselternteil")
-    ((name, gruppe),) = umfeld([{"uid": "x", "art": a} for a in arten], {"x": {"name": "X"}})
-    assert name == "Familie"
-    assert [p["art"] for p in gruppe] == ["grosselternteil", "elternteil", "verheiratet", "kind"]
+    selection = [kind for _, kinds in kind_groups() for kind, _ in kinds]
+    assert sorted(selection) == sorted(KINDS)
+    shown = grouped_relationships([{"uid": "x", "kind": a} for a in KINDS], {"x": {"name": "X"}})
+    assert sorted(p["kind"] for _, group in shown for p in group) == sorted(KINDS)
 
 
-def test_rueckmeldung_erscheint_genau_einmal(ich):
-    antwort = ich.post("/neu", data={"vorname": "Ben"})
-    assert "Kontakt angelegt." in antwort.text
-    # Im Verlauf steht „Kontakt angelegt“ ohne Punkt, die Rückmeldung hat einen.
-    assert "Kontakt angelegt." not in ich.get(antwort.url.path).text
+def test_family_is_ordered_by_generation():
+    kinds = ("child", "parent", "spouse", "grandparent")
+    ((name, group),) = grouped_relationships([{"uid": "x", "kind": a} for a in kinds], {"x": {"name": "X"}})
+    assert name == "Family"
+    assert [p["kind"] for p in group] == ["grandparent", "parent", "spouse", "child"]
 
 
-def test_verlauf_verlinkt_nur_vorhandene_kontakte(ich, verwaltung):
-    da, weg = (verwaltung.anlegen({"vorname": n}, "Test") for n in ("Da", "Weg"))
-    verwaltung.loeschen(weg, "Test")
-    seite = ich.get("/verlauf").text
-    assert "Heute" in seite and f"/kontakt/{da}" in seite and f"/kontakt/{weg}" not in seite
+def test_notice_appears_exactly_once(me):
+    response = me.post("/new", data={"first_name": "Ben"})
+    assert "Contact added." in response.text
+    # The history says "Contact added" without a full stop, the notice has one.
+    assert "Contact added." not in me.get(response.url.path).text
+
+
+def test_history_only_links_existing_contacts(me, service):
+    here, gone = (service.create({"first_name": n}, "Test") for n in ("Here", "Gone"))
+    service.delete(gone, "Test")
+    page = me.get("/history").text
+    assert "Today" in page and f"/contacts/{here}" in page and f"/contacts/{gone}" not in page
 
 
 @pytest.fixture
 def browser(server):
-    """Ein angemeldeter Browser. Jede Fehlermeldung der Seite lässt den Test scheitern."""
+    """A signed-in browser. Every error message of the page makes the test fail."""
     with sync_playwright() as p:
         chromium = p.chromium.launch()
-        seite = chromium.new_page(viewport={"width": 1280, "height": 850}, base_url=server)
-        fehler = []
-        seite.on("console", lambda m: fehler.append(m.text) if m.type == "error" else None)
-        seite.on("pageerror", lambda e: fehler.append(str(e)))
-        seite.goto("/anmelden")
-        seite.erlaubte_fehler = ()
-        yield seite
+        page = chromium.new_page(viewport={"width": 1280, "height": 850}, base_url=server)
+        errors = []
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto("/login")
+        page.allowed_errors = ()
+        yield page
         chromium.close()
-    assert [f for f in fehler if not any(e in f for e in seite.erlaubte_fehler)] == []
+    assert [f for f in errors if not any(e in f for e in page.allowed_errors)] == []
 
 
 @pytest.fixture
-def anna(verwaltung):
-    telefone = [{"wert": "+49 111", "label": "Mobil"}]
-    return verwaltung.anlegen({"vorname": "Anna", "kennengelernt": "Chor", "telefone": telefone}, "Test")
+def anna(service):
+    phones = [{"value": "+49 111", "label": "Mobile"}]
+    return service.create({"first_name": "Anna", "how_met": "Choir", "phones": phones}, "Test")
 
 
-def test_suche_beim_tippen_in_beiden_ansichten(browser, verwaltung, anna):
-    verwaltung.anlegen({"vorname": "Ben"}, "Test")
-    for pfad in ("/", "/menschen"):
-        browser.goto(pfad)
+def test_search_while_typing_in_both_views(browser, service, anna):
+    service.create({"first_name": "Ben"}, "Test")
+    for path in ("/", "/people"):
+        browser.goto(path)
         browser.keyboard.press("/")
         browser.keyboard.type("cho")
-        expect(browser.locator("#treffer a")).to_have_count(1)
-        assert "Anna" in browser.locator("#treffer").inner_text()
+        expect(browser.locator("#results a")).to_have_count(1)
+        assert "Anna" in browser.locator("#results").inner_text()
     browser.keyboard.press("Enter")
-    browser.wait_for_url(f"**/kontakt/{anna}*")
+    browser.wait_for_url(f"**/contacts/{anna}*")
     assert browser.locator("#person h1").inner_text() == "Anna"
 
 
-def test_person_oeffnet_sich_ohne_seitenwechsel(browser, verwaltung, anna):
-    ben = verwaltung.anlegen({"vorname": "Ben"}, "Test")
-    browser.goto("/menschen")
-    browser.evaluate("window.dieselbeSeite = true")
+def test_person_opens_without_a_page_change(browser, service, anna):
+    ben = service.create({"first_name": "Ben"}, "Test")
+    browser.goto("/people")
+    browser.evaluate("window.samePage = true")
     for uid, name in ((anna, "Anna"), (ben, "Ben")):
-        browser.locator(".eintrag", has_text=name).click()
-        browser.wait_for_url(f"**/kontakt/{uid}")
+        browser.locator(".list-item", has_text=name).click()
+        browser.wait_for_url(f"**/contacts/{uid}")
         assert browser.locator("#person h1").inner_text() == name
-        assert browser.locator(".eintrag[aria-current]").count() == 1
-    assert browser.evaluate("window.dieselbeSeite")
+        assert browser.locator(".list-item[aria-current]").count() == 1
+    assert browser.evaluate("window.samePage")
     browser.go_back()
     browser.locator("#person h1", has_text="Anna").wait_for()
 
 
-def test_wert_anklicken_und_aendern(browser, verwaltung, anna):
-    browser.goto(f"/kontakt/{anna}")
-    browser.locator("[data-feld=telefone]").first.click()
+def test_clicking_and_changing_a_value(browser, service, anna):
+    browser.goto(f"/contacts/{anna}")
+    browser.locator("[data-field=phones]").first.click()
     browser.keyboard.press("Control+A")
     browser.keyboard.type("+49 222")
     browser.keyboard.press("Enter")
-    browser.locator("[data-feld=telefone]", has_text="+49 222").wait_for()
-    assert verwaltung.kontakt(anna)["telefone"] == [{"wert": "+49 222", "label": "Mobil"}]
+    browser.locator("[data-field=phones]", has_text="+49 222").wait_for()
+    assert service.contact(anna)["phones"] == [{"value": "+49 222", "label": "Mobile"}]
 
-    browser.locator("[data-feld=kennengelernt]").click()
+    browser.locator("[data-field=how_met]").click()
     browser.keyboard.type("XX")
     browser.keyboard.press("Escape")
-    assert browser.locator("[data-feld=kennengelernt]").inner_text() == "Chor"
+    assert browser.locator("[data-field=how_met]").inner_text() == "Choir"
 
-    browser.locator("[data-feld=notiz]").click()
-    browser.keyboard.type("eins")
+    browser.locator("[data-field=note]").click()
+    browser.keyboard.type("one")
     browser.keyboard.press("Enter")
-    browser.keyboard.type("zwei")
-    browser.locator("#person h1").click()  # Verlassen speichert
-    browser.locator("[data-feld=notiz]", has_text="zwei").wait_for()
-    k = verwaltung.kontakt(anna)
-    assert (k["kennengelernt"], k["notiz"]) == ("Chor", "eins\nzwei")
+    browser.keyboard.type("two")
+    browser.locator("#person h1").click()  # leaving the field saves
+    browser.locator("[data-field=note]", has_text="two").wait_for()
+    k = service.contact(anna)
+    assert (k["how_met"], k["note"]) == ("Choir", "one\ntwo")
 
 
-def test_startseite_merkt_woher_und_zeigt_person_als_blatt(browser, verwaltung, anna):
-    lena = verwaltung.anlegen({"vorname": "Lena"}, "Handy")
+def test_start_page_saves_how_met_and_shows_a_person_as_a_sheet(browser, service, anna):
+    lena = service.create({"first_name": "Lena"}, "Phone")
     browser.goto("/")
-    browser.locator(".frage .chips button", has_text="Chor").click()
-    browser.locator(".erfolg", has_text="Gemerkt: Lena, Chor.").wait_for()
-    assert verwaltung.kontakt(lena)["kennengelernt"] == "Chor"
-    browser.locator(".galerie a", has_text="Anna").click()
-    browser.locator("#blatt #person h1", has_text="Anna").wait_for()
+    browser.locator(".question .chips button", has_text="Choir").click()
+    browser.locator(".success", has_text="Saved: Lena, Choir.").wait_for()
+    assert service.contact(lena)["how_met"] == "Choir"
+    browser.locator(".gallery a", has_text="Anna").click()
+    browser.locator("#sheet #person h1", has_text="Anna").wait_for()
     browser.keyboard.press("Escape")
-    assert not browser.locator("#blatt").is_visible()
+    assert not browser.locator("#sheet").is_visible()
 
 
-def test_eintrag_hinzufuegen_aendern_und_fehler_ohne_seitenwechsel(browser, verwaltung, anna):
+def test_adding_and_changing_an_entry_and_errors_without_a_page_change(browser, service, anna):
     browser.goto("/")
-    browser.locator(".galerie a", has_text="Anna").click()
-    browser.locator(".dazu summary", has_text="Ereignis").click()
-    expect(browser.locator(".dazu details[open] [name=titel]")).to_be_focused()
-    browser.keyboard.type("Umzug nach Köln")
-    datum = browser.locator(".dazu details[open] [name=datum]")
-    datum.fill("irgendwann")
+    browser.locator(".gallery a", has_text="Anna").click()
+    browser.locator(".add summary", has_text="Event").click()
+    expect(browser.locator(".add details[open] [name=title]")).to_be_focused()
+    browser.keyboard.type("Move to Cologne")
+    date = browser.locator(".add details[open] [name=date]")
+    date.fill("sometime")
     browser.keyboard.press("Enter")
-    browser.locator(".dazu .fehler", has_text="ist kein Datum").wait_for()
-    datum.fill("9.2020")
+    browser.locator(".add .error", has_text="isn’t a date").wait_for()
+    date.fill("9.2020")
     browser.keyboard.press("Enter")
-    zeile = browser.locator("#blatt .eintragszeile", has_text="Umzug nach Köln")
-    expect(zeile).to_contain_text("September 2020")
-    zeile.hover()
-    zeile.locator("summary").click()
-    expect(zeile.locator("[name=titel]")).to_be_focused()
+    line = browser.locator("#sheet .entry-row", has_text="Move to Cologne")
+    expect(line).to_contain_text("September 2020")
+    line.hover()
+    line.locator("summary").click()
+    expect(line.locator("[name=title]")).to_be_focused()
     browser.keyboard.press("Control+A")
-    browser.keyboard.type("Umzug nach Bonn")
+    browser.keyboard.type("Move to Bonn")
     browser.keyboard.press("Enter")
-    expect(browser.locator("#blatt .eintragszeile")).to_contain_text("Umzug nach Bonn")
-    (e,) = verwaltung.kontakt(anna)["eintraege"]["ereignis"]
-    assert (e["titel"], e["datum"]) == ("Umzug nach Bonn", "2020-09")
-    # Die Antwort auf den ersten Versuch war ein Fehler 400, den meldet auch die Konsole.
-    browser.erlaubte_fehler = ("400",)
+    expect(browser.locator("#sheet .entry-row")).to_contain_text("Move to Bonn")
+    (e,) = service.contact(anna)["entries"]["event"]
+    assert (e["title"], e["date"]) == ("Move to Bonn", "2020-09")
+    # The response to the first attempt was an error 400, which the console reports too.
+    browser.allowed_errors = ("400",)
 
 
-def test_netz_auswaehlen(browser, verwaltung, anna):
-    ben = verwaltung.anlegen({"vorname": "Ben", "geschlecht": "m"}, "Test")
-    verwaltung.beziehung_setzen(ben, "kind", anna, "Test")
-    browser.goto("/netz")
-    browser.locator(".knoten", has_text="Anna").click()
-    browser.locator("#netzperson h1", has_text="Anna").wait_for()
-    expect(browser.locator(".rolle", has_text="Sohn")).to_have_count(1)
-    browser.locator("#netzperson a[data-person]", has_text="Ben").click()
-    browser.locator("#netzperson h1", has_text="Ben").wait_for()
-    expect(browser.locator(".rolle", has_text="Elternteil")).to_have_count(1)
+def test_selecting_in_the_network(browser, service, anna):
+    ben = service.create({"first_name": "Ben", "gender": "m"}, "Test")
+    service.set_relationship(ben, "child", anna, "Test")
+    browser.goto("/network")
+    browser.locator(".node", has_text="Anna").click()
+    browser.locator("#network-person h1", has_text="Anna").wait_for()
+    expect(browser.locator(".role", has_text="Son")).to_have_count(1)
+    browser.locator("#network-person a[data-person]", has_text="Ben").click()
+    browser.locator("#network-person h1", has_text="Ben").wait_for()
+    expect(browser.locator(".role", has_text="Parent")).to_have_count(1)
     browser.reload()
-    browser.locator("#netzperson h1", has_text="Ben").wait_for()
+    browser.locator("#network-person h1", has_text="Ben").wait_for()
 
 
-def test_besondere_buchstaben_im_register():
-    from peoplebase.web import anfang
+def test_special_letters_in_the_index():
+    from peoplebase.web import initial_letter
 
-    assert [anfang(n) for n in ("Łukasz", "Ørjan", "Änne", "ßa", "3M")] == ["L", "O", "A", "S", "#"]
+    assert [initial_letter(n) for n in ("Łukasz", "Ørjan", "Änne", "ßa", "3M")] == ["L", "O", "A", "S", "#"]

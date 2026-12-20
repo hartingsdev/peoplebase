@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% from "macros.html" import erfolg %}
-{% block art %}einzeln{% endblock %}
-{% block titel %}{{ t("History") }} · Peoplebase{% endblock %}
-{% block inhalt %}
-<div class="seite schmal">
-<header class="seitenkopf">
-  {{ erfolg(hinweis) }}
+{% from "macros.html" import success %}
+{% block body_class %}standalone{% endblock %}
+{% block title %}{{ t("History") }} · Peoplebase{% endblock %}
+{% block content %}
+<div class="page narrow">
+<header class="page-header">
+  {{ success(notice) }}
   <h1>{{ t("History") }}</h1>
   <p>{{ t("The last 100 changes. “Undo” brings back how things were before the change, and shows up here too.") }}</p>
 </header>
-  {% for tag, eintraege in tage %}
+  {% for day, entries in days %}
   <section>
-    <h2>{{ tag }}</h2>
-    <ul class="karte zeilen">
-      {% for v in eintraege %}
-      <li><span>{% if v.uid in vorhanden %}<a class="name" href="/kontakt/{{ v.uid|kennung }}">{{ v.name }}</a>{% else %}<span class="name">{{ v.name }}</span>{% endif %}
-        {{ v.text }} <small>{{ v.zeit|uhrzeit }}, {{ v.wer }}</small></span>
-        <form method="post" action="/verlauf/{{ v.id }}/wiederherstellen"><button class="zweit" aria-label="{{ t("Undo|change") }}: {{ v.name }}, {{ v.text }}">{{ t("Undo|change") }}</button></form></li>
+    <h2>{{ day }}</h2>
+    <ul class="card rows">
+      {% for v in entries %}
+      <li><span>{% if v.uid in existing %}<a class="name" href="/contacts/{{ v.uid|slug }}">{{ v.name }}</a>{% else %}<span class="name">{{ v.name }}</span>{% endif %}
+        {{ v.text }} <small>{{ v.time|time_of_day }}, {{ v.actor }}</small></span>
+        <form method="post" action="/history/{{ v.id }}/restore"><button class="secondary" aria-label="{{ t("Undo|change") }}: {{ v.name }}, {{ v.text }}">{{ t("Undo|change") }}</button></form></li>
       {% endfor %}
     </ul>
   </section>

@@ -1,4 +1,4 @@
-"""Was eine KI über die MCP-Schnittstelle sehen und tun kann, über echtes HTTP."""
+"""What an AI can see and do through the MCP endpoint, over real HTTP."""
 
 import asyncio
 import json
@@ -14,7 +14,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 
 @asynccontextmanager
-async def verbunden(server, token):
+async def connected(server, token):
     async with (
         httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=10) as http,
         Client(streamable_http_client(server + "/mcp", http_client=http)) as client,
@@ -22,190 +22,196 @@ async def verbunden(server, token):
         yield client
 
 
-def ki(server, token, *aufrufe):
-    """Führt Aufrufe nacheinander aus. Ein Aufruf darf aus den bisherigen Ergebnissen gebaut werden."""
+def call_tools(server, token, *calls):
+    """Makes calls one after the other. A call may be built from the results so far."""
 
-    async def los():
-        async with verbunden(server, token) as client:
-            ergebnisse = []
-            for aufruf in aufrufe:
-                name, angaben = aufruf(ergebnisse) if callable(aufruf) else aufruf
-                r = await client.call_tool(name, angaben)
+    async def run():
+        async with connected(server, token) as client:
+            results = []
+            for call in calls:
+                name, details = call(results) if callable(call) else call
+                r = await client.call_tool(name, details)
                 text = "".join(c.text for c in r.content)
-                daten = r.structured_content or {}
-                ergebnisse.append(f"FEHLER {text}" if r.is_error else daten.get("result", daten))
-            return ergebnisse
+                data = r.structured_content or {}
+                results.append(f"ERROR {text}" if r.is_error else data.get("result", data))
+            return results
 
-    return asyncio.run(los())
+    return asyncio.run(run())
 
 
 def status(server, token):
-    kopf = {"Accept": "application/json, text/event-stream"}
+    headers = {"Accept": "application/json, text/event-stream"}
     if token:
-        kopf["Authorization"] = f"Bearer {token}"
-    frage = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-    return httpx.post(server + "/mcp", json=frage, headers=kopf)
+        headers["Authorization"] = f"Bearer {token}"
+    question = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+    return httpx.post(server + "/mcp", json=question, headers=headers)
 
 
 @pytest.fixture
-def schluessel(store):
-    return store.schluessel_anlegen("Assistent", "api")
+def key(store):
+    return store.create_key("Assistant", "api")
 
 
-def test_anlegen_verknuepfen_und_nachschlagen(server, schluessel, pc):
-    e = ki(
+def test_creating_connecting_and_looking_up(server, key, pc):
+    e = call_tools(
         server,
-        schluessel,
-        ("kontakt_anlegen", {"felder": {"vorname": "Anna", "nachname": "Muster", "geburtstag": "--05-06"}}),
-        ("kontakt_anlegen", {"felder": {"vorname": "Ben", "telefone": [{"wert": "1", "label": "Mobil"}]}}),
-        lambda e: ("beziehung_setzen", {"person": e[1]["uid"], "art": "kind", "von": e[0]["uid"]}),
-        ("kontakte_suchen", {"suche": "muster"}),
-        lambda e: ("kontakt_lesen", {"uid": e[3][0]["uid"]}),
+        key,
+        ("create_contact", {"fields": {"first_name": "Anna", "last_name": "Muster", "birthday": "--05-06"}}),
+        ("create_contact", {"fields": {"first_name": "Ben", "phones": [{"value": "1", "label": "Mobile"}]}}),
+        lambda e: ("set_relationship", {"person": e[1]["uid"], "kind": "child", "of": e[0]["uid"]}),
+        ("search_contacts", {"search": "muster"}),
+        lambda e: ("get_contact", {"uid": e[3][0]["uid"]}),
     )
     assert [k["name"] for k in e[3]] == ["Anna Muster"]
-    assert [(b["name"], b["bezeichnung"]) for b in e[4]["beziehungen"]] == [("Ben", "Kind")]
-    assert len(pc.kontakte()) == 2 and len(pc.termine()) == 1
+    assert [(b["name"], b["label"]) for b in e[4]["relationships"]] == [("Ben", "Child")]
+    assert len(pc.contacts()) == 2 and len(pc.events()) == 1
 
 
-def test_aendern_braucht_den_aktuellen_stand(server, schluessel, verwaltung):
-    uid = verwaltung.anlegen({"vorname": "Anna"}, "Test")
-    stand = verwaltung.kontakt(uid)["stand"]
-    gut, alt = ki(
+def test_updating_needs_the_current_version(server, key, service):
+    uid = service.create({"first_name": "Anna"}, "Test")
+    version = service.contact(uid)["version"]
+    good, old = call_tools(
         server,
-        schluessel,
-        ("kontakt_aendern", {"uid": uid, "stand": stand, "felder": {"kennengelernt": "Chor"}}),
-        ("kontakt_aendern", {"uid": uid, "stand": stand, "felder": {"kennengelernt": "Sport"}}),
+        key,
+        ("update_contact", {"uid": uid, "version": version, "fields": {"how_met": "Choir"}}),
+        ("update_contact", {"uid": uid, "version": version, "fields": {"how_met": "Sports"}}),
     )
-    assert gut["kennengelernt"] == "Chor"
-    assert alt.startswith("FEHLER") and "inzwischen geändert" in alt
-    assert verwaltung.verlauf(uid)[0]["wer"] == "Assistent"
+    assert good["how_met"] == "Choir"
+    assert old.startswith("ERROR") and "changed in the meantime" in old
+    assert service.history(uid)[0]["actor"] == "Assistant"
 
 
-def test_loeschen_braucht_den_richtigen_namen_und_laesst_sich_zuruecknehmen(server, schluessel, verwaltung):
-    uid = verwaltung.anlegen({"vorname": "Anna", "nachname": "Muster"}, "Test")
-    (falsch,) = ki(server, schluessel, ("kontakt_loeschen", {"uid": uid, "name_zur_bestaetigung": "Ben"}))
-    assert falsch.startswith("FEHLER") and len(verwaltung.liste()) == 1
-    ki(server, schluessel, ("kontakt_loeschen", {"uid": uid, "name_zur_bestaetigung": "Anna Muster"}))
-    assert verwaltung.liste() == []
-    ki(
+def test_deleting_needs_the_right_name_and_can_be_undone(server, key, service):
+    uid = service.create({"first_name": "Anna", "last_name": "Muster"}, "Test")
+    (wrong,) = call_tools(server, key, ("delete_contact", {"uid": uid, "confirm_name": "Ben"}))
+    assert wrong.startswith("ERROR") and len(service.contacts()) == 1
+    call_tools(server, key, ("delete_contact", {"uid": uid, "confirm_name": "Anna Muster"}))
+    assert service.contacts() == []
+    call_tools(
         server,
-        schluessel,
-        ("verlauf", {"uid": uid}),
-        lambda e: ("wiederherstellen", {"verlauf_id": e[0][0]["id"]}),
+        key,
+        ("get_history", {"uid": uid}),
+        lambda e: ("restore", {"history_id": e[0][0]["id"]}),
     )
-    assert len(verwaltung.liste()) == 1
+    assert len(service.contacts()) == 1
 
 
-def test_eintraege_anlegen_aendern_entfernen(server, schluessel, verwaltung):
-    uid = verwaltung.anlegen({"vorname": "Anna"}, "Test")
+def test_creating_changing_and_removing_entries(server, key, service):
+    uid = service.create({"first_name": "Anna"}, "Test")
 
-    def eintrag(e, nr=0):
-        return e[nr]["eintraege"]["geschenk"][0]
+    def entry(e, index=0):
+        return e[index]["entries"]["gift"][0]
 
-    e = ki(
+    e = call_tools(
         server,
-        schluessel,
-        ("eintrag_setzen", {"uid": uid, "art": "geschenk", "angaben": {"titel": "Buch", "wert": "20 €"}}),
+        key,
+        ("set_entry", {"uid": uid, "kind": "gift", "details": {"title": "Book", "value": "20 €"}}),
         lambda e: (
-            "eintrag_setzen",
+            "set_entry",
             {
                 "uid": uid,
-                "art": "geschenk",
-                "angaben": {"titel": "Buch", "erledigt": True},
-                "eintrag_id": eintrag(e)["id"],
-                "stand": eintrag(e)["stand"],
+                "kind": "gift",
+                "details": {"title": "Book", "done": True},
+                "entry_id": entry(e)["id"],
+                "version": entry(e)["version"],
             },
         ),
-        lambda e: ("eintrag_entfernen", {"uid": uid, "eintrag_id": eintrag(e)["id"]}),
-        ("kontakt_lesen", {"uid": uid}),
+        lambda e: ("remove_entry", {"uid": uid, "entry_id": entry(e)["id"]}),
+        ("get_contact", {"uid": uid}),
     )
-    assert eintrag(e, 1)["erledigt"] is True and e[3]["eintraege"]["geschenk"] == []
+    assert entry(e, 1)["done"] is True and e[3]["entries"]["gift"] == []
 
 
-def test_verstaendliche_fehler(server, schluessel):
-    a, b = ki(
+def test_understandable_errors(server, key):
+    a, b = call_tools(
         server,
-        schluessel,
-        ("kontakt_lesen", {"uid": "gibtsnicht"}),
-        ("kontakt_anlegen", {"felder": {"vorname": "A", "geburtstag": "6. Mai"}}),
+        key,
+        ("get_contact", {"uid": "missing"}),
+        ("create_contact", {"fields": {"first_name": "A", "birthday": "6 May"}}),
     )
-    assert "gibt es nicht" in a and "JJJJ-MM-TT" in b
+    assert "doesn’t exist" in a and "YYYY-MM-DD" in b
 
 
-def test_lesender_schluessel_darf_nur_lesen(server, store, verwaltung):
-    uid = verwaltung.anlegen({"vorname": "Anna"}, "Test")
-    stand = verwaltung.kontakt(uid)["stand"]
-    nur_lesen = store.schluessel_anlegen("Leser", "api-lesen")
-    e = ki(
+def test_read_only_key_may_only_read(server, store, service):
+    uid = service.create({"first_name": "Anna"}, "Test")
+    version = service.contact(uid)["version"]
+    read_only = store.create_key("Reader", "api-read")
+    e = call_tools(
         server,
-        nur_lesen,
-        ("kontakte_suchen", {}),
-        ("geburtstage", {}),
-        ("verlauf", {}),
-        ("kontakt_anlegen", {"felder": {"vorname": "Ben"}}),
-        ("kontakt_aendern", {"uid": uid, "stand": stand, "felder": {"notiz": "x"}}),
-        ("kontakt_loeschen", {"uid": uid, "name_zur_bestaetigung": "Anna"}),
-        ("beziehung_setzen", {"person": uid, "art": "freund", "von": uid}),
-        ("beziehung_entfernen", {"beziehung_id": 1}),
-        ("eintrag_setzen", {"uid": uid, "art": "notiz", "angaben": {"text": "x"}}),
-        ("eintrag_entfernen", {"uid": uid, "eintrag_id": 1}),
-        ("wiederherstellen", {"verlauf_id": 1}),
+        read_only,
+        ("search_contacts", {}),
+        ("upcoming_birthdays", {}),
+        ("get_history", {}),
+        ("create_contact", {"fields": {"first_name": "Ben"}}),
+        ("update_contact", {"uid": uid, "version": version, "fields": {"note": "x"}}),
+        ("delete_contact", {"uid": uid, "confirm_name": "Anna"}),
+        ("set_relationship", {"person": uid, "kind": "friend", "of": uid}),
+        ("remove_relationship", {"relationship_id": 1}),
+        ("set_entry", {"uid": uid, "kind": "note", "details": {"text": "x"}}),
+        ("remove_entry", {"uid": uid, "entry_id": 1}),
+        ("restore", {"history_id": 1}),
     )
     assert [k["name"] for k in e[0]] == ["Anna"]
-    assert all(str(x).startswith("FEHLER") and "nur lesen" in x for x in e[3:])
-    assert [k["name"] for k in verwaltung.liste()] == ["Anna"]
+    assert all(str(x).startswith("ERROR") and "read-only" in x for x in e[3:])
+    assert [k["name"] for k in service.contacts()] == ["Anna"]
 
 
-def test_werkzeuge_sind_als_lesend_oder_aendernd_gekennzeichnet(server, schluessel):
-    async def los():
-        async with verbunden(server, schluessel) as client:
+def test_tools_are_marked_as_reading_or_changing(server, key):
+    async def run():
+        async with connected(server, key) as client:
             return {t.name: t.annotations.read_only_hint for t in (await client.list_tools()).tools}
 
-    lesend = {name for name, nur_lesen in asyncio.run(los()).items() if nur_lesen}
-    assert lesend == {"kontakte_suchen", "kontakt_lesen", "geburtstage", "verlauf", "zu_ergaenzen"}
+    read_only = {name for name, read_only in asyncio.run(run()).items() if read_only}
+    assert read_only == {
+        "search_contacts",
+        "get_contact",
+        "upcoming_birthdays",
+        "get_history",
+        "contacts_to_complete",
+    }
 
 
-# --- Anmeldung ---
+# --- Sign-in ---
 
 
-def test_ohne_anmeldung_geht_nichts_und_der_weg_zu_oauth_wird_genannt(server, anmeldedienst):
-    antwort = status(server, None)
-    assert antwort.status_code == 401
-    assert "resource_metadata" in antwort.headers["WWW-Authenticate"]
-    angaben = httpx.get(server + "/.well-known/oauth-protected-resource/mcp").json()
-    assert angaben["resource"] == server + "/mcp"
-    assert angaben["authorization_servers"] == [anmeldedienst.issuer]
+def test_nothing_works_without_sign_in_and_the_way_to_oauth_is_given(server, identity_provider):
+    response = status(server, None)
+    assert response.status_code == 401
+    assert "resource_metadata" in response.headers["WWW-Authenticate"]
+    details = httpx.get(server + "/.well-known/oauth-protected-resource/mcp").json()
+    assert details["resource"] == server + "/mcp"
+    assert details["authorization_servers"] == [identity_provider.issuer]
 
 
-def test_oauth_token_des_besitzers_darf_alles(server, anmeldedienst, verwaltung):
-    ki(server, anmeldedienst.unterschreiben(), ("kontakt_anlegen", {"felder": {"vorname": "Anna"}}))
-    assert verwaltung.verlauf()[0]["wer"] == "KI (OAuth)"
+def test_oauth_token_of_the_owner_may_do_everything(server, identity_provider, service):
+    call_tools(server, identity_provider.sign(), ("create_contact", {"fields": {"first_name": "Anna"}}))
+    assert service.history()[0]["actor"] == "AI (OAuth)"
 
 
 @pytest.mark.parametrize(
-    "fehler",
+    "error",
     [
-        {"sub": "jemand-anderes"},
-        {"aud": "andere-app"},
-        {"iss": "https://boese.example/"},
+        {"sub": "someone-else"},
+        {"aud": "other-app"},
+        {"iss": "https://evil.example/"},
         {"exp": int(time.time()) - 120},
-        {"at_hash": "x"},  # ein ID-Token ist kein Zugriffstoken
+        {"at_hash": "x"},  # an ID token is not an access token
         {"nonce": "x"},
-        {"schluessel": rsa.generate_private_key(public_exponent=65537, key_size=2048)},
+        {"key": rsa.generate_private_key(public_exponent=65537, key_size=2048)},
     ],
     ids=lambda f: next(iter(f)),
 )
-def test_falsche_oauth_tokens_werden_abgelehnt(server, anmeldedienst, fehler):
-    assert status(server, anmeldedienst.unterschreiben(**fehler)).status_code == 401
+def test_wrong_oauth_tokens_are_rejected(server, identity_provider, error):
+    assert status(server, identity_provider.sign(**error)).status_code == 401
 
 
-def test_app_passwort_und_widerrufener_schluessel_gelten_nicht(server, store, schluessel):
-    assert status(server, store.schluessel_anlegen("Handy", "dav")).status_code == 401
-    store.schluessel_widerrufen(next(k["id"] for k in store.schluessel() if k["name"] == "Assistent"))
-    assert status(server, schluessel).status_code == 401
+def test_app_password_and_revoked_key_are_not_valid(server, store, key):
+    assert status(server, store.create_key("Phone", "dav")).status_code == 401
+    store.revoke_key(next(k["id"] for k in store.list_keys() if k["name"] == "Assistant"))
+    assert status(server, key).status_code == 401
 
 
-def test_ergebnis_ist_gueltiges_json(server, schluessel, verwaltung):
-    verwaltung.anlegen({"vorname": "Änne"}, "Test")
-    (liste,) = ki(server, schluessel, ("kontakte_suchen", {}))
-    assert "Änne" in json.dumps(liste, ensure_ascii=False)
+def test_result_is_valid_json(server, key, service):
+    service.create({"first_name": "Änne"}, "Test")
+    (items,) = call_tools(server, key, ("search_contacts", {}))
+    assert "Änne" in json.dumps(items, ensure_ascii=False)

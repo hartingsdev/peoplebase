@@ -4,228 +4,230 @@ import zipfile
 from datetime import date
 
 import pytest
-from helpers import BUCH, feld, vcard
+from helpers import ADDRESS_BOOK, field, vcard
 
-from peoplebase.dav import Konflikt
-from peoplebase.service import NichtGefunden, Verwaltung
-from peoplebase.vcard import Ungueltig
+from peoplebase.dav import Conflict
+from peoplebase.service import ContactService, NotFound
+from peoplebase.vcard import InvalidInput
 
-WER = "Test"
-
-
-@pytest.fixture
-def anna(verwaltung):
-    return verwaltung.anlegen({"vorname": "Anna", "nachname": "Muster", "geburtstag": "1990-05-06"}, WER)
+ACTOR = "Test"
 
 
 @pytest.fixture
-def ben(verwaltung):
-    return verwaltung.anlegen({"vorname": "Ben", "nachname": "Muster"}, WER)
+def anna(service):
+    return service.create({"first_name": "Anna", "last_name": "Muster", "birthday": "1990-05-06"}, ACTOR)
 
 
-def beziehungen(v, uid):
-    return [(b["name"], b["bezeichnung"]) for b in v.kontakt(uid)["beziehungen"]]
+@pytest.fixture
+def ben(service):
+    return service.create({"first_name": "Ben", "last_name": "Muster"}, ACTOR)
 
 
-def test_angelegter_kontakt_kommt_auf_dem_geraet_an_und_umgekehrt(verwaltung, anna, pc):
-    (text,) = pc.kontakte().values()
-    assert feld(text, "UID") == anna
-    pc.put("b2.vcf", vcard("b2", "Berta", "Beispiel"), neu=True)
-    assert verwaltung.kontakt("b2")["name"] == "Berta Beispiel"
+def relationships_of(v, uid):
+    return [(b["name"], b["label"]) for b in v.contact(uid)["relationships"]]
 
 
-def test_liste_ist_nach_name_sortiert_und_durchsuchbar(verwaltung, anna, ben):
-    verwaltung.anlegen({"vorname": "Änne", "nachname": "Zett", "telefone": [{"wert": "+49 (0) 241-55"}]}, WER)
-    assert [k["name"] for k in verwaltung.liste()] == ["Anna Muster", "Änne Zett", "Ben Muster"]
-    assert [k["name"] for k in verwaltung.liste("muster")] == ["Anna Muster", "Ben Muster"]
-    assert [k["name"] for k in verwaltung.liste("muster ben")] == ["Ben Muster"]
-    assert [k["name"] for k in verwaltung.liste("024155")] == ["Änne Zett"]
-    assert [k["name"] for k in verwaltung.liste("anne")] == ["Änne Zett"]
+def test_created_contact_arrives_on_the_device_and_vice_versa(service, anna, pc):
+    (text,) = pc.contacts().values()
+    assert field(text, "UID") == anna
+    pc.put("b2.vcf", vcard("b2", "Berta", "Sample"), new=True)
+    assert service.contact("b2")["name"] == "Berta Sample"
 
 
-def test_suche_findet_auch_woher_und_notiz(verwaltung, anna, ben):
-    verwaltung.aendern(anna, {"kennengelernt": "Chor in Aachen"}, None, WER)
-    assert [k["uid"] for k in verwaltung.liste("chor")] == [anna]
+def test_list_is_sorted_by_name_and_searchable(service, anna, ben):
+    service.create(
+        {"first_name": "Änne", "last_name": "Zett", "phones": [{"value": "+49 (0) 241-55"}]}, ACTOR
+    )
+    assert [k["name"] for k in service.contacts()] == ["Anna Muster", "Änne Zett", "Ben Muster"]
+    assert [k["name"] for k in service.contacts("muster")] == ["Anna Muster", "Ben Muster"]
+    assert [k["name"] for k in service.contacts("muster ben")] == ["Ben Muster"]
+    assert [k["name"] for k in service.contacts("024155")] == ["Änne Zett"]
+    assert [k["name"] for k in service.contacts("anne")] == ["Änne Zett"]
 
 
-def test_aendern_ueber_die_anwendung(verwaltung, anna, pc):
-    stand = verwaltung.kontakt(anna)["stand"]
-    neu = {
-        "telefone": [{"wert": "1", "label": "Mobil"}],
-        "notiz": "mag Tee",
-        "geschlecht": "w",
-        "verstorben": True,
+def test_search_also_finds_how_met_and_note(service, anna, ben):
+    service.update(anna, {"how_met": "Choir in Aachen"}, None, ACTOR)
+    assert [k["uid"] for k in service.contacts("choir")] == [anna]
+
+
+def test_updating_through_the_app(service, anna, pc):
+    version = service.contact(anna)["version"]
+    new = {
+        "phones": [{"value": "1", "label": "Mobile"}],
+        "note": "likes tea",
+        "gender": "f",
+        "deceased": True,
     }
-    k = verwaltung.aendern(anna, neu, stand, WER)
-    assert (k["notiz"], k["geschlecht"], k["verstorben"]) == ("mag Tee", "w", True)
-    assert feld(*pc.kontakte().values(), "TEL") == "1"
-    assert k["stand"] != stand
+    k = service.update(anna, new, version, ACTOR)
+    assert (k["note"], k["gender"], k["deceased"]) == ("likes tea", "f", True)
+    assert field(*pc.contacts().values(), "TEL") == "1"
+    assert k["version"] != version
 
 
-def test_aendern_mit_altem_stand_wird_abgelehnt(verwaltung, anna, pc):
-    stand = verwaltung.kontakt(anna)["stand"]
-    ((pfad, text),) = pc.kontakte().items()
-    name = pfad.removeprefix(BUCH)
+def test_updating_with_an_old_version_is_rejected(service, anna, pc):
+    version = service.contact(anna)["version"]
+    ((path, text),) = pc.contacts().items()
+    name = path.removeprefix(ADDRESS_BOOK)
     pc.put(name, text.replace("Muster", "Meier"), etag=pc.etag(name))
-    with pytest.raises(Konflikt):
-        verwaltung.aendern(anna, {"notiz": "x"}, stand, WER)
-    assert verwaltung.kontakt(anna)["notiz"] == ""
+    with pytest.raises(Conflict):
+        service.update(anna, {"note": "x"}, version, ACTOR)
+    assert service.contact(anna)["note"] == ""
 
-    stand = verwaltung.kontakt(anna)["stand"]
-    verwaltung.aendern(anna, {"notiz": "erste"}, stand, WER)
-    with pytest.raises(Konflikt):
-        verwaltung.aendern(anna, {"notiz": "zweite"}, stand, WER)
-
-
-def test_unveraendertes_speichern_hinterlaesst_keinen_verlauf(verwaltung, anna):
-    k = verwaltung.kontakt(anna)
-    vorher = len(verwaltung.verlauf())
-    verwaltung.aendern(anna, {"vorname": "Anna", "notiz": ""}, k["stand"], WER)
-    assert len(verwaltung.verlauf()) == vorher
+    version = service.contact(anna)["version"]
+    service.update(anna, {"note": "first"}, version, ACTOR)
+    with pytest.raises(Conflict):
+        service.update(anna, {"note": "second"}, version, ACTOR)
 
 
-def test_ungueltiges_geschlecht(verwaltung, anna):
-    with pytest.raises(Ungueltig):
-        verwaltung.aendern(anna, {"geschlecht": "x"}, None, WER)
+def test_unchanged_saving_leaves_no_history(service, anna):
+    k = service.contact(anna)
+    before = len(service.history())
+    service.update(anna, {"first_name": "Anna", "note": ""}, k["version"], ACTOR)
+    assert len(service.history()) == before
 
 
-def test_unbekannter_kontakt(verwaltung):
-    with pytest.raises(NichtGefunden):
-        verwaltung.kontakt("gibtsnicht")
+def test_invalid_gender(service, anna):
+    with pytest.raises(InvalidInput):
+        service.update(anna, {"gender": "w"}, None, ACTOR)
 
 
-# --- Beziehungen ---
+def test_unknown_contact(service):
+    with pytest.raises(NotFound):
+        service.contact("missing")
 
 
-def test_beziehung_ist_von_beiden_seiten_richtig(verwaltung, anna, ben):
-    verwaltung.beziehung_setzen(ben, "kind", anna, WER)  # Ben ist Kind von Anna
-    assert beziehungen(verwaltung, anna) == [("Ben Muster", "Kind")]
-    assert beziehungen(verwaltung, ben) == [("Anna Muster", "Elternteil")]
+# --- Relationships ---
 
 
-def test_bezeichnung_richtet_sich_nach_dem_geschlecht(verwaltung, anna, ben):
-    verwaltung.aendern(anna, {"geschlecht": "w"}, None, WER)
-    verwaltung.aendern(ben, {"geschlecht": "m"}, None, WER)
-    verwaltung.beziehung_setzen(anna, "onkel_tante", ben, WER)
-    assert beziehungen(verwaltung, ben) == [("Anna Muster", "Tante")]
-    assert beziehungen(verwaltung, anna) == [("Ben Muster", "Neffe")]
+def test_relationship_is_right_from_both_sides(service, anna, ben):
+    service.set_relationship(ben, "child", anna, ACTOR)  # Ben is the child of Anna
+    assert relationships_of(service, anna) == [("Ben Muster", "Child")]
+    assert relationships_of(service, ben) == [("Anna Muster", "Parent")]
 
 
-def test_dieselbe_beziehung_gibt_es_nur_einmal(verwaltung, anna, ben):
-    verwaltung.beziehung_setzen(ben, "kind", anna, WER)
-    verwaltung.beziehung_setzen(anna, "elternteil", ben, WER)
-    verwaltung.beziehung_setzen(anna, "freund", ben, WER)
-    verwaltung.beziehung_setzen(ben, "freund", anna, WER)
-    assert len(beziehungen(verwaltung, anna)) == 2
+def test_label_depends_on_the_gender(service, anna, ben):
+    service.update(anna, {"gender": "f"}, None, ACTOR)
+    service.update(ben, {"gender": "m"}, None, ACTOR)
+    service.set_relationship(anna, "aunt_uncle", ben, ACTOR)
+    assert relationships_of(service, ben) == [("Anna Muster", "Aunt")]
+    assert relationships_of(service, anna) == [("Ben Muster", "Nephew")]
 
 
-def test_beziehung_mit_sich_selbst_unbekannter_art_oder_unbekannter_person(verwaltung, anna, ben):
-    with pytest.raises(Ungueltig):
-        verwaltung.beziehung_setzen(anna, "freund", anna, WER)
-    with pytest.raises(Ungueltig):
-        verwaltung.beziehung_setzen(anna, "quatsch", ben, WER)
-    with pytest.raises(NichtGefunden):
-        verwaltung.beziehung_setzen(anna, "freund", "gibtsnicht", WER)
+def test_same_relationship_exists_only_once(service, anna, ben):
+    service.set_relationship(ben, "child", anna, ACTOR)
+    service.set_relationship(anna, "parent", ben, ACTOR)
+    service.set_relationship(anna, "friend", ben, ACTOR)
+    service.set_relationship(ben, "friend", anna, ACTOR)
+    assert len(relationships_of(service, anna)) == 2
 
 
-def test_beziehung_entfernen(verwaltung, anna, ben):
-    verwaltung.beziehung_setzen(ben, "kind", anna, WER)
-    verwaltung.beziehung_entfernen(verwaltung.kontakt(ben)["beziehungen"][0]["id"], WER)
-    assert beziehungen(verwaltung, anna) == beziehungen(verwaltung, ben) == []
+def test_relationship_with_oneself_of_unknown_kind_or_with_unknown_person(service, anna, ben):
+    with pytest.raises(InvalidInput):
+        service.set_relationship(anna, "friend", anna, ACTOR)
+    with pytest.raises(InvalidInput):
+        service.set_relationship(anna, "nonsense", ben, ACTOR)
+    with pytest.raises(NotFound):
+        service.set_relationship(anna, "friend", "missing", ACTOR)
 
 
-# --- Verlauf ---
+def test_removing_a_relationship(service, anna, ben):
+    service.set_relationship(ben, "child", anna, ACTOR)
+    service.remove_relationship(service.contact(ben)["relationships"][0]["id"], ACTOR)
+    assert relationships_of(service, anna) == relationships_of(service, ben) == []
 
 
-def test_geloeschter_kontakt_kommt_mit_allem_zurueck(verwaltung, anna, ben, pc):
-    verwaltung.aendern(anna, {"notiz": "mag Tee"}, None, WER)
-    verwaltung.beziehung_setzen(ben, "kind", anna, WER)
-    verwaltung.loeschen(anna, WER)
-    assert beziehungen(verwaltung, ben) == [] and len(pc.termine()) == 0
-    verwaltung.wiederherstellen(verwaltung.verlauf(anna)[0]["id"], WER)
-    assert verwaltung.kontakt(anna)["notiz"] == "mag Tee"
-    assert beziehungen(verwaltung, ben) == [("Anna Muster", "Elternteil")]
-    assert len(pc.termine()) == 1
+# --- History ---
 
 
-def test_jede_art_von_aenderung_laesst_sich_zuruecknehmen(verwaltung, anna, ben):
-    def letzte(uid):
-        return verwaltung.verlauf(uid)[0]["id"]
-
-    verwaltung.aendern(anna, {"nachname": "Neu"}, None, WER)
-    verwaltung.wiederherstellen(letzte(anna), WER)
-    assert verwaltung.kontakt(anna)["name"] == "Anna Muster"
-
-    verwaltung.aendern(anna, {"notiz": "x"}, None, WER)
-    verwaltung.wiederherstellen(letzte(anna), WER)
-    assert verwaltung.kontakt(anna)["notiz"] == ""
-
-    verwaltung.beziehung_setzen(ben, "kind", anna, WER)
-    verwaltung.wiederherstellen(letzte(anna), WER)
-    assert beziehungen(verwaltung, anna) == []
-    verwaltung.wiederherstellen(letzte(ben), WER)  # auch das Zurücknehmen lässt sich zurücknehmen
-    assert beziehungen(verwaltung, anna) == [("Ben Muster", "Kind")]
+def test_deleted_contact_comes_back_with_everything(service, anna, ben, pc):
+    service.update(anna, {"note": "likes tea"}, None, ACTOR)
+    service.set_relationship(ben, "child", anna, ACTOR)
+    service.delete(anna, ACTOR)
+    assert relationships_of(service, ben) == [] and len(pc.events()) == 0
+    service.restore(service.history(anna)[0]["id"], ACTOR)
+    assert service.contact(anna)["note"] == "likes tea"
+    assert relationships_of(service, ben) == [("Anna Muster", "Parent")]
+    assert len(pc.events()) == 1
 
 
-def test_verlauf_ist_lesbar(verwaltung, anna, ben):
-    verwaltung.aendern(anna, {"nachname": "Neu", "kennengelernt": "x"}, None, WER)
-    verwaltung.beziehung_setzen(ben, "kind", anna, WER)
-    texte = [e["text"] for e in verwaltung.verlauf(anna)]
-    assert texte == [
-        "Beziehung hinzugefügt: Anna Neu ist Elternteil von Ben Muster",
-        "Geändert: Woher",
-        "Geändert: Nachname",
-        "Kontakt angelegt",
+def test_every_kind_of_change_can_be_undone(service, anna, ben):
+    def latest(uid):
+        return service.history(uid)[0]["id"]
+
+    service.update(anna, {"last_name": "New"}, None, ACTOR)
+    service.restore(latest(anna), ACTOR)
+    assert service.contact(anna)["name"] == "Anna Muster"
+
+    service.update(anna, {"note": "x"}, None, ACTOR)
+    service.restore(latest(anna), ACTOR)
+    assert service.contact(anna)["note"] == ""
+
+    service.set_relationship(ben, "child", anna, ACTOR)
+    service.restore(latest(anna), ACTOR)
+    assert relationships_of(service, anna) == []
+    service.restore(latest(ben), ACTOR)  # undoing can be undone too
+    assert relationships_of(service, anna) == [("Ben Muster", "Child")]
+
+
+def test_history_is_readable(service, anna, ben):
+    service.update(anna, {"last_name": "New", "how_met": "x"}, None, ACTOR)
+    service.set_relationship(ben, "child", anna, ACTOR)
+    texts = [e["text"] for e in service.history(anna)]
+    assert texts == [
+        "Relationship added: Anna New is the parent of Ben Muster",
+        "Changed: How you met",
+        "Changed: Last name",
+        "Contact added",
     ]
 
 
-# --- Geburtstage und Export ---
+# --- Birthdays and export ---
 
 
-def test_naechste_geburtstage(verwaltung, anna):
-    verwaltung.anlegen({"vorname": "Cem", "geburtstag": "--01-02"}, WER)
-    verwaltung.anlegen({"vorname": "Dora", "geburtstag": "2000-02-29"}, WER)
-    v = verwaltung.geburtstage(heute=date(2026, 12, 20), tage=80)
-    assert [(g["name"], g["datum"], g["wird"], g["in_tagen"]) for g in v] == [
+def test_upcoming_birthdays(service, anna):
+    service.create({"first_name": "Cem", "birthday": "--01-02"}, ACTOR)
+    service.create({"first_name": "Dora", "birthday": "2000-02-29"}, ACTOR)
+    v = service.upcoming_birthdays(today=date(2026, 12, 20), days=80)
+    assert [(g["name"], g["date"], g["turns"], g["in_days"]) for g in v] == [
         ("Cem", "2027-01-02", None, 13),
         ("Dora", "2027-02-28", 27, 70),
     ]
 
 
-def test_verstorbene_stehen_nicht_bei_den_naechsten_geburtstagen(verwaltung, anna):
-    verwaltung.aendern(anna, {"verstorben": True}, None, WER)
-    assert verwaltung.geburtstage(heute=date(2026, 5, 1), tage=30) == []
+def test_deceased_people_are_not_among_the_upcoming_birthdays(service, anna):
+    service.update(anna, {"deceased": True}, None, ACTOR)
+    assert service.upcoming_birthdays(today=date(2026, 5, 1), days=30) == []
 
 
-def test_export_enthaelt_alles(verwaltung, anna, ben):
-    verwaltung.aendern(anna, {"kennengelernt": "Chor", "geschlecht": "w"}, None, WER)
-    verwaltung.beziehung_setzen(ben, "kind", anna, WER)
-    with zipfile.ZipFile(io.BytesIO(verwaltung.export())) as z:
-        assert set(z.namelist()) == {"kontakte.vcf", "kontakte.json"}
-        assert z.read("kontakte.vcf").decode().count("BEGIN:VCARD") == 2
-        daten = json.loads(z.read("kontakte.json"))
-    assert {k["name"] for k in daten["kontakte"]} == {"Anna Muster", "Ben Muster"}
-    assert next(k for k in daten["kontakte"] if k["uid"] == anna)["kennengelernt"] == "Chor"
-    assert daten["beziehungen"] == [{"person": anna, "ist": "elternteil", "von": ben}]
+def test_export_contains_everything(service, anna, ben):
+    service.update(anna, {"how_met": "Choir", "gender": "f"}, None, ACTOR)
+    service.set_relationship(ben, "child", anna, ACTOR)
+    with zipfile.ZipFile(io.BytesIO(service.export())) as z:
+        assert set(z.namelist()) == {"contacts.vcf", "contacts.json"}
+        assert z.read("contacts.vcf").decode().count("BEGIN:VCARD") == 2
+        data = json.loads(z.read("contacts.json"))
+    assert {k["name"] for k in data["contacts"]} == {"Anna Muster", "Ben Muster"}
+    assert next(k for k in data["contacts"] if k["uid"] == anna)["how_met"] == "Choir"
+    assert data["relationships"] == [{"person": anna, "is": "parent", "of": ben}]
 
 
-def test_neustart_behaelt_beziehungen(tmp_path, verwaltung, anna, ben):
+def test_restart_keeps_relationships(tmp_path, service, anna, ben):
     from peoplebase.dav import Dav
     from peoplebase.store import Store
 
-    verwaltung.beziehung_setzen(ben, "kind", anna, WER)
+    service.set_relationship(ben, "child", anna, ACTOR)
     store = Store(tmp_path)
-    assert beziehungen(Verwaltung(Dav(tmp_path, store), store), anna) == [("Ben Muster", "Kind")]
+    assert relationships_of(ContactService(Dav(tmp_path, store), store), anna) == [("Ben Muster", "Child")]
 
 
-def test_besondere_buchstaben_stehen_bei_ihrem_grundbuchstaben(verwaltung):
+def test_special_letters_are_sorted_by_their_base_letter(service):
     for name in ("Zoe", "Łukasz", "Lea", "Ørjan", "Max"):
-        verwaltung.anlegen({"vorname": name}, WER)
-    assert [k["name"] for k in verwaltung.liste()] == ["Lea", "Łukasz", "Max", "Ørjan", "Zoe"]
-    assert [k["name"] for k in verwaltung.liste("lukasz")] == ["Łukasz"]
+        service.create({"first_name": name}, ACTOR)
+    assert [k["name"] for k in service.contacts()] == ["Lea", "Łukasz", "Max", "Ørjan", "Zoe"]
+    assert [k["name"] for k in service.contacts("lukasz")] == ["Łukasz"]
 
 
-def test_gegenseitige_beziehung_liest_sich_im_verlauf_richtig(verwaltung, anna, ben):
-    verwaltung.beziehung_setzen(anna, "freund", ben, WER)
-    text = verwaltung.verlauf(anna)[0]["text"]
-    assert text.startswith("Beziehung hinzugefügt: ") and text.endswith(" (befreundet)") and " und " in text
+def test_mutual_relationship_reads_right_in_the_history(service, anna, ben):
+    service.set_relationship(anna, "friend", ben, ACTOR)
+    text = service.history(anna)[0]["text"]
+    assert text.startswith("Relationship added: ") and text.endswith(" (friends)") and " and " in text

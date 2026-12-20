@@ -1,4 +1,4 @@
-"""Weboberfläche: ansehen und nachpflegen."""
+"""Web interface: viewing and editing."""
 
 import base64
 import re
@@ -19,69 +19,68 @@ from starlette.responses import HTMLResponse, PlainTextResponse, RedirectRespons
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import forms as formular
-from . import relationships as bez
-from .auth import AnmeldungFehlgeschlagen, Oidc, Pruefer
-from .dates import MONATE
-from .dates import als_text as genau
-from .dav import BENUTZER, Konflikt
-from .entries import ARTEN as EINTRAGSARTEN
-from .i18n import aktuell, gross, mehrzahl, namen, q, t
-from .service import NichtGefunden, Verwaltung, suchform
-from .store import WEBOBERFLAECHE, Store
-from .vcard import BEZEICHNUNGEN, TYP_ZU_LABEL, Ungueltig, bildart
+from . import forms
+from . import relationships as rel
+from .auth import Oidc, SignInFailed, TokenVerifier
+from .dates import MONTHS, format_date
+from .dav import USER, Conflict
+from .entries import KINDS as ENTRY_KINDS
+from .i18n import capitalized, current, names, plural, q, t
+from .service import ContactService, NotFound, searchable
+from .store import BROWSER, Store
+from .vcard import FIELD_LABELS, TYPE_TO_LABEL, InvalidInput, image_type
 
-SITZUNGSDAUER = timedelta(days=30)
-WER = WEBOBERFLAECHE
-GROESSTES_FOTO = 20_000_000
-ZEITZONE = ZoneInfo("Europe/Berlin")
-# Nach Generationen, die älteste zuerst.
-FAMILIE = (
-    *("grosselternteil", "elternteil", "stiefelternteil", "onkel_tante", "pate"),
-    *("verheiratet", "partner", "geschwister", "cousin"),
-    *("kind", "stiefkind", "neffe_nichte", "patenkind", "enkelkind"),
+SESSION_DURATION = timedelta(days=30)
+ACTOR = BROWSER
+MAX_PHOTO_SIZE = 20_000_000
+TIMEZONE = ZoneInfo("Europe/Berlin")
+# By generation, the oldest first.
+FAMILY = (
+    *("grandparent", "parent", "step_parent", "aunt_uncle", "godparent"),
+    *("spouse", "partner", "sibling", "cousin"),
+    *("child", "step_child", "niece_nephew", "godchild", "grandchild"),
 )
-GRUPPEN = (
-    (q("Family"), FAMILIE),
-    (q("Friendship"), ("bester_freund", "freund")),
-    (q("Love"), ("date", "liebhaber", "verliebt_in", "geliebt_von", "ex")),
-    (q("Work"), ("vorgesetzt", "mentor", "kollege", "unterstellt", "mentee")),
+GROUPS = (
+    (q("Family"), FAMILY),
+    (q("Friendship"), ("best_friend", "friend")),
+    (q("Love"), ("date", "lover", "in_love_with", "loved_by", "ex")),
+    (q("Work"), ("manager", "mentor", "colleague", "report", "mentee")),
 )
-GESCHLECHTER = {"": q("not specified"), "w": q("female"), "m": q("male"), "d": q("non-binary")}
-# Ganze Sätze für das Netz. Was hier fehlt, heißt „Ben ist der Sohn von Anna“.
-SATZ = q("{a} is the {relationship} of {b}")
-SAETZE = {
-    "geschwister": q("{a} and {b} are siblings"),
-    "verheiratet": q("{a} is married to {b}"),
+GENDERS = {"": q("not specified"), "f": q("female"), "m": q("male"), "x": q("non-binary")}
+# Whole sentences for the network. Whatever is missing here reads "Ben is the son of Anna".
+SENTENCE = q("{a} is the {relationship} of {b}")
+SENTENCES = {
+    "sibling": q("{a} and {b} are siblings"),
+    "spouse": q("{a} is married to {b}"),
     "partner": q("{a} and {b} are partners"),
-    "freund": q("{a} and {b} are friends"),
-    "bester_freund": q("{a} and {b} are close friends"),
+    "friend": q("{a} and {b} are friends"),
+    "best_friend": q("{a} and {b} are close friends"),
     "date": q("{a} and {b} are dating"),
-    "liebhaber": q("{a} and {b} are lovers"),
-    "verliebt_in": q("{a} is in love with {b}"),
-    "geliebt_von": q("{b} is in love with {a}"),
+    "lover": q("{a} and {b} are lovers"),
+    "in_love_with": q("{a} is in love with {b}"),
+    "loved_by": q("{b} is in love with {a}"),
     "ex": q("{a} and {b} used to be a couple"),
-    "kollege": q("{a} and {b} work together"),
-    "vorgesetzt": q("{a} manages {b}"),
-    "unterstellt": q("{a} reports to {b}"),
+    "colleague": q("{a} and {b} work together"),
+    "manager": q("{a} manages {b}"),
+    "report": q("{a} reports to {b}"),
 }
-# Alle Texte, die network.js selbst einsetzt. Die übrigen stehen in netz.html.
-NETZTEXTE = {
-    "verbinden": q("Connect"),
-    "waehlen": q("Who belongs to {name}?"),
-    "nicht_verbunden": q("Not connected yet."),
-    "direkt": q("Directly connected."),
-    "ueber": q("Connected through {names}."),
-    "kreis": q("Circle"),
-    "familie": q("{name} family"),
-    "und": q("{a} and {b}"),
-    "nichts_gefunden": q("Nobody found"),
-    "verbindungen": q("{name}, connections: {n}"),
-    "keine_leitung": q("No connection to the server. Please try again."),
-    "mehr": q("Show more"),
-    "weniger": q("Show less"),
+# All texts that network.js fills in itself. The others are in network.html.
+NETWORK_TEXTS = {
+    "connect": q("Connect"),
+    "choose": q("Who belongs to {name}?"),
+    "not_connected": q("Not connected yet."),
+    "direct": q("Directly connected."),
+    "through": q("Connected through {names}."),
+    "circle": q("Circle"),
+    "family": q("{name} family"),
+    "and": q("{a} and {b}"),
+    "nothing_found": q("Nobody found"),
+    "connections": q("{name}, connections: {n}"),
+    "no_connection": q("No connection to the server. Please try again."),
+    "more": q("Show more"),
+    "less": q("Show less"),
 }
-KOPF = {
+SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none';"
     " form-action 'self'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
@@ -89,8 +88,8 @@ KOPF = {
 }
 
 
-class Schutz:
-    """Schutzkopfzeilen für alle Antworten, und nur eigene Formulare dürfen etwas ändern."""
+class SecurityMiddleware:
+    """Security headers for all responses, and only our own forms may change anything."""
 
     def __init__(self, app, origin: str):
         self.app, self.origin = app, origin
@@ -99,592 +98,606 @@ class Schutz:
         if scope["type"] != "http" or scope["path"].startswith(("/dav", "/mcp", "/.well-known")):
             return await self.app(scope, receive, send)
 
-        async def mit_kopf(nachricht):
-            if nachricht["type"] == "http.response.start":
-                kopf = MutableHeaders(scope=nachricht)
-                for name, wert in KOPF.items():
-                    kopf[name] = wert
-                if not scope["path"].startswith("/statisch/"):
-                    kopf["Cache-Control"] = "no-store"
-            await send(nachricht)
+        async def with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for name, value in SECURITY_HEADERS.items():
+                    headers[name] = value
+                if not scope["path"].startswith("/static/"):
+                    headers["Cache-Control"] = "no-store"
+            await send(message)
 
         if scope["method"] not in ("GET", "HEAD") and Request(scope).headers.get("origin") != self.origin:
-            antwort = PlainTextResponse(t("This request didn’t come from this site."), 403)
-            return await antwort(scope, receive, mit_kopf)
-        await self.app(scope, receive, mit_kopf)
+            response = PlainTextResponse(t("This request didn’t come from this site."), 403)
+            return await response(scope, receive, with_headers)
+        await self.app(scope, receive, with_headers)
 
 
-def kennung(uid: str) -> str:
-    """Eine UID darf alles enthalten, auch Schrägstriche. Für Adressen wird sie wenn nötig verpackt."""
+def slug(uid: str) -> str:
+    """A UID may contain anything, even slashes. It is encoded for URLs if necessary."""
     if re.fullmatch(r"[A-Za-z0-9_@-][A-Za-z0-9._@-]*", uid):
         return uid
     return "~" + base64.urlsafe_b64encode(uid.encode()).decode().rstrip("=")
 
 
-def uid_aus(kennung: str) -> str:
-    if not kennung.startswith("~"):
-        return kennung
-    return base64.urlsafe_b64decode(kennung[1:] + "=" * (-len(kennung[1:]) % 4)).decode()
+def uid_from(slug: str) -> str:
+    if not slug.startswith("~"):
+        return slug
+    return base64.urlsafe_b64decode(slug[1:] + "=" * (-len(slug[1:]) % 4)).decode()
 
 
-def als_text(feld: str, wert) -> str:
-    """Ein gespeicherter Wert in einer Zeile, für den Vergleich nach einer Änderung von woanders."""
-    if feld == "geburtstag":
-        wert = wert and genau(wert)
-    elif feld in formular.DATEN:
-        wert = genau(wert)
-    elif feld == "geschlecht":
-        wert = t(GESCHLECHTER[wert]) if wert else ""
-    elif isinstance(wert, bool):
-        wert = t("yes") if wert else t("no")
-    elif isinstance(wert, list):
-        wert = "; ".join(e if isinstance(e, str) else ", ".join(w for w in e.values() if w) for e in wert)
-    return wert or t("empty")
+def display_value(field: str, value) -> str:
+    """A stored value on one line, for comparing after a change made somewhere else."""
+    if field == "birthday":
+        value = value and format_date(value)
+    elif field in forms.DATE_FIELDS:
+        value = format_date(value)
+    elif field == "gender":
+        value = t(GENDERS[value]) if value else ""
+    elif isinstance(value, bool):
+        value = t("yes") if value else t("no")
+    elif isinstance(value, list):
+        value = "; ".join(e if isinstance(e, str) else ", ".join(w for w in e.values() if w) for e in value)
+    return value or t("empty")
 
 
-def zeitpunkt(wert: str | None) -> str:
-    if not wert:
+def timestamp(value: str | None) -> str:
+    if not value:
         return t("never")
-    lokal = datetime.fromisoformat(wert).astimezone(ZEITZONE)
-    return f"{genau(lokal.date().isoformat())}, {lokal:%H:%M}"
+    local = datetime.fromisoformat(value).astimezone(TIMEZONE)
+    return f"{format_date(local.date().isoformat())}, {local:%H:%M}"
 
 
-def in_tagen(tage: int) -> str:
-    return {0: t("today"), 1: t("tomorrow")}.get(tage) or t("in {n} days", n=tage)
+def in_days(days: int) -> str:
+    return {0: t("today"), 1: t("tomorrow")}.get(days) or t("in {n} days", n=days)
 
 
-def alter(geburtstag: str) -> int | None:
-    if not geburtstag or geburtstag.startswith("--"):
+def age(birthday: str) -> int | None:
+    if not birthday or birthday.startswith("--"):
         return None
-    heute = datetime.now(UTC).astimezone(ZEITZONE).date()
-    geboren = tuple(map(int, geburtstag.split("-")))
-    return heute.year - geboren[0] - ((heute.month, heute.day) < geboren[1:])
+    today = datetime.now(UTC).astimezone(TIMEZONE).date()
+    born = tuple(map(int, birthday.split("-")))
+    return today.year - born[0] - ((today.month, today.day) < born[1:])
 
 
-def anfang(name: str) -> str:
-    """Der Buchstabe, unter dem ein Name im Register steht. Umlaute stehen beim Grundbuchstaben."""
-    erster = suchform(name)[:1].upper()
-    return erster if erster.isalpha() else "#"
+def initial_letter(name: str) -> str:
+    """The letter a name is listed under. Umlauts are listed under their base letter."""
+    first = searchable(name)[:1].upper()
+    return first if first.isalpha() else "#"
 
 
-def initialen(k: dict) -> str:
-    teile = [k["vorname"], k["nachname"]] if k["vorname"] or k["nachname"] else [k["name"]]
-    return "".join(next((z for z in teil if z.isalnum()), "") for teil in teile).upper()
+def initials(k: dict) -> str:
+    parts = [k["first_name"], k["last_name"]] if k["first_name"] or k["last_name"] else [k["name"]]
+    return "".join(next((z for z in part if z.isalnum()), "") for part in parts).upper()
 
 
-def rufnamen(personen: list[dict]) -> dict[str, str]:
-    """Kurze Namen für das Netz. Heißen zwei gleich, hilft der Anfang des Nachnamens."""
-    zahl = Counter(p["vorname"] for p in personen)
+def short_names(people: list[dict]) -> dict[str, str]:
+    """Short names for the network. If two people share one, the first letter of the last name helps."""
+    counts = Counter(p["first_name"] for p in people)
     return {
-        p["uid"]: (p["vorname"] or p["name"])
-        + (f" {p['nachname'][0]}." if p["vorname"] and p["nachname"] and zahl[p["vorname"]] > 1 else "")
-        + (" †" if p["verstorben"] else "")
-        for p in personen
+        p["uid"]: (p["first_name"] or p["name"])
+        + (
+            f" {p['last_name'][0]}."
+            if p["first_name"] and p["last_name"] and counts[p["first_name"]] > 1
+            else ""
+        )
+        + (" †" if p["deceased"] else "")
+        for p in people
     }
 
 
-def register(kontakte: list[dict]) -> list[tuple[str, list[dict]]]:
-    return [(b, list(gruppe)) for b, gruppe in groupby(kontakte, lambda k: anfang(k["name"]))]
+def by_letter(contacts: list[dict]) -> list[tuple[str, list[dict]]]:
+    return [(b, list(group)) for b, group in groupby(contacts, lambda k: initial_letter(k["name"]))]
 
 
-def nach_tagen(verlauf: list[dict]) -> list[tuple[str, list[dict]]]:
-    """Der Verlauf, unterteilt in Heute, Gestern und ältere Tage."""
-    heute = datetime.now(UTC).astimezone(ZEITZONE).date()
+def by_day(history: list[dict]) -> list[tuple[str, list[dict]]]:
+    """The history, divided into today, yesterday and older days."""
+    today = datetime.now(UTC).astimezone(TIMEZONE).date()
 
-    def tag(eintrag):
-        return datetime.fromisoformat(eintrag["zeit"]).astimezone(ZEITZONE).date()
+    def day(entry):
+        return datetime.fromisoformat(entry["time"]).astimezone(TIMEZONE).date()
 
-    nah = {heute: t("Today"), heute - timedelta(days=1): t("Yesterday")}
-    return [(nah.get(wann) or genau(wann.isoformat()), list(g)) for wann, g in groupby(verlauf, tag)]
-
-
-def rechner(adresse: str) -> str:
-    """`https://fotos.example.org/p/1` wird zu `fotos.example.org`."""
-    return urlsplit(adresse).hostname or adresse
+    recent = {today: t("Today"), today - timedelta(days=1): t("Yesterday")}
+    return [(recent.get(when) or format_date(when.isoformat()), list(g)) for when, g in groupby(history, day)]
 
 
-def farbe(k: dict) -> str:
-    """Jede Person behält ihre Farbe, auf jeder Seite und nach jedem Neustart."""
+def hostname(address: str) -> str:
+    """`https://photos.example.org/p/1` becomes `photos.example.org`."""
+    return urlsplit(address).hostname or address
+
+
+def color(k: dict) -> str:
+    """Everyone keeps their colour, on every page and after every restart."""
     return f"f{zlib.crc32(k['uid'].encode()) % 12}"
 
 
-def seit(wert: str | None) -> str:
-    if not wert:
+def since(value: str | None) -> str:
+    if not value:
         return t("Here for a while")
-    heute = datetime.now(UTC).astimezone(ZEITZONE).date()
-    tag = datetime.fromisoformat(wert).astimezone(ZEITZONE).date()
-    tage = (heute - tag).days
-    return {0: t("Today"), 1: t("Yesterday")}.get(tage) or (
-        t("{n} days ago", n=tage) if tage < 14 else genau(tag.isoformat())
+    today = datetime.now(UTC).astimezone(TIMEZONE).date()
+    day = datetime.fromisoformat(value).astimezone(TIMEZONE).date()
+    days = (today - day).days
+    return {0: t("Today"), 1: t("Yesterday")}.get(days) or (
+        t("{n} days ago", n=days) if days < 14 else format_date(day.isoformat())
     )
 
 
-def unterzeile(k: dict) -> str:
-    """Woran man jemanden in einer Liste wiedererkennt."""
-    orte = [a["ort"] for a in k["adressen"] if a["ort"]]
+def subtitle(k: dict) -> str:
+    """What helps to recognise someone in a list."""
+    cities = [a["city"] for a in k["addresses"] if a["city"]]
     return (
-        k["kennengelernt"].split("\n")[0]
-        or ", ".join(w for w in (k["beruf"], k["firma"]) if w)
-        or (orte or [""])[0]
+        k["how_met"].split("\n")[0]
+        or ", ".join(w for w in (k["job"], k["company"]) if w)
+        or (cities or [""])[0]
     )
 
 
-def uhrzeit(wert: str) -> str:
-    return f"{datetime.fromisoformat(wert).astimezone(ZEITZONE):%H:%M}"
+def time_of_day(value: str) -> str:
+    return f"{datetime.fromisoformat(value).astimezone(TIMEZONE):%H:%M}"
 
 
-def umfeld(beziehungen: list[dict], kontakte: dict[str, dict]) -> list[tuple[str, list[dict]]]:
-    """Ordnet Beziehungen in Gruppen. Die Familie beginnt mit der ältesten Generation."""
-    personen = [{**kontakte[b["uid"]], **b} for b in beziehungen if b["uid"] in kontakte]
+def grouped_relationships(
+    relationships: list[dict], contacts: dict[str, dict]
+) -> list[tuple[str, list[dict]]]:
+    """Sorts relationships into groups. The family starts with the oldest generation."""
+    people = [{**contacts[b["uid"]], **b} for b in relationships if b["uid"] in contacts]
     return [
-        (t(name), gruppe)
-        for name, arten in GRUPPEN
-        if (gruppe := [p for art in arten for p in personen if p["art"] == art])
+        (t(name), group)
+        for name, kinds in GROUPS
+        if (group := [p for kind in kinds for p in people if p["kind"] == kind])
     ]
 
 
-def artengruppen() -> list[tuple[str, list[tuple[str, str]]]]:
-    """Alle Arten von Beziehungen für die Auswahl, gruppiert wie in der Anzeige."""
-    return [(t(name), [(art, bez.bezeichnung(art)) for art in arten]) for name, arten in GRUPPEN]
+def kind_groups() -> list[tuple[str, list[tuple[str, str]]]]:
+    """All kinds of relationships to choose from, grouped as they are shown."""
+    return [(t(name), [(kind, rel.label(kind)) for kind in kinds]) for name, kinds in GROUPS]
 
 
-def routen(
-    verwaltung: Verwaltung, store: Store, oidc: Oidc, pruefer: Pruefer, nutzer: str, origin: str
+def routes(
+    service: ContactService, store: Store, oidc: Oidc, verifier: TokenVerifier, subject: str, origin: str
 ) -> list:
-    vorlagen = Environment(
+    templates = Environment(
         loader=PackageLoader("peoplebase", "templates"), autoescape=True, undefined=StrictUndefined
     )
-    vorlagen.filters |= {
-        "kennung": kennung,
-        "zeitpunkt": zeitpunkt,
-        "in_tagen": in_tagen,
-        "alter": alter,
-        "initialen": initialen,
-        "uhrzeit": uhrzeit,
-        "farbe": farbe,
-        "genau": genau,
-        "rechner": rechner,
-        "seit": seit,
-        "unterzeile": unterzeile,
-        "gross": gross,
+    templates.filters |= {
+        "slug": slug,
+        "timestamp": timestamp,
+        "in_days": in_days,
+        "age": age,
+        "initials": initials,
+        "time_of_day": time_of_day,
+        "color": color,
+        "format_date": format_date,
+        "hostname": hostname,
+        "since": since,
+        "subtitle": subtitle,
+        "capitalized": capitalized,
     }
-    vorlagen.globals |= {"t": t, "mehrzahl": mehrzahl, "sprache": aktuell}
+    templates.globals |= {"t": t, "plural": plural, "language": current}
 
-    def seite(name: str, status: int = 200, **werte) -> HTMLResponse:
-        return HTMLResponse(vorlagen.get_template(name).render(**werte), status)
+    def page(name: str, status: int = 200, **values) -> HTMLResponse:
+        return HTMLResponse(templates.get_template(name).render(**values), status)
 
-    def ansicht(name: str, bereich: str, status: int = 200, **werte) -> HTMLResponse:
-        """Eine Seite mit Navigation und den Zahlen, die darin stehen."""
-        leiste = {
-            "alle": len(verwaltung.liste()),
-            "offen": len(verwaltung.zu_ergaenzen()),
-            "geburtstage": len(verwaltung.geburtstage(30)),
-            "kreise": verwaltung.kreise(),
+    def view(name: str, section: str, status: int = 200, **values) -> HTMLResponse:
+        """A page with navigation and the numbers in it."""
+        sidebar = {
+            "everyone": len(service.contacts()),
+            "incomplete": len(service.contacts_to_complete()),
+            "birthdays": len(service.upcoming_birthdays(30)),
+            "circles": service.circles(),
         }
-        return seite(name, status, bereich=bereich, leiste=leiste, **werte)
+        return page(name, status, section=section, sidebar=sidebar, **values)
 
-    def meldung(text: str, status: int, **werte) -> HTMLResponse:
-        return seite("message.html", status, text=text, **werte)
+    def message_page(text: str, status: int, **values) -> HTMLResponse:
+        return page("message.html", status, text=text, **values)
 
-    def zurueck(pfad: str) -> RedirectResponse:
-        return RedirectResponse(pfad, 303)
+    def redirect(path: str) -> RedirectResponse:
+        return RedirectResponse(path, 303)
 
-    def melden(request, text: str, rueckgaengig: bool = False) -> None:
-        """Was gerade geklappt hat. Erscheint einmal auf der nächsten Seite."""
-        request.session["erfolg"] = {"text": text, "rueckgaengig": rueckgaengig}
+    def flash(request, text: str, can_undo: bool = False) -> None:
+        """What has just worked. Appears once, on the next page."""
+        request.session["success"] = {"text": text, "can_undo": can_undo}
 
-    def hinweis(request) -> dict | None:
-        return request.session.pop("erfolg", None)
+    def notice(request) -> dict | None:
+        return request.session.pop("success", None)
 
-    def angemeldet(request) -> bool:
-        return bool(nutzer) and store.sitzung(request.session.get("sitzung", "")) == nutzer
+    def signed_in(request) -> bool:
+        return bool(subject) and store.session_subject(request.session.get("session", "")) == subject
 
-    def geschuetzt(funktion):
-        """Anmeldung verlangen, Formular einlesen, Fachfehler als Seite zeigen."""
+    def protected(function):
+        """Requires signing in, reads the form and shows errors from the service as a page."""
 
-        async def endpunkt(request):
-            if not angemeldet(request):
-                return zurueck("/anmelden")
+        async def endpoint(request):
+            if not signed_in(request):
+                return redirect("/login")
             f = FormData()
             if request.method == "POST":
-                if int(request.headers.get("content-length", 0)) > GROESSTES_FOTO:
-                    return meldung(t("That file is too big, the limit is 20 MB."), 413)
-                werte = (await request.form()).multi_items()
-                f = FormData([(k, w if isinstance(w, str) else await w.read()) for k, w in werte])
+                if int(request.headers.get("content-length", 0)) > MAX_PHOTO_SIZE:
+                    return message_page(t("That file is too big, the limit is 20 MB."), 413)
+                values = (await request.form()).multi_items()
+                f = FormData([(k, w if isinstance(w, str) else await w.read()) for k, w in values])
             try:
-                return await run_in_threadpool(funktion, request, f)
-            except (NichtGefunden, Konflikt, Ungueltig, KeyError, ValueError) as fehler:
-                status = {NichtGefunden: 404, Konflikt: 409}.get(type(fehler), 400)
-                if request.headers.get("x-teil"):
-                    return PlainTextResponse(str(fehler), status)
-                return meldung(str(fehler), status)
+                return await run_in_threadpool(function, request, f)
+            except (NotFound, Conflict, InvalidInput, KeyError, ValueError) as error:
+                status = {NotFound: 404, Conflict: 409}.get(type(error), 400)
+                if request.headers.get("x-fragment"):
+                    return PlainTextResponse(str(error), status)
+                return message_page(str(error), status)
 
-        return endpunkt
+        return endpoint
 
-    # --- Anmeldung ---
+    # --- Sign-in ---
 
-    def anmelden(request):
+    def sign_in(request):
         try:
-            ziel, merken = oidc.beginnen()
-        except (httpx.HTTPError, AnmeldungFehlgeschlagen):
-            return meldung(t("The sign-in service can’t be reached right now."), 502)
+            target, pending = oidc.begin()
+        except (httpx.HTTPError, SignInFailed):
+            return message_page(t("The sign-in service can’t be reached right now."), 502)
         request.session.clear()
-        request.session["anmeldung"] = merken
-        return RedirectResponse(ziel, 303)
+        request.session["sign_in"] = pending
+        return RedirectResponse(target, 303)
 
-    def rueckkehr(request):
-        merken = request.session.pop("anmeldung", None)
-        if not merken or request.query_params.get("state") != merken["state"]:
-            return meldung(t("This sign-in has expired. Please start again."), 400, anmelden=True)
+    def login_callback(request):
+        pending = request.session.pop("sign_in", None)
+        if not pending or request.query_params.get("state") != pending["state"]:
+            return message_page(t("This sign-in has expired. Please start again."), 400, sign_in=True)
         try:
-            sub = oidc.abschliessen(request.query_params.get("code", ""), merken)
-        except (httpx.HTTPError, AnmeldungFehlgeschlagen):
-            return meldung(t("Signing in didn’t work. Please try again."), 400, anmelden=True)
-        if not nutzer or sub != nutzer:
-            return meldung(
+            sub = oidc.finish(request.query_params.get("code", ""), pending)
+        except (httpx.HTTPError, SignInFailed):
+            return message_page(t("Signing in didn’t work. Please try again."), 400, sign_in=True)
+        if not subject or sub != subject:
+            return message_page(
                 t(
                     "This account has no access here. Its ID is {id}."
-                    " To give it access, set OIDC_NUTZER to this ID.",
+                    " To give it access, set OIDC_SUBJECT to this ID.",
                     id=sub,
                 ),
                 403,
-                anmelden=True,
+                sign_in=True,
             )
         request.session.clear()
-        request.session["sitzung"] = store.sitzung_beginnen(sub, SITZUNGSDAUER)
-        return zurueck("/")
+        request.session["session"] = store.start_session(sub, SESSION_DURATION)
+        return redirect("/")
 
-    def abmelden(request):
-        store.sitzung_beenden(request.session.get("sitzung", ""))
+    def sign_out(request):
+        store.end_session(request.session.get("session", ""))
         request.session.clear()
-        return meldung(t("You’re signed out."), 200, anmelden=True)
+        return message_page(t("You’re signed out."), 200, sign_in=True)
 
-    # --- Kontakte ---
+    # --- Contacts ---
 
-    def auswahl(request) -> dict:
-        """Wer in der Liste steht: nach Suche, Kreis oder einer der festen Ansichten."""
+    def selection(request) -> dict:
+        """Who is in the list: by search, circle or one of the fixed views."""
         q = request.query_params
-        suche, kreis, art = q.get("suche", "").strip(), q.get("kreis", ""), q.get("ansicht", "")
-        if art == "ergaenzen":
-            titel, kontakte = t("To complete"), verwaltung.zu_ergaenzen()
-        elif art == "geburtstage":
-            titel, kontakte = t("Birthdays"), mit_kontakt(verwaltung.geburtstage(366))
+        search, circle, view = q.get("search", "").strip(), q.get("circle", ""), q.get("view", "")
+        if view == "to-complete":
+            title, contacts = t("To complete"), service.contacts_to_complete()
+        elif view == "birthdays":
+            title, contacts = t("Birthdays"), with_contact(service.upcoming_birthdays(366))
         else:
-            art, titel, kontakte = "", kreis or t("Everyone"), verwaltung.liste(suche)
-        if kreis:
-            kontakte = [k for k in kontakte if kreis in k["kreise"]]
-        if suche and art:
-            gefunden = {k["uid"] for k in verwaltung.liste(suche)}
-            kontakte = [k for k in kontakte if k["uid"] in gefunden]
-        gruppen = [("", kontakte)] if art else register(kontakte)
-        anhang = urlencode([(n, w) for n, w in (("ansicht", art), ("kreis", kreis), ("suche", suche)) if w])
+            view, title, contacts = "", circle or t("Everyone"), service.contacts(search)
+        if circle:
+            contacts = [k for k in contacts if circle in k["circles"]]
+        if search and view:
+            found = {k["uid"] for k in service.contacts(search)}
+            contacts = [k for k in contacts if k["uid"] in found]
+        groups = [("", contacts)] if view else by_letter(contacts)
+        query_string = urlencode(
+            [(n, w) for n, w in (("view", view), ("circle", circle), ("search", search)) if w]
+        )
         return {
-            "suche": suche,
-            "kreis": kreis,
-            "art": art,
-            "titel": titel,
-            "gruppen": gruppen,
-            "anzahl": len(kontakte),
-            "anhang": f"?{anhang}" if anhang else "",
+            "search": search,
+            "circle": circle,
+            "view": view,
+            "title": title,
+            "groups": groups,
+            "count": len(contacts),
+            "query_string": f"?{query_string}" if query_string else "",
         }
 
-    def mit_kontakt(geburtstage: list[dict]) -> list[dict]:
-        alle = {k["uid"]: k for k in verwaltung.liste()}
-        return [{**alle[g["uid"]], **g} for g in geburtstage]
+    def with_contact(birthdays: list[dict]) -> list[dict]:
+        everyone = {k["uid"]: k for k in service.contacts()}
+        return [{**everyone[g["uid"]], **g} for g in birthdays]
 
-    def start(request, _):
-        kreis = request.query_params.get("kreis", "")
-        offen = verwaltung.zu_ergaenzen()
-        return ansicht(
+    def today(request, _):
+        circle = request.query_params.get("circle", "")
+        incomplete = service.contacts_to_complete()
+        return view(
             "today.html",
-            "heute",
-            offen=offen[:2],
-            mehr_offen=len(offen) > 2,
-            vorschlaege=verwaltung.herkunft(4),
-            geburtstage=mit_kontakt(verwaltung.geburtstage(60))[:5],
-            kontakte=[k for k in verwaltung.liste() if not kreis or kreis in k["kreise"]],
-            kreis=kreis,
-            hinweis=hinweis(request),
+            "today",
+            incomplete=incomplete[:2],
+            more_incomplete=len(incomplete) > 2,
+            suggestions=service.how_met_suggestions(4),
+            birthdays=with_contact(service.upcoming_birthdays(60))[:5],
+            contacts=[k for k in service.contacts() if not circle or circle in k["circles"]],
+            circle=circle,
+            notice=notice(request),
         )
 
-    def menschen(request, _):
-        return ansicht("people.html", "menschen", k=None, w=auswahl(request), hinweis=hinweis(request))
+    def people(request, _):
+        return view("people.html", "people", k=None, w=selection(request), notice=notice(request))
 
-    def personendaten(uid: str) -> dict:
-        k = verwaltung.kontakt(uid)
-        andere = [a for a in verwaltung.liste() if a["uid"] != uid]
+    def person_data(uid: str) -> dict:
+        k = service.contact(uid)
+        others = [a for a in service.contacts() if a["uid"] != uid]
         return {
             "k": k,
-            "andere": andere,
-            "umfeld": umfeld(k["beziehungen"], {a["uid"]: a for a in andere}),
-            "artengruppen": artengruppen(),
-            "eintragsarten": EINTRAGSARTEN,
-            "verlauf": verwaltung.verlauf(uid, 10),
+            "others": others,
+            "surroundings": grouped_relationships(k["relationships"], {a["uid"]: a for a in others}),
+            "kind_groups": kind_groups(),
+            "entry_kinds": ENTRY_KINDS,
+            "history": service.history(uid, 10),
         }
 
-    def kontakt(request, _):
-        werte = personendaten(uid_aus(request.path_params["uid"]))
-        if request.headers.get("x-teil") == "person":
-            return seite("person.html", hinweis=None, **werte)
-        return ansicht("people.html", "menschen", w=auswahl(request), hinweis=hinweis(request), **werte)
+    def contact(request, _):
+        values = person_data(uid_from(request.path_params["uid"]))
+        if request.headers.get("x-fragment") == "person":
+            return page("person.html", notice=None, **values)
+        return view("people.html", "people", w=selection(request), notice=notice(request), **values)
 
-    def feld(request, f):
-        """Ein Wert, der direkt auf der Seite geändert wurde. Antwortet mit der neuen Personenansicht."""
-        uid = uid_aus(request.path_params["uid"])
-        neu = formular.einzeln(verwaltung.kontakt(uid), f.get("feld", ""), f.get("nr", ""), f.get("wert", ""))
+    def set_field(request, f):
+        """A value changed right on the page. Responds with the new person view."""
+        uid = uid_from(request.path_params["uid"])
+        new = forms.single_value(
+            service.contact(uid), f.get("field", ""), f.get("index", ""), f.get("value", "")
+        )
         try:
-            verwaltung.aendern(uid, neu, f["stand"], WER)
-        except (Ungueltig, Konflikt) as fehler:
-            return PlainTextResponse(str(fehler), 409 if isinstance(fehler, Konflikt) else 400)
-        return seite("person.html", hinweis=None, **personendaten(uid))
+            service.update(uid, new, f["version"], ACTOR)
+        except (InvalidInput, Conflict) as error:
+            return PlainTextResponse(str(error), 409 if isinstance(error, Conflict) else 400)
+        return page("person.html", notice=None, **person_data(uid))
 
-    def eintrag(request, f):
-        uid = uid_aus(request.path_params["uid"])
-        art, angaben, nummer = formular.eintrag(f)
-        verwaltung.eintrag_setzen(uid, art, angaben, WER, nummer, f.get("stand"))
-        return zurueck(f"/kontakt/{kennung(uid)}")
+    def set_entry(request, f):
+        uid = uid_from(request.path_params["uid"])
+        kind, details, number = forms.entry(f)
+        service.set_entry(uid, kind, details, ACTOR, number, f.get("version"))
+        return redirect(f"/contacts/{slug(uid)}")
 
-    def eintrag_weg(request, _):
-        uid = uid_aus(request.path_params["uid"])
-        verwaltung.eintrag_entfernen(uid, request.path_params["nummer"], WER)
-        return zurueck(f"/kontakt/{kennung(uid)}")
+    def delete_entry(request, _):
+        uid = uid_from(request.path_params["uid"])
+        service.remove_entry(uid, request.path_params["number"], ACTOR)
+        return redirect(f"/contacts/{slug(uid)}")
 
-    def ergaenzen(request, f):
-        uid = uid_aus(request.path_params["uid"])
-        name = verwaltung.kontakt(uid)["name"]
-        woher = next((w for w in map(str.strip, f.getlist("kennengelernt")) if w), "")
-        if f.get("ueberspringen") == "ja":
-            verwaltung.aendern(uid, {"uebersprungen": True}, f["stand"], WER)
-            melden(request, t("You won’t be asked about {name} again.", name=name))
-        elif woher:
-            verwaltung.aendern(uid, {"kennengelernt": woher}, f["stand"], WER)
-            melden(request, t("Saved: {name}, {text}.", name=name, text=woher))
-        return zurueck("/")
+    def complete(request, f):
+        uid = uid_from(request.path_params["uid"])
+        name = service.contact(uid)["name"]
+        how_met = next((w for w in map(str.strip, f.getlist("how_met")) if w), "")
+        if f.get("skip") == "yes":
+            service.update(uid, {"skipped": True}, f["version"], ACTOR)
+            flash(request, t("You won’t be asked about {name} again.", name=name))
+        elif how_met:
+            service.update(uid, {"how_met": how_met}, f["version"], ACTOR)
+            flash(request, t("Saved: {name}, {text}.", name=name, text=how_met))
+        return redirect("/")
 
-    def netz(request, _):
-        daten = verwaltung.netz()
-        personen = daten["personen"] + daten["allein"]
-        platz = {p["uid"]: n for n, p in enumerate(personen)}
-        bekannt = uid_aus(request.query_params.get("person", ""))
-        gewaehlt = bekannt if bekannt in platz else None
-        kurz = rufnamen(personen)
-        knoten = [
+    def network(request, _):
+        data = service.network()
+        people = data["people"] + data["alone"]
+        index = {p["uid"]: n for n, p in enumerate(people)}
+        requested = uid_from(request.query_params.get("person", ""))
+        selected = requested if requested in index else None
+        short = short_names(people)
+        nodes = [
             {
                 "name": p["name"],
-                "kurz": kurz[p["uid"]],
-                "nachname": p["nachname"],
-                "initialen": initialen(p),
-                "farbe": farbe(p),
-                "geschlecht": p["geschlecht"],
-                "kreise": p["kreise"],
-                "foto": p["foto"],
-                "pfad": f"/kontakt/{kennung(p['uid'])}",
-                "kennung": kennung(p["uid"]),
+                "short": short[p["uid"]],
+                "last_name": p["last_name"],
+                "initials": initials(p),
+                "color": color(p),
+                "gender": p["gender"],
+                "circles": p["circles"],
+                "photo": p["photo"],
+                "path": f"/contacts/{slug(p['uid'])}",
+                "slug": slug(p["uid"]),
                 "uid": p["uid"],
             }
-            for p in personen
+            for p in people
         ]
-        umgebung = {p["uid"]: [] for p in daten["personen"]}
-        for k in daten["kanten"]:
-            umgebung[k["a"]].append((k["b_ist"], personen[platz[k["b"]]]))
-            umgebung[k["b"]].append((k["a_ist"], personen[platz[k["a"]]]))
-        gruppen = [(t(titel), arten) for titel, arten in GRUPPEN]
-        vorhanden = {k["art"] for k in daten["kanten"]}
-        return ansicht(
+        neighbors = {p["uid"]: [] for p in data["people"]}
+        for k in data["edges"]:
+            neighbors[k["a"]].append((k["b_is"], people[index[k["b"]]]))
+            neighbors[k["b"]].append((k["a_is"], people[index[k["a"]]]))
+        groups = [(t(title), kinds) for title, kinds in GROUPS]
+        existing = {k["kind"] for k in data["edges"]}
+        return view(
             "network.html",
-            "netz",
-            netz={
-                "knoten": knoten,
-                "kanten": [{**k, "a": platz[k["a"]], "b": platz[k["b"]]} for k in daten["kanten"]],
-                "gewaehlt": platz.get(gewaehlt),
-                "arten": {
-                    art: {
-                        "gegen": bez.gegenrichtung(art),
-                        "satz": t(SAETZE.get(art, SATZ)),
-                        "namen": {g: bez.wort(art, g) for g in ("", "m", "w")},
+            "network",
+            network={
+                "nodes": nodes,
+                "edges": [{**k, "a": index[k["a"]], "b": index[k["b"]]} for k in data["edges"]],
+                "selected": index.get(selected),
+                "kinds": {
+                    kind: {
+                        "inverse": rel.inverse(kind),
+                        "sentence": t(SENTENCES.get(kind, SENTENCE)),
+                        "names": {g: rel.word(kind, g) for g in ("", "m", "f")},
                     }
-                    for art in bez.ARTEN
+                    for kind in rel.KINDS
                 },
-                "gruppen": [{"titel": titel, "arten": arten} for titel, arten in gruppen],
-                "texte": {name: t(text) for name, text in NETZTEXTE.items()},
+                "groups": [{"title": title, "kinds": kinds} for title, kinds in groups],
+                "texts": {name: t(text) for name, text in NETWORK_TEXTS.items()},
             },
-            filter=[(n, titel) for n, (titel, arten) in enumerate(gruppen) if vorhanden & set(arten)],
-            liste=[(p, umgebung[p["uid"]]) for p in daten["personen"]],
-            allein=daten["allein"],
-            hinweis=None,
-            **(personendaten(gewaehlt) if gewaehlt else {"k": None}),
+            filter=[(n, title) for n, (title, kinds) in enumerate(groups) if existing & set(kinds)],
+            items=[(p, neighbors[p["uid"]]) for p in data["people"]],
+            alone=data["alone"],
+            notice=None,
+            **(person_data(selected) if selected else {"k": None}),
         )
 
-    def formularseite(k: dict | None, eingabe: dict, status: int = 200, fehler: str = "", anders=()):
-        gewaehlt = eingabe["kreise"]
-        kreise = [name for name, _ in verwaltung.kreise()]
-        return ansicht(
+    def form_page(k: dict | None, entered: dict, status: int = 200, error: str = "", changed=()):
+        selected = entered["circles"]
+        circles = [name for name, _ in service.circles()]
+        return view(
             "edit.html",
-            "menschen",
+            "people",
             status,
-            kreise=kreise + [k for k in gewaehlt if k not in kreise],
+            circles=circles + [k for k in selected if k not in circles],
             k=k,
-            e=eingabe,
-            fehler=fehler,
-            anders=anders,
-            monate=list(enumerate(map(t, MONATE), 1)),
-            geschlechter=[(wert, t(name)) for wert, name in GESCHLECHTER.items()],
-            labels=[t(TYP_ZU_LABEL[typ]) for typ in ("cell", "home", "work", "fax")],
-            dienste=[t("Website"), "Signal", "Telegram", "Threema", "WhatsApp", "Matrix", "Instagram"],
-            personen=[p for p in verwaltung.liste() if not k or p["uid"] != k["uid"]],
+            e=entered,
+            error=error,
+            changed=changed,
+            months=list(enumerate(map(t, MONTHS), 1)),
+            genders=[(value, t(name)) for value, name in GENDERS.items()],
+            labels=[t(TYPE_TO_LABEL[vcard_type]) for vcard_type in ("cell", "home", "work", "fax")],
+            services=[t("Website"), "Signal", "Telegram", "Threema", "WhatsApp", "Matrix", "Instagram"],
+            people=[p for p in service.contacts() if not k or p["uid"] != k["uid"]],
         )
 
-    def neu(request, f):
+    def new(request, f):
         if request.method == "GET":
-            return formularseite(None, formular.LEER)
-        eingabe = formular.aus_formular(f)
+            return form_page(None, forms.EMPTY)
+        entered = forms.from_form(f)
         try:
-            uid = verwaltung.anlegen(formular.felder(eingabe), WER)
-        except Ungueltig as fehler:
-            return formularseite(None, eingabe, 400, str(fehler))
-        melden(request, t("Contact added."))
-        return zurueck(f"/kontakt/{kennung(uid)}")
+            uid = service.create(forms.fields(entered), ACTOR)
+        except InvalidInput as error:
+            return form_page(None, entered, 400, str(error))
+        flash(request, t("Contact added."))
+        return redirect(f"/contacts/{slug(uid)}")
 
-    def bearbeiten(request, f):
-        uid = uid_aus(request.path_params["uid"])
-        k = verwaltung.kontakt(uid)
+    def edit(request, f):
+        uid = uid_from(request.path_params["uid"])
+        k = service.contact(uid)
         if request.method == "GET":
-            return formularseite(k, formular.aus_kontakt(k))
-        eingabe = formular.aus_formular(f)
+            return form_page(k, forms.from_contact(k))
+        entered = forms.from_form(f)
         try:
-            felder = formular.felder(eingabe)
-            verwaltung.aendern(uid, felder, f["stand"], WER)
-        except Ungueltig as fehler:
-            # Der alte Stand bleibt im Formular, sonst fiele eine Änderung von woanders nicht mehr auf.
-            return formularseite({**k, "stand": f["stand"]}, eingabe, 400, str(fehler))
-        except Konflikt:
-            k = verwaltung.kontakt(uid)
-            anders = [
-                (t(BEZEICHNUNGEN[x]), als_text(x, k["ueber_name"] if x == "kennengelernt_ueber" else k[x]))
-                for x in felder
-                if k[x] != felder[x]
+            fields = forms.fields(entered)
+            service.update(uid, fields, f["version"], ACTOR)
+        except InvalidInput as error:
+            # The old version stays in the form, otherwise a change from elsewhere would go unnoticed.
+            return form_page({**k, "version": f["version"]}, entered, 400, str(error))
+        except Conflict:
+            k = service.contact(uid)
+            changed = [
+                (t(FIELD_LABELS[x]), display_value(x, k["met_through_name"] if x == "met_through" else k[x]))
+                for x in fields
+                if k[x] != fields[x]
             ]
-            return formularseite(k, eingabe, 409, anders=anders)
-        melden(request, t("Saved."))
-        return zurueck(f"/kontakt/{kennung(uid)}")
+            return form_page(k, entered, 409, changed=changed)
+        flash(request, t("Saved."))
+        return redirect(f"/contacts/{slug(uid)}")
 
-    def loeschen(request, _):
-        uid = uid_aus(request.path_params["uid"])
-        name = verwaltung.kontakt(uid)["name"]
-        verwaltung.loeschen(uid, WER)
-        melden(request, t("{name} has been deleted.", name=name), rueckgaengig=True)
-        return zurueck("/menschen")
+    def delete(request, _):
+        uid = uid_from(request.path_params["uid"])
+        name = service.contact(uid)["name"]
+        service.delete(uid, ACTOR)
+        flash(request, t("{name} has been deleted.", name=name), can_undo=True)
+        return redirect("/people")
 
-    def foto_setzen(request, f):
-        uid = uid_aus(request.path_params["uid"])
-        if f.get("entfernen") == "ja":
-            verwaltung.foto_setzen(uid, None, WER)
-            melden(request, t("Photo removed."))
+    def set_photo(request, f):
+        uid = uid_from(request.path_params["uid"])
+        if f.get("remove") == "yes":
+            service.set_photo(uid, None, ACTOR)
+            flash(request, t("Photo removed."))
         else:
-            bild = f.get("foto")
-            verwaltung.foto_setzen(uid, bild if isinstance(bild, bytes) else b"", WER)
-            melden(request, t("Photo saved."))
-        return zurueck(f"/kontakt/{kennung(uid)}")
+            image = f.get("photo")
+            service.set_photo(uid, image if isinstance(image, bytes) else b"", ACTOR)
+            flash(request, t("Photo saved."))
+        return redirect(f"/contacts/{slug(uid)}")
 
-    def beziehung_neu(request, f):
-        uid = uid_aus(request.path_params["uid"])
-        verwaltung.beziehung_setzen(f["person"], f["art"], uid, WER)
-        return zurueck(f"/kontakt/{kennung(uid)}#beziehungen")
+    def add_relationship(request, f):
+        uid = uid_from(request.path_params["uid"])
+        service.set_relationship(f["person"], f["kind"], uid, ACTOR)
+        return redirect(f"/contacts/{slug(uid)}#relationships")
 
-    def beziehung_weg(request, _):
-        verwaltung.beziehung_entfernen(request.path_params["nummer"], WER)
-        return zurueck(f"/kontakt/{request.path_params['uid']}#beziehungen")
+    def delete_relationship(request, _):
+        service.remove_relationship(request.path_params["number"], ACTOR)
+        return redirect(f"/contacts/{request.path_params['uid']}#relationships")
 
-    def foto(request, _):
-        bild = verwaltung.foto(uid_aus(request.path_params["uid"])) or b""
-        art = bildart(bild)
-        return Response(bild, media_type=art) if art else PlainTextResponse(t("No photo"), 404)
+    def photo(request, _):
+        image = service.photo(uid_from(request.path_params["uid"])) or b""
+        media_type = image_type(image)
+        return Response(image, media_type=media_type) if media_type else PlainTextResponse(t("No photo"), 404)
 
-    # --- Verlauf, Zugänge, Export ---
+    # --- History, devices, export ---
 
-    def verlauf(request, _):
-        return ansicht(
+    def history(request, _):
+        return view(
             "history.html",
-            "verlauf",
-            tage=nach_tagen(verwaltung.verlauf()),
-            vorhanden={k["uid"] for k in verwaltung.liste()},
-            hinweis=hinweis(request),
+            "history",
+            days=by_day(service.history()),
+            existing={k["uid"] for k in service.contacts()},
+            notice=notice(request),
         )
 
-    def wiederherstellen(request, _):
-        verwaltung.wiederherstellen(request.path_params["nummer"], WER)
-        melden(request, t("Change undone."))
-        return zurueck("/verlauf")
+    def restore(request, _):
+        service.restore(request.path_params["number"], ACTOR)
+        flash(request, t("Change undone."))
+        return redirect("/history")
 
-    def zugangsseite(request, neu: dict | None = None):
-        return ansicht(
+    def devices_page(request, new: dict | None = None):
+        return view(
             "devices.html",
-            "zugaenge",
-            zugaenge=store.schluessel(),
-            neu=neu,
+            "devices",
+            devices=store.list_keys(),
+            new=new,
             origin=origin,
-            benutzer=BENUTZER,
-            sprachen=namen(),
-            hinweis=hinweis(request),
+            username=USER,
+            languages=names(),
+            notice=notice(request),
         )
 
-    def zugaenge(request, f):
+    def devices(request, f):
         if request.method == "GET":
-            return zugangsseite(request)
+            return devices_page(request)
         name = " ".join(f.get("name", "").split())[:60]
-        if not name or f.get("art") not in ("dav", "api", "api-lesen"):
-            raise Ungueltig(t("Please enter a name."))
-        return zugangsseite(
-            request, {"name": name, "art": f["art"], "klartext": store.schluessel_anlegen(name, f["art"])}
+        if not name or f.get("kind") not in ("dav", "api", "api-read"):
+            raise InvalidInput(t("Please enter a name."))
+        return devices_page(
+            request, {"name": name, "kind": f["kind"], "secret": store.create_key(name, f["kind"])}
         )
 
-    def widerrufen(request, _):
-        store.schluessel_widerrufen(request.path_params["nummer"])
-        melden(request, t("Access revoked."))
-        return zurueck("/zugaenge")
+    def revoke(request, _):
+        store.revoke_key(request.path_params["number"])
+        flash(request, t("Access revoked."))
+        return redirect("/devices")
 
-    def sprache_setzen(request, f):
-        verwaltung.sprache_setzen(f.get("sprache", ""))
-        melden(request, t("The language is now English."))
-        return zurueck("/zugaenge")
+    def set_language(request, f):
+        service.set_language(f.get("language", ""))
+        flash(request, t("The language is now English."))
+        return redirect("/devices")
 
     def export(request):
-        art, _, token = request.headers.get("Authorization", "").partition(" ")
-        erlaubt = angemeldet(request) or (art.lower() == "bearer" and pruefer.pruefen(token))
-        if not erlaubt:
-            return zurueck("/anmelden")
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        allowed = signed_in(request) or (scheme.lower() == "bearer" and verifier.check(token))
+        if not allowed:
+            return redirect("/login")
         name = f"peoplebase-{date.today():%Y-%m-%d}.zip"
         return Response(
-            verwaltung.export(),
+            service.export(),
             media_type="application/zip",
             headers={"Content-Disposition": f'attachment; filename="{name}"'},
         )
 
-    uid = "/kontakt/{uid}"
+    contact_url = "/contacts/{uid}"
     return [
-        Mount("/statisch", StaticFiles(directory=Path(__file__).parent / "static")),
-        Route("/anmelden", anmelden),
-        Route("/anmelden/zurueck", rueckkehr),
-        Route("/abmelden", abmelden, methods=["POST"]),
-        Route("/", geschuetzt(start)),
-        Route("/neu", geschuetzt(neu), methods=["GET", "POST"]),
-        Route("/menschen", geschuetzt(menschen)),
-        Route("/netz", geschuetzt(netz)),
-        Route(uid, geschuetzt(kontakt)),
-        Route(uid + "/feld", geschuetzt(feld), methods=["POST"]),
-        Route(uid + "/eintrag", geschuetzt(eintrag), methods=["POST"]),
-        Route(uid + "/eintrag/{nummer:int}/entfernen", geschuetzt(eintrag_weg), methods=["POST"]),
-        Route(uid + "/ergaenzen", geschuetzt(ergaenzen), methods=["POST"]),
-        Route(uid + "/bearbeiten", geschuetzt(bearbeiten), methods=["GET", "POST"]),
-        Route(uid + "/loeschen", geschuetzt(loeschen), methods=["POST"]),
-        Route(uid + "/foto", geschuetzt(foto)),
-        Route(uid + "/foto", geschuetzt(foto_setzen), methods=["POST"]),
-        Route(uid + "/beziehung", geschuetzt(beziehung_neu), methods=["POST"]),
-        Route(uid + "/beziehung/{nummer:int}/entfernen", geschuetzt(beziehung_weg), methods=["POST"]),
-        Route("/verlauf", geschuetzt(verlauf)),
-        Route("/verlauf/{nummer:int}/wiederherstellen", geschuetzt(wiederherstellen), methods=["POST"]),
-        Route("/zugaenge", geschuetzt(zugaenge), methods=["GET", "POST"]),
-        Route("/zugaenge/{nummer:int}/widerrufen", geschuetzt(widerrufen), methods=["POST"]),
-        Route("/sprache", geschuetzt(sprache_setzen), methods=["POST"]),
+        Mount("/static", StaticFiles(directory=Path(__file__).parent / "static")),
+        Route("/login", sign_in),
+        Route("/login/callback", login_callback),
+        Route("/logout", sign_out, methods=["POST"]),
+        Route("/", protected(today)),
+        Route("/new", protected(new), methods=["GET", "POST"]),
+        Route("/people", protected(people)),
+        Route("/network", protected(network)),
+        Route(contact_url, protected(contact)),
+        Route(contact_url + "/field", protected(set_field), methods=["POST"]),
+        Route(contact_url + "/entries", protected(set_entry), methods=["POST"]),
+        Route(contact_url + "/entries/{number:int}/delete", protected(delete_entry), methods=["POST"]),
+        Route(contact_url + "/complete", protected(complete), methods=["POST"]),
+        Route(contact_url + "/edit", protected(edit), methods=["GET", "POST"]),
+        Route(contact_url + "/delete", protected(delete), methods=["POST"]),
+        Route(contact_url + "/photo", protected(photo)),
+        Route(contact_url + "/photo", protected(set_photo), methods=["POST"]),
+        Route(contact_url + "/relationships", protected(add_relationship), methods=["POST"]),
+        Route(
+            contact_url + "/relationships/{number:int}/delete",
+            protected(delete_relationship),
+            methods=["POST"],
+        ),
+        Route("/history", protected(history)),
+        Route("/history/{number:int}/restore", protected(restore), methods=["POST"]),
+        Route("/devices", protected(devices), methods=["GET", "POST"]),
+        Route("/devices/{number:int}/revoke", protected(revoke), methods=["POST"]),
+        Route("/language", protected(set_language), methods=["POST"]),
         Route("/export", export),
     ]

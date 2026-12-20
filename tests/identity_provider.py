@@ -1,4 +1,4 @@
-"""Ein kleiner OpenID-Connect-Anbieter für Tests, der sich wie Authentik verhält."""
+"""A small OpenID Connect provider for tests that behaves like Authentik."""
 
 import base64
 import hashlib
@@ -13,14 +13,14 @@ from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
 
-class Anmeldedienst:
-    client_id, client_secret = "peoplebase", "geheim"
+class IdentityProvider:
+    client_id, client_secret = "peoplebase", "secret"
 
-    def __init__(self, adresse):
-        self.adresse = adresse
-        self.issuer = adresse + "/application/o/peoplebase/"
-        self.schluessel = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        self.sub = "ich-selbst"
+    def __init__(self, address):
+        self.address = address
+        self.issuer = address + "/application/o/peoplebase/"
+        self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        self.sub = "the-owner"
         self.codes = {}
         self.app = Starlette(
             routes=[
@@ -31,25 +31,25 @@ class Anmeldedienst:
             ]
         )
 
-    def unterschreiben(self, schluessel=None, **angaben):
-        jetzt = int(time.time())
-        daten = {"iss": self.issuer, "aud": self.client_id, "sub": self.sub, "iat": jetzt, "exp": jetzt + 300}
-        daten |= angaben
-        return jwt.encode(daten, schluessel or self.schluessel, algorithm="RS256", headers={"kid": "k1"})
+    def sign(self, key=None, **extra):
+        now = int(time.time())
+        claims = {"iss": self.issuer, "aud": self.client_id, "sub": self.sub, "iat": now, "exp": now + 300}
+        claims |= extra
+        return jwt.encode(claims, key or self.key, algorithm="RS256", headers={"kid": "k1"})
 
     async def discovery(self, _):
         return JSONResponse(
             {
                 "issuer": self.issuer,
-                "authorization_endpoint": self.adresse + "/authorize",
-                "token_endpoint": self.adresse + "/token",
-                "jwks_uri": self.adresse + "/jwks",
+                "authorization_endpoint": self.address + "/authorize",
+                "token_endpoint": self.address + "/token",
+                "jwks_uri": self.address + "/jwks",
             }
         )
 
     async def jwks(self, _):
-        oeffentlich = jwt.algorithms.RSAAlgorithm.to_jwk(self.schluessel.public_key(), as_dict=True)
-        return JSONResponse({"keys": [{**oeffentlich, "kid": "k1", "use": "sig", "alg": "RS256"}]})
+        public = jwt.algorithms.RSAAlgorithm.to_jwk(self.key.public_key(), as_dict=True)
+        return JSONResponse({"keys": [{**public, "kid": "k1", "use": "sig", "alg": "RS256"}]})
 
     async def authorize(self, request):
         q = request.query_params
@@ -60,23 +60,23 @@ class Anmeldedienst:
 
     async def token(self, request):
         f = await request.form()
-        zugang = base64.b64decode(request.headers["Authorization"].split()[1]).decode()
-        challenge, nonce, ziel = self.codes.pop(f["code"], ("", "", ""))
-        probe = (
+        credentials = base64.b64decode(request.headers["Authorization"].split()[1]).decode()
+        challenge, nonce, target = self.codes.pop(f["code"], ("", "", ""))
+        check = (
             base64.urlsafe_b64encode(hashlib.sha256(f["code_verifier"].encode()).digest())
             .decode()
             .rstrip("=")
         )
         if (
-            zugang != f"{self.client_id}:{self.client_secret}"
-            or probe != challenge
-            or f["redirect_uri"] != ziel
+            credentials != f"{self.client_id}:{self.client_secret}"
+            or check != challenge
+            or f["redirect_uri"] != target
         ):
             return JSONResponse({"error": "invalid_grant"}, 400)
         return JSONResponse(
             {
-                "access_token": self.unterschreiben(),
+                "access_token": self.sign(),
                 "token_type": "Bearer",
-                "id_token": self.unterschreiben(nonce=nonce, at_hash="x"),
+                "id_token": self.sign(nonce=nonce, at_hash="x"),
             }
         )

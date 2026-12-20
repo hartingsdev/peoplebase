@@ -1,4 +1,4 @@
-"""SQLite-Speicher für alles, was nicht in eine vCard gehört."""
+"""SQLite store for everything that doesn't belong in a vCard."""
 
 import hashlib
 import json
@@ -8,108 +8,110 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import i18n as sprache
+from . import i18n
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS schluessel (
+CREATE TABLE IF NOT EXISTS access_key (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
-    art TEXT NOT NULL CHECK (art IN ('dav', 'api', 'api-lesen')),
+    kind TEXT NOT NULL CHECK (kind IN ('dav', 'api', 'api-read')),
     hash TEXT NOT NULL UNIQUE,
-    angelegt TEXT NOT NULL,
-    zuletzt TEXT,
-    widerrufen TEXT
+    created TEXT NOT NULL,
+    last_used TEXT,
+    revoked TEXT
 );
-CREATE TABLE IF NOT EXISTS verlauf (
+CREATE TABLE IF NOT EXISTS history (
     id INTEGER PRIMARY KEY,
-    zeit TEXT NOT NULL,
-    wer TEXT NOT NULL,
-    art TEXT NOT NULL,
+    time TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    kind TEXT NOT NULL,
     uid TEXT NOT NULL,
-    vorher TEXT,
-    nachher TEXT
+    before TEXT,
+    after TEXT
 );
-CREATE INDEX IF NOT EXISTS verlauf_uid ON verlauf (uid);
-CREATE TABLE IF NOT EXISTS sitzung (
+CREATE INDEX IF NOT EXISTS history_uid ON history (uid);
+CREATE TABLE IF NOT EXISTS session (
     hash TEXT PRIMARY KEY,
     sub TEXT NOT NULL,
-    bis TEXT NOT NULL
+    expires TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS einstellung (name TEXT PRIMARY KEY, wert TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS zusatz (uid TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS eintrag (
+CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS extras (uid TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS entry (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     uid TEXT NOT NULL,
-    art TEXT NOT NULL,
-    titel TEXT NOT NULL,
-    datum TEXT NOT NULL,
-    wert TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    date TEXT NOT NULL,
+    value TEXT NOT NULL,
     text TEXT NOT NULL,
-    erledigt INTEGER NOT NULL
+    done INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS eintrag_uid ON eintrag (uid);
-CREATE TABLE IF NOT EXISTS beziehung (
+CREATE INDEX IF NOT EXISTS entry_uid ON entry (uid);
+CREATE TABLE IF NOT EXISTS relationship (
     id INTEGER PRIMARY KEY,
     a TEXT NOT NULL,
-    art TEXT NOT NULL,
+    kind TEXT NOT NULL,
     b TEXT NOT NULL,
-    UNIQUE (a, art, b),
+    UNIQUE (a, kind, b),
     CHECK (a <> b)
 );
 """
 
-# So steht im Verlauf, wer etwas geändert hat, wenn es kein Gerät und kein Schlüssel war.
-# Übersetzt wird erst bei der Anzeige, vorhandene Einträge behalten diese Namen.
-WEBOBERFLAECHE = "Weboberfläche"
-KI = "KI (OAuth)"
+# Who changed something, for the history, if it was neither a device nor a key.
+# Translated only when shown.
+BROWSER = "Browser"
+AI = "AI (OAuth)"
 
 
-def jetzt() -> str:
+def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def _hash(klartext: str) -> str:
-    # Die Schlüssel sind zufällig und lang, ein langsames Passwortverfahren bringt hier nichts.
-    return hashlib.sha256(klartext.encode()).hexdigest()
+def _hash(secret: str) -> str:
+    # The keys are random and long, so a slow password hash wouldn't help.
+    return hashlib.sha256(secret.encode()).hexdigest()
 
 
-# Einzelne Angaben zu einer Person. Für jede gibt es eine Spalte, neue entstehen beim Start.
-LEER = {
-    "kennengelernt": "",
-    "kennengelernt_am": "",
-    "kennengelernt_ort": "",
-    "kennengelernt_ueber": "",
-    "essen": "",
-    "geschlecht": "",
-    "verstorben": False,
-    "todestag": "",
-    "uebersprungen": False,
+# Single details about a person. Each one has a column, new ones are added at start.
+NO_EXTRAS = {
+    "how_met": "",
+    "met_on": "",
+    "met_place": "",
+    "met_through": "",
+    "food": "",
+    "gender": "",
+    "deceased": False,
+    "death_date": "",
+    "skipped": False,
 }
 
 
-def als_json(wert) -> str:
-    return json.dumps(wert, ensure_ascii=False, sort_keys=True)
+def to_json(value) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
 class Store:
-    def __init__(self, ordner: Path):
-        ordner.mkdir(parents=True, exist_ok=True)
-        self.datei = ordner / "peoplebase.sqlite"
+    def __init__(self, folder: Path):
+        folder.mkdir(parents=True, exist_ok=True)
+        self.file = folder / "peoplebase.sqlite"
         with self.db() as db:
             db.executescript(SCHEMA)
-            vorhanden = {z["name"] for z in db.execute("PRAGMA table_info(zusatz)")}
-            for spalte, leer in LEER.items():
-                if spalte not in vorhanden:
-                    typ = (
-                        "INTEGER NOT NULL DEFAULT 0" if isinstance(leer, bool) else "TEXT NOT NULL DEFAULT ''"
+            existing = {z["name"] for z in db.execute("PRAGMA table_info(extras)")}
+            for column, default in NO_EXTRAS.items():
+                if column not in existing:
+                    column_type = (
+                        "INTEGER NOT NULL DEFAULT 0"
+                        if isinstance(default, bool)
+                        else "TEXT NOT NULL DEFAULT ''"
                     )
-                    db.execute(f"ALTER TABLE zusatz ADD COLUMN {spalte} {typ}")
-            gemerkt = db.execute("SELECT wert FROM einstellung WHERE name = 'sprache'").fetchone()
-        sprache.waehlen(gemerkt["wert"] if gemerkt else sprache.STANDARD)
+                    db.execute(f"ALTER TABLE extras ADD COLUMN {column} {column_type}")
+            saved = db.execute("SELECT value FROM setting WHERE name = 'language'").fetchone()
+        i18n.select_language(saved["value"] if saved else i18n.DEFAULT)
 
     @contextmanager
     def db(self):
-        db = sqlite3.connect(self.datei, timeout=10)
+        db = sqlite3.connect(self.file, timeout=10)
         db.row_factory = sqlite3.Row
         try:
             with db:
@@ -117,181 +119,183 @@ class Store:
         finally:
             db.close()
 
-    def sprache_setzen(self, kuerzel: str) -> None:
+    def set_language(self, code: str) -> None:
         with self.db() as db:
-            db.execute("INSERT OR REPLACE INTO einstellung VALUES ('sprache', ?)", (kuerzel,))
-        sprache.waehlen(kuerzel)
+            db.execute("INSERT OR REPLACE INTO setting VALUES ('language', ?)", (code,))
+        i18n.select_language(code)
 
-    # --- Schlüssel ---
+    # --- Keys ---
 
-    def schluessel_anlegen(self, name: str, art: str) -> str:
-        """Legt einen Schlüssel an und gibt ihn einmalig im Klartext zurück."""
-        if art == "dav":
-            zeichen = "abcdefghijkmnpqrstuvwxyz23456789"  # ohne leicht verwechselbare
-            klartext = "-".join("".join(secrets.choice(zeichen) for _ in range(5)) for _ in range(4))
+    def create_key(self, name: str, kind: str) -> str:
+        """Creates a key and returns it in plain text, only this once."""
+        if kind == "dav":
+            alphabet = "abcdefghijkmnpqrstuvwxyz23456789"  # without characters that are easily mixed up
+            secret = "-".join("".join(secrets.choice(alphabet) for _ in range(5)) for _ in range(4))
         else:
-            klartext = "pb_" + secrets.token_urlsafe(32)
+            secret = "pb_" + secrets.token_urlsafe(32)
         with self.db() as db:
             db.execute(
-                "INSERT INTO schluessel (name, art, hash, angelegt) VALUES (?, ?, ?, ?)",
-                (name, art, _hash(klartext), jetzt()),
+                "INSERT INTO access_key (name, kind, hash, created) VALUES (?, ?, ?, ?)",
+                (name, kind, _hash(secret), now()),
             )
-        return klartext
+        return secret
 
-    def schluessel_pruefen(self, klartext: str, *arten: str) -> dict | None:
+    def check_key(self, secret: str, *kinds: str) -> dict | None:
         with self.db() as db:
-            zeile = db.execute(
-                "SELECT * FROM schluessel WHERE hash = ? AND widerrufen IS NULL", (_hash(klartext),)
+            row = db.execute(
+                "SELECT * FROM access_key WHERE hash = ? AND revoked IS NULL", (_hash(secret),)
             ).fetchone()
-            if zeile is None or zeile["art"] not in arten:
+            if row is None or row["kind"] not in kinds:
                 return None
-            vor_einer_stunde = (datetime.now(UTC) - timedelta(hours=1)).isoformat(timespec="seconds")
-            if (zeile["zuletzt"] or "") < vor_einer_stunde:
-                db.execute("UPDATE schluessel SET zuletzt = ? WHERE id = ?", (jetzt(), zeile["id"]))
-            return dict(zeile)
+            an_hour_ago = (datetime.now(UTC) - timedelta(hours=1)).isoformat(timespec="seconds")
+            if (row["last_used"] or "") < an_hour_ago:
+                db.execute("UPDATE access_key SET last_used = ? WHERE id = ?", (now(), row["id"]))
+            return dict(row)
 
-    def schluessel(self) -> list[dict]:
+    def list_keys(self) -> list[dict]:
         with self.db() as db:
             return [
                 dict(z)
                 for z in db.execute(
-                    "SELECT id, name, art, angelegt, zuletzt FROM schluessel WHERE widerrufen IS NULL ORDER BY id"
+                    "SELECT id, name, kind, created, last_used FROM access_key WHERE revoked IS NULL ORDER BY id"
                 )
             ]
 
-    def schluessel_widerrufen(self, nummer: int) -> None:
+    def revoke_key(self, number: int) -> None:
         with self.db() as db:
-            db.execute("UPDATE schluessel SET widerrufen = ? WHERE id = ?", (jetzt(), nummer))
+            db.execute("UPDATE access_key SET revoked = ? WHERE id = ?", (now(), number))
 
-    # --- Sitzungen im Browser ---
+    # --- Browser sessions ---
 
-    def sitzung_beginnen(self, sub: str, dauer: timedelta) -> str:
-        klartext = secrets.token_urlsafe(32)
+    def start_session(self, sub: str, duration: timedelta) -> str:
+        secret = secrets.token_urlsafe(32)
         with self.db() as db:
-            db.execute("DELETE FROM sitzung WHERE bis < ?", (jetzt(),))
-            bis = (datetime.now(UTC) + dauer).isoformat(timespec="seconds")
-            db.execute("INSERT INTO sitzung VALUES (?, ?, ?)", (_hash(klartext), sub, bis))
-        return klartext
+            db.execute("DELETE FROM session WHERE expires < ?", (now(),))
+            expires = (datetime.now(UTC) + duration).isoformat(timespec="seconds")
+            db.execute("INSERT INTO session VALUES (?, ?, ?)", (_hash(secret), sub, expires))
+        return secret
 
-    def sitzung(self, klartext: str) -> str | None:
+    def session_subject(self, secret: str) -> str | None:
         with self.db() as db:
-            zeile = db.execute(
-                "SELECT sub FROM sitzung WHERE hash = ? AND bis >= ?", (_hash(klartext), jetzt())
+            row = db.execute(
+                "SELECT sub FROM session WHERE hash = ? AND expires >= ?", (_hash(secret), now())
             ).fetchone()
-            return zeile and zeile["sub"]
+            return row and row["sub"]
 
-    def sitzung_beenden(self, klartext: str) -> None:
+    def end_session(self, secret: str) -> None:
         with self.db() as db:
-            db.execute("DELETE FROM sitzung WHERE hash = ?", (_hash(klartext),))
+            db.execute("DELETE FROM session WHERE hash = ?", (_hash(secret),))
 
-    # --- Zusatzangaben ---
+    # --- Extras ---
 
-    def zusatz(self) -> dict[str, dict]:
+    def extras(self) -> dict[str, dict]:
         with self.db() as db:
             return {
-                z["uid"]: {f: type(leer)(z[f]) for f, leer in LEER.items()}
-                for z in db.execute("SELECT * FROM zusatz")
+                z["uid"]: {f: type(default)(z[f]) for f, default in NO_EXTRAS.items()}
+                for z in db.execute("SELECT * FROM extras")
             }
 
-    def zusatz_setzen(self, uid: str, neu: dict, wer: str) -> None:
-        alt = self.zusatz().get(uid, LEER)
-        if alt == neu:
+    def set_extras(self, uid: str, new: dict, actor: str) -> None:
+        old = self.extras().get(uid, NO_EXTRAS)
+        if old == new:
             return
         with self.db() as db:
-            spalten = ("uid", *LEER)
+            columns = ("uid", *NO_EXTRAS)
             db.execute(
-                f"INSERT OR REPLACE INTO zusatz ({', '.join(spalten)})"
-                f" VALUES ({', '.join(':' + x for x in spalten)})",
-                {"uid": uid, **neu},
+                f"INSERT OR REPLACE INTO extras ({', '.join(columns)})"
+                f" VALUES ({', '.join(':' + x for x in columns)})",
+                {"uid": uid, **new},
             )
-            self._merken(db, wer, "zusatz", uid, als_json(alt), als_json(neu))
+            self._record(db, actor, "extras", uid, to_json(old), to_json(new))
 
-    # --- Einträge ---
+    # --- Entries ---
 
-    def eintraege(self) -> list[dict]:
+    def entries(self) -> list[dict]:
         with self.db() as db:
-            return [self._eintrag(z) for z in db.execute("SELECT * FROM eintrag ORDER BY id")]
+            return [self._entry(z) for z in db.execute("SELECT * FROM entry ORDER BY id")]
 
     @staticmethod
-    def _eintrag(zeile) -> dict:
-        return {**dict(zeile), "erledigt": bool(zeile["erledigt"])}
+    def _entry(row) -> dict:
+        return {**dict(row), "done": bool(row["done"])}
 
-    def eintrag_setzen(self, neu: dict, wer: str) -> None:
-        """Legt an oder ersetzt. Ohne `id` entsteht ein neuer Eintrag."""
+    def set_entry(self, new: dict, actor: str) -> None:
+        """Adds or replaces. Without an `id` a new entry is created."""
         with self.db() as db:
-            alt = db.execute("SELECT * FROM eintrag WHERE id = ?", (neu.get("id"),)).fetchone()
-            alt = alt and self._eintrag(alt)
-            if alt == neu:
+            old = db.execute("SELECT * FROM entry WHERE id = ?", (new.get("id"),)).fetchone()
+            old = old and self._entry(old)
+            if old == new:
                 return
-            nummer = db.execute(
-                "INSERT OR REPLACE INTO eintrag (id, uid, art, titel, datum, wert, text, erledigt)"
-                " VALUES (:id, :uid, :art, :titel, :datum, :wert, :text, :erledigt)",
-                {"id": None, **neu},
+            number = db.execute(
+                "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done)"
+                " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done)",
+                {"id": None, **new},
             ).lastrowid
-            nachher = als_json({**neu, "id": nummer})
-            self._merken(db, wer, "eintrag", neu["uid"], als_json(alt) if alt else None, nachher)
+            after = to_json({**new, "id": number})
+            self._record(db, actor, "entry", new["uid"], to_json(old) if old else None, after)
 
-    def eintrag_entfernen(self, nummer: int, wer: str) -> None:
+    def remove_entry(self, number: int, actor: str) -> None:
         with self.db() as db:
-            alt = db.execute("SELECT * FROM eintrag WHERE id = ?", (nummer,)).fetchone()
-            if alt:
-                db.execute("DELETE FROM eintrag WHERE id = ?", (nummer,))
-                self._merken(db, wer, "eintrag", alt["uid"], als_json(self._eintrag(alt)), None)
+            old = db.execute("SELECT * FROM entry WHERE id = ?", (number,)).fetchone()
+            if old:
+                db.execute("DELETE FROM entry WHERE id = ?", (number,))
+                self._record(db, actor, "entry", old["uid"], to_json(self._entry(old)), None)
 
-    # --- Beziehungen ---
+    # --- Relationships ---
 
-    def beziehungen(self) -> list[dict]:
+    def relationships(self) -> list[dict]:
         with self.db() as db:
-            return [dict(z) for z in db.execute("SELECT * FROM beziehung ORDER BY id")]
+            return [dict(z) for z in db.execute("SELECT * FROM relationship ORDER BY id")]
 
-    def beziehung_setzen(self, a: str, art: str, b: str, wer: str) -> None:
+    def set_relationship(self, a: str, kind: str, b: str, actor: str) -> None:
         with self.db() as db:
-            neu = db.execute("INSERT OR IGNORE INTO beziehung (a, art, b) VALUES (?, ?, ?)", (a, art, b))
-            if neu.rowcount:
-                self._merken(db, wer, "beziehung", a, None, als_json({"a": a, "art": art, "b": b}))
+            new = db.execute("INSERT OR IGNORE INTO relationship (a, kind, b) VALUES (?, ?, ?)", (a, kind, b))
+            if new.rowcount:
+                self._record(db, actor, "relationship", a, None, to_json({"a": a, "kind": kind, "b": b}))
 
-    def beziehung_entfernen(self, a: str, art: str, b: str, wer: str) -> None:
+    def remove_relationship(self, a: str, kind: str, b: str, actor: str) -> None:
         with self.db() as db:
-            weg = db.execute("DELETE FROM beziehung WHERE a = ? AND art = ? AND b = ?", (a, art, b))
-            if weg.rowcount:
-                self._merken(db, wer, "beziehung", a, als_json({"a": a, "art": art, "b": b}), None)
+            removed = db.execute("DELETE FROM relationship WHERE a = ? AND kind = ? AND b = ?", (a, kind, b))
+            if removed.rowcount:
+                self._record(db, actor, "relationship", a, to_json({"a": a, "kind": kind, "b": b}), None)
 
-    # --- Verlauf ---
+    # --- History ---
 
     @staticmethod
-    def _merken(db, wer: str, art: str, uid: str, vorher: str | None, nachher: str | None) -> None:
+    def _record(db, actor: str, kind: str, uid: str, before: str | None, after: str | None) -> None:
         db.execute(
-            "INSERT INTO verlauf (zeit, wer, art, uid, vorher, nachher) VALUES (?, ?, ?, ?, ?, ?)",
-            (jetzt(), wer, art, uid, vorher, nachher),
+            "INSERT INTO history (time, actor, kind, uid, before, after) VALUES (?, ?, ?, ?, ?, ?)",
+            (now(), actor, kind, uid, before, after),
         )
 
-    def merken(self, wer: str, art: str, uid: str, vorher: str | None, nachher: str | None) -> None:
+    def record(self, actor: str, kind: str, uid: str, before: str | None, after: str | None) -> None:
         with self.db() as db:
-            self._merken(db, wer, art, uid, vorher, nachher)
+            self._record(db, actor, kind, uid, before, after)
 
-    def verlauf(self, uid: str | None = None, anzahl: int = 100) -> list[dict]:
-        """Änderungen, neueste zuerst. Beziehungen gehören zu beiden Personen."""
-        wo, werte = "", []
+    def history(self, uid: str | None = None, limit: int = 100) -> list[dict]:
+        """Changes, newest first. Relationships belong to both people."""
+        where, values = "", []
         if uid:
-            wo = "WHERE uid = ? OR (art = 'beziehung' AND json_extract(coalesce(vorher, nachher), '$.b') = ?)"
-            werte = [uid, uid]
+            where = "WHERE uid = ? OR (kind = 'relationship' AND json_extract(coalesce(before, after), '$.b') = ?)"
+            values = [uid, uid]
         with self.db() as db:
             return [
                 dict(z)
-                for z in db.execute(f"SELECT * FROM verlauf {wo} ORDER BY id DESC LIMIT ?", [*werte, anzahl])
+                for z in db.execute(
+                    f"SELECT * FROM history {where} ORDER BY id DESC LIMIT ?", [*values, limit]
+                )
             ]
 
-    def angelegt(self) -> dict[str, dict]:
-        """Wann und von wem jeder Kontakt zuletzt angelegt wurde."""
+    def created(self) -> dict[str, dict]:
+        """When and by whom each contact was last created."""
         with self.db() as db:
             return {
-                z["uid"]: {"seit": z["zeit"], "von": z["wer"], "nummer": z["id"]}
+                z["uid"]: {"since": z["time"], "by": z["actor"], "number": z["id"]}
                 for z in db.execute(
-                    "SELECT * FROM verlauf WHERE art = 'kontakt' AND vorher IS NULL ORDER BY id"
+                    "SELECT * FROM history WHERE kind = 'contact' AND before IS NULL ORDER BY id"
                 )
             }
 
-    def verlaufseintrag(self, nummer: int) -> dict | None:
+    def history_entry(self, number: int) -> dict | None:
         with self.db() as db:
-            zeile = db.execute("SELECT * FROM verlauf WHERE id = ?", (nummer,)).fetchone()
-            return dict(zeile) if zeile else None
+            row = db.execute("SELECT * FROM history WHERE id = ?", (number,)).fetchone()
+            return dict(row) if row else None

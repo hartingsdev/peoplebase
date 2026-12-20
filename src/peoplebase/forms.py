@@ -1,112 +1,115 @@
-"""Übersetzt zwischen einem Kontakt und dem Bearbeiten-Formular."""
+"""Translates between a contact and the edit form."""
 
 from itertools import zip_longest
 
-from .dates import als_text
-from .entries import ARTEN
+from .dates import format_date
+from .entries import KINDS
 from .i18n import t
-from .vcard import Ungueltig
+from .vcard import InvalidInput
 
-TEXTE = (
-    "vorname",
-    "zweiter_vorname",
-    "nachname",
-    "spitzname",
-    "firma",
-    "beruf",
-    "kennengelernt",
-    "kennengelernt_ort",
-    "kennengelernt_ueber",
-    "essen",
-    "notiz",
-    "geschlecht",
+TEXT_FIELDS = (
+    "first_name",
+    "middle_name",
+    "last_name",
+    "nickname",
+    "company",
+    "job",
+    "how_met",
+    "met_place",
+    "met_through",
+    "food",
+    "note",
+    "gender",
 )
-DATEN = ("kennengelernt_am", "todestag")
-ADRESSTEILE = ("strasse", "zusatz", "postfach", "plz", "ort", "region", "land", "label")
+DATE_FIELDS = ("met_on", "death_date")
+ADDRESS_FIELDS = ("street", "extra", "po_box", "postal_code", "city", "region", "country", "label")
 
 
-def aus_kontakt(k: dict) -> dict:
-    """Die Werte, mit denen das Formular vorbelegt wird."""
-    jahr, monat, tag = "", "", ""
-    if k["geburtstag"]:
-        jahr, monat, tag = k["geburtstag"][:-6].strip("-"), k["geburtstag"][-5:-3], k["geburtstag"][-2:]
+def from_contact(k: dict) -> dict:
+    """The values the form starts with."""
+    year, month, day = "", "", ""
+    if k["birthday"]:
+        year, month, day = k["birthday"][:-6].strip("-"), k["birthday"][-5:-3], k["birthday"][-2:]
     return {
-        **{f: k[f] for f in TEXTE},
-        **{f: als_text(k[f]) for f in DATEN},
-        "tag": tag.lstrip("0"),
-        "monat": monat.lstrip("0"),
-        "jahr": jahr,
-        "verstorben": k["verstorben"],
-        "telefone": k["telefone"],
+        **{f: k[f] for f in TEXT_FIELDS},
+        **{f: format_date(k[f]) for f in DATE_FIELDS},
+        "day": day.lstrip("0"),
+        "month": month.lstrip("0"),
+        "year": year,
+        "deceased": k["deceased"],
+        "phones": k["phones"],
         "emails": k["emails"],
-        "adressen": k["adressen"],
-        "kreise": k["kreise"],
-        "kontaktwege": k["kontaktwege"],
+        "addresses": k["addresses"],
+        "circles": k["circles"],
+        "contact_methods": k["contact_methods"],
     }
 
 
-LEER = aus_kontakt(
-    {**dict.fromkeys((*TEXTE, *DATEN), ""), "geburtstag": "", "verstorben": False}
-    | {"telefone": [], "emails": [], "adressen": [], "kreise": [], "kontaktwege": []}
+EMPTY = from_contact(
+    {**dict.fromkeys((*TEXT_FIELDS, *DATE_FIELDS), ""), "birthday": "", "deceased": False}
+    | {"phones": [], "emails": [], "addresses": [], "circles": [], "contact_methods": []}
 )
 
 
-def aus_formular(f) -> dict:
-    """Die Eingabe, wie sie ist. So lässt sie sich bei einem Fehler unverändert wieder anzeigen."""
+def from_form(f) -> dict:
+    """The input as it is, so that it can be shown again unchanged after an error."""
 
-    def zeilen(art: str, teile: tuple) -> list[dict]:
-        spalten = [[w.strip() for w in f.getlist(f"{art}_{teil}")] for teil in teile]
-        alle = [dict(zip(teile, werte, strict=True)) for werte in zip_longest(*spalten, fillvalue="")]
-        # Ein Label allein ist noch kein Eintrag.
-        return [z for z in alle if any(w for teil, w in z.items() if teil != "label")]
+    def rows(prefix: str, parts: tuple) -> list[dict]:
+        columns = [[w.strip() for w in f.getlist(f"{prefix}_{part}")] for part in parts]
+        all_rows = [dict(zip(parts, values, strict=True)) for values in zip_longest(*columns, fillvalue="")]
+        # A label alone is not an entry.
+        return [z for z in all_rows if any(w for part, w in z.items() if part != "label")]
 
-    adressen = zeilen("adresse", ADRESSTEILE)
-    for a in adressen:
-        a["strasse"] = a["strasse"].replace("\r\n", "\n")
+    addresses = rows("address", ADDRESS_FIELDS)
+    for a in addresses:
+        a["street"] = a["street"].replace("\r\n", "\n")
     return {
-        **{x: f.get(x, "").replace("\r\n", "\n").strip() for x in (*TEXTE, *DATEN, "tag", "monat", "jahr")},
-        "verstorben": f.get("verstorben") == "ja",
-        "telefone": zeilen("telefon", ("wert", "label")),
-        "emails": zeilen("email", ("wert", "label")),
-        "adressen": adressen,
-        "kontaktwege": zeilen("kontaktweg", ("wert", "label")),
-        "kreise": [w for w in (*f.getlist("kreise"), f.get("kreis_neu", "").strip()) if w],
+        **{
+            x: f.get(x, "").replace("\r\n", "\n").strip()
+            for x in (*TEXT_FIELDS, *DATE_FIELDS, "day", "month", "year")
+        },
+        "deceased": f.get("deceased") == "yes",
+        "phones": rows("phone", ("value", "label")),
+        "emails": rows("email", ("value", "label")),
+        "addresses": addresses,
+        "contact_methods": rows("contact_method", ("value", "label")),
+        "circles": [w for w in (*f.getlist("circles"), f.get("new_circle", "").strip()) if w],
     }
 
 
-def felder(eingabe: dict) -> dict:
-    """Die Eingabe als Felder für die Verwaltung."""
-    rest = {f: w for f, w in eingabe.items() if f not in ("tag", "monat", "jahr")}
-    return {**rest, "geburtstag": _geburtstag(eingabe["tag"], eingabe["monat"], eingabe["jahr"])}
+def fields(entered: dict) -> dict:
+    """The input as fields for the service."""
+    rest = {f: w for f, w in entered.items() if f not in ("day", "month", "year")}
+    return {**rest, "birthday": _birthday(entered["day"], entered["month"], entered["year"])}
 
 
-def eintrag(f) -> tuple[str, dict, int | None]:
-    """Art, Angaben und Nummer eines Eintrags aus seinem Formular."""
-    art, nummer = f.get("art", ""), f.get("nummer", "")
-    if art not in ARTEN:
-        raise Ungueltig(t("That type of entry doesn’t exist."))
-    angaben = {feld: f.get(feld, "") for feld in ARTEN[art].felder}
-    if "erledigt" in angaben:
-        angaben["erledigt"] = angaben["erledigt"] == "ja"
-    return art, angaben, int(nummer) if nummer else None
+def entry(f) -> tuple[str, dict, int | None]:
+    """Kind, details and ID of an entry from its form."""
+    kind, number = f.get("kind", ""), f.get("number", "")
+    if kind not in KINDS:
+        raise InvalidInput(t("That type of entry doesn’t exist."))
+    details = {field: f.get(field, "") for field in KINDS[kind].fields}
+    if "done" in details:
+        details["done"] = details["done"] == "yes"
+    return kind, details, int(number) if number else None
 
 
-def einzeln(k: dict, feld: str, nr: str, wert: str) -> dict:
-    """Ein einzelner, direkt auf der Seite geänderter Wert als Feld für die Verwaltung."""
-    if feld in ("kennengelernt", "notiz", "essen", "beruf", "firma", "spitzname"):
-        return {feld: wert}
-    if feld not in ("telefone", "emails") or not nr.isdecimal() or int(nr) > len(k[feld]):
-        raise Ungueltig(t("That field can’t be changed here."))
-    liste = [dict(e) for e in k[feld]] + [{"wert": "", "label": ""}]
-    liste[int(nr)]["wert"] = wert.strip()
-    return {feld: [e for e in liste if e["wert"]]}
+def single_value(k: dict, field: str, index: str, value: str) -> dict:
+    """A single value that was changed right on the page, as a field for the service."""
+    if field in ("how_met", "note", "food", "job", "company", "nickname"):
+        return {field: value}
+    if field not in ("phones", "emails") or not index.isdecimal() or int(index) > len(k[field]):
+        raise InvalidInput(t("That field can’t be changed here."))
+    items = [dict(e) for e in k[field]] + [{"value": "", "label": ""}]
+    items[int(index)]["value"] = value.strip()
+    return {field: [e for e in items if e["value"]]}
 
 
-def _geburtstag(tag: str, monat: str, jahr: str) -> str:
-    if not (tag or monat or jahr):
+def _birthday(day: str, month: str, year: str) -> str:
+    if not (day or month or year):
         return ""
-    if not (tag.isdecimal() and monat.isdecimal()):
-        raise Ungueltig(t("A birthday needs a day and a month. The year is optional."))
-    if jahr and not (jahr.isdecimal() and len(jahr) == 4):
-        raise Ungueltig(t("The year of birth needs four digits. You can also leave it out."))
-    return f"{jahr or '-'}-{int(monat):02}-{int(tag):02}"
+    if not (day.isdecimal() and month.isdecimal()):
+        raise InvalidInput(t("A birthday needs a day and a month. The year is optional."))
+    if year and not (year.isdecimal() and len(year) == 4):
+        raise InvalidInput(t("The year of birth needs four digits. You can also leave it out."))
+    return f"{year or '-'}-{int(month):02}-{int(day):02}"

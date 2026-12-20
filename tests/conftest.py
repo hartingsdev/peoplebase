@@ -11,31 +11,31 @@ import uvicorn
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from helpers import Geraet
-from identity_provider import Anmeldedienst
+from helpers import Device
+from identity_provider import IdentityProvider
 
 
 @pytest.fixture
-def sprache():
-    """Die meisten Tests prüfen die deutschen Texte. Wer Englisch will, überschreibt diese Vorgabe."""
-    return "de"
+def language():
+    """Tests run in the default language. Whoever needs German overrides this."""
+    return "en"
 
 
 @pytest.fixture(autouse=True)
-def _eingestellte_sprache(sprache):
-    from peoplebase.i18n import STANDARD, waehlen
+def _set_language(language):
+    from peoplebase.i18n import DEFAULT, select_language
 
-    waehlen(sprache)
+    select_language(language)
     yield
-    waehlen(STANDARD)
+    select_language(DEFAULT)
 
 
 @pytest.fixture
-def store(tmp_path, sprache, _eingestellte_sprache):
+def store(tmp_path, language, _set_language):
     from peoplebase.store import Store
 
     store = Store(tmp_path)
-    store.sprache_setzen(sprache)
+    store.set_language(language)
     return store
 
 
@@ -48,79 +48,79 @@ def dav(tmp_path, store):
 
 @pytest.fixture
 def pc(dav, store):
-    return Geraet(dav, store.schluessel_anlegen("eM Client", "dav"))
+    return Device(dav, store.create_key("eM Client", "dav"))
 
 
 @pytest.fixture
-def handy(dav, store):
-    return Geraet(dav, store.schluessel_anlegen("Handy", "dav"))
+def phone(dav, store):
+    return Device(dav, store.create_key("Phone", "dav"))
 
 
 @pytest.fixture
-def verwaltung(dav, store):
-    from peoplebase.service import Verwaltung
+def service(dav, store):
+    from peoplebase.service import ContactService
 
-    return Verwaltung(dav, store)
+    return ContactService(dav, store)
 
 
-def _freier_port():
+def _free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
 @contextmanager
-def _laeuft(app, port):
+def _running(app, port):
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
-    faden = threading.Thread(target=server.run, daemon=True)
-    faden.start()
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
     while not server.started:
-        assert faden.is_alive()
+        assert thread.is_alive()
         time.sleep(0.01)
     yield
     server.should_exit = True
-    faden.join(10)
+    thread.join(10)
 
 
 @pytest.fixture
-def anmeldedienst():
-    port = _freier_port()
-    dienst = Anmeldedienst(f"http://127.0.0.1:{port}")
-    with _laeuft(dienst.app, port):
-        yield dienst
+def identity_provider():
+    port = _free_port()
+    provider = IdentityProvider(f"http://127.0.0.1:{port}")
+    with _running(provider.app, port):
+        yield provider
 
 
 @pytest.fixture
-def einstellungen(tmp_path, anmeldedienst):
-    from peoplebase.app import Einstellungen
+def settings(tmp_path, identity_provider):
+    from peoplebase.app import Settings
 
-    return Einstellungen(
-        origin=f"http://127.0.0.1:{_freier_port()}",
-        daten=tmp_path,
-        oidc_issuer=anmeldedienst.issuer,
-        oidc_client_id=anmeldedienst.client_id,
-        oidc_client_secret=anmeldedienst.client_secret,
-        oidc_nutzer=anmeldedienst.sub,
+    return Settings(
+        origin=f"http://127.0.0.1:{_free_port()}",
+        data_dir=tmp_path,
+        oidc_issuer=identity_provider.issuer,
+        oidc_client_id=identity_provider.client_id,
+        oidc_client_secret=identity_provider.client_secret,
+        oidc_subject=identity_provider.sub,
     )
 
 
 @pytest.fixture
-def server(einstellungen, dav, store):
-    """Die ganze Anwendung hinter echtem HTTP."""
-    from peoplebase.app import anwendung
+def server(settings, dav, store):
+    """The whole app behind real HTTP."""
+    from peoplebase.app import create_app
 
-    with _laeuft(anwendung(einstellungen, dav, store), int(einstellungen.origin.rsplit(":", 1)[1])):
-        yield einstellungen.origin
+    with _running(create_app(settings, dav, store), int(settings.origin.rsplit(":", 1)[1])):
+        yield settings.origin
 
 
 @pytest.fixture
-def gast(server):
+def guest(server):
     with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as c:
         yield c
 
 
 @pytest.fixture
-def ich(gast):
-    antwort = gast.get("/anmelden")
-    assert antwort.status_code == 200 and antwort.url.path == "/"
-    return gast
+def me(guest):
+    response = guest.get("/login")
+    assert response.status_code == 200 and response.url.path == "/"
+    return guest

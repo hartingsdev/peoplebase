@@ -1,4 +1,4 @@
-"""Alle Aktionen der Anwendung. Weboberfläche und KI benutzen dieselben."""
+"""Everything the app can do. The web interface and MCP use the same actions."""
 
 import hashlib
 import io
@@ -10,447 +10,449 @@ import zipfile
 from collections import Counter
 from datetime import date, timedelta
 
-from . import entries as eintr
-from . import relationships as bez
+from . import entries as entry_types
+from . import relationships as rel
 from . import vcard
-from .dates import als_iso
-from .dav import Dav, Konflikt
-from .i18n import KATALOGE, aktuell, gross, q, t, ueberall
-from .photos import verkleinern
-from .store import KI, LEER, WEBOBERFLAECHE, Store, als_json
-from .vcard import BEZEICHNUNGEN, Ungueltig
+from .dates import parse_date
+from .dav import Conflict, Dav
+from .i18n import CATALOGUES, capitalized, current, in_all_languages, q, t
+from .photos import shrink
+from .store import AI, BROWSER, NO_EXTRAS, Store, to_json
+from .vcard import FIELD_LABELS, InvalidInput
 
-# Wer eine dieser Angaben hat, muss nicht mehr ergänzt werden.
-ERGAENZT = (
-    "kennengelernt",
-    "kennengelernt_am",
-    "kennengelernt_ort",
-    "kennengelernt_ueber",
-    "verstorben",
-    "uebersprungen",
-)
-UEBLICHE_KREISE = (q("Family"), q("Friends"), q("Work"))
-# Alle anderen Namen im Verlauf hat der Nutzer vergeben.
-WER = {WEBOBERFLAECHE: q("Browser"), KI: q("AI (OAuth)")}
+# A contact with one of these doesn't need completing any more.
+COMPLETE_IF_ANY = ("how_met", "met_on", "met_place", "met_through", "deceased", "skipped")
+COMMON_CIRCLES = (q("Family"), q("Friends"), q("Work"))
+# All other names in the history were chosen by the user.
+ACTORS = {BROWSER: q("Browser"), AI: q("AI (OAuth)")}
 
 
-class NichtGefunden(LookupError):
+class NotFound(LookupError):
     pass
 
 
-# Diese Buchstaben zerlegt Unicode nicht in Grundbuchstabe und Zeichen.
-GRUNDBUCHSTABEN = str.maketrans(
+# Unicode doesn't split these letters into a base letter and a mark.
+BASE_LETTERS = str.maketrans(
     {"ł": "l", "ø": "o", "đ": "d", "ð": "d", "þ": "th", "æ": "ae", "œ": "oe", "ı": "i"}
 )
 
 
-def suchform(text: str) -> str:
-    zerlegt = unicodedata.normalize("NFKD", text.casefold()).translate(GRUNDBUCHSTABEN)
-    return "".join(z for z in zerlegt if not unicodedata.combining(z))
+def searchable(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text.casefold()).translate(BASE_LETTERS)
+    return "".join(z for z in decomposed if not unicodedata.combining(z))
 
 
-class Verwaltung:
+class ContactService:
     def __init__(self, dav: Dav, store: Store):
         self.dav, self.store = dav, store
-        # Versionsstand und Sprache -> gelesene Karte. Die üblichen Labels sind darin schon übersetzt.
-        self._gelesen: dict[tuple[str, str, str], dict] = {}
+        # (UID, ETag, language) -> parsed card. The common labels in it are already translated.
+        self._parsed: dict[tuple[str, str, str], dict] = {}
 
-    # --- Lesen ---
+    # --- Reading ---
 
-    def _alle(self) -> dict[str, dict]:
-        """Alle Kontakte mit Zusatzangaben, dazu intern Versionsstand und vCard."""
-        zusatz, karten, sprache = self.store.zusatz(), self.dav.karten(), aktuell()
-        gelesen = {
-            (uid, etag, sprache): self._gelesen.get((uid, etag, sprache)) or vcard.als_dict_sicher(text, uid)
-            for uid, (_, etag, text) in karten.items()
+    def _everyone(self) -> dict[str, dict]:
+        """All contacts with their extras, plus ETag and vCard for internal use."""
+        extras, cards, language = self.store.extras(), self.dav.cards(), current()
+        parsed = {
+            (uid, etag, language): self._parsed.get((uid, etag, language)) or vcard.as_dict_safe(text, uid)
+            for uid, (_, etag, text) in cards.items()
         }
-        self._gelesen = gelesen
-        eintraege = {uid: {art: [] for art in eintr.ARTEN} for uid in karten}
-        for e in self.store.eintraege():
-            if e["uid"] in eintraege:
-                stand = hashlib.sha256(als_json(e).encode()).hexdigest()[:16]
-                eintraege[e["uid"]][e["art"]].append({**e, "stand": stand})
-        ergebnis = {}
-        for uid, (_, etag, text) in karten.items():
-            extra = zusatz.get(uid, LEER)
-            stand = hashlib.sha256((etag + als_json(extra)).encode()).hexdigest()[:16]
-            ergebnis[uid] = {
-                **gelesen[uid, etag, sprache],
+        self._parsed = parsed
+        entries = {uid: {kind: [] for kind in entry_types.KINDS} for uid in cards}
+        for e in self.store.entries():
+            if e["uid"] in entries:
+                version = hashlib.sha256(to_json(e).encode()).hexdigest()[:16]
+                entries[e["uid"]][e["kind"]].append({**e, "version": version})
+        result = {}
+        for uid, (_, etag, text) in cards.items():
+            extra = extras.get(uid, NO_EXTRAS)
+            version = hashlib.sha256((etag + to_json(extra)).encode()).hexdigest()[:16]
+            result[uid] = {
+                **parsed[uid, etag, language],
                 **extra,
-                "eintraege": {art: eintr.sortiert(art, e) for art, e in eintraege[uid].items()},
-                "stand": stand,
+                "entries": {kind: entry_types.ordered(kind, e) for kind, e in entries[uid].items()},
+                "version": version,
                 "_etag": etag,
                 "_text": text,
             }
-        return ergebnis
+        return result
 
-    def liste(self, suche: str = "") -> list[dict]:
-        """Kontakte nach Name. Jedes Wort der Suche muss irgendwo vorkommen."""
-        treffer = []
-        for k in self._alle().values():
-            texte = (
-                *vcard.NAMEN,
-                *vcard.EINFACH,
+    def contacts(self, search: str = "") -> list[dict]:
+        """Contacts by name. Every word of the search has to appear somewhere."""
+        matches = []
+        for k in self._everyone().values():
+            texts = (
+                *vcard.NAME_PARTS,
+                *vcard.SIMPLE,
                 "name",
-                "kennengelernt",
-                "kennengelernt_ort",
-                "essen",
-                "notiz",
+                "how_met",
+                "met_place",
+                "food",
+                "note",
             )
-            werte = [k[f] for f in texte] + k["kreise"]
-            werte += [e["wert"] for f in ("telefone", "emails", "kontaktwege") for e in k[f]]
-            werte += [
-                e[f] for liste in k["eintraege"].values() for e in liste for f in ("titel", "wert", "text")
+            values = [k[f] for f in texts] + k["circles"]
+            values += [e["value"] for f in ("phones", "emails", "contact_methods") for e in k[f]]
+            values += [
+                e[f] for items in k["entries"].values() for e in items for f in ("title", "value", "text")
             ]
-            werte += [w for a in k["adressen"] for w in a.values()]
-            heuhaufen = suchform(" ".join(werte))
-            nummern = " ".join(
-                re.sub(r"\D", "", form)
-                for nummer in k["telefone"]
-                for form in (nummer["wert"], nummer["wert"].replace("(0)", ""))
+            values += [w for a in k["addresses"] for w in a.values()]
+            haystack = searchable(" ".join(values))
+            numbers = " ".join(
+                re.sub(r"\D", "", variant)
+                for number in k["phones"]
+                for variant in (number["value"], number["value"].replace("(0)", ""))
             )
-            worte = suchform(suche).split()
-            if all(w in heuhaufen or (w.isdigit() and w in nummern) for w in worte):
-                treffer.append(self._oeffentlich(k))
-        return sorted(treffer, key=lambda k: suchform(k["name"]))
+            words = searchable(search).split()
+            if all(w in haystack or (w.isdigit() and w in numbers) for w in words):
+                matches.append(self._public(k))
+        return sorted(matches, key=lambda k: searchable(k["name"]))
 
-    def kontakt(self, uid: str) -> dict:
-        alle = self._alle()
-        if uid not in alle:
-            raise NichtGefunden(t("That contact doesn’t exist."))
-        liste = []
-        for b in self.store.beziehungen():
+    def contact(self, uid: str) -> dict:
+        everyone = self._everyone()
+        if uid not in everyone:
+            raise NotFound(t("That contact doesn’t exist."))
+        items = []
+        for b in self.store.relationships():
             if b["a"] == uid:
-                anderer, art = b["b"], bez.gegenrichtung(b["art"])
+                other, kind = b["b"], rel.inverse(b["kind"])
             elif b["b"] == uid:
-                anderer, art = b["a"], b["art"]
+                other, kind = b["a"], b["kind"]
             else:
                 continue
-            if anderer in alle:
-                k = alle[anderer]
-                liste.append(
+            if other in everyone:
+                k = everyone[other]
+                items.append(
                     {
                         "id": b["id"],
-                        "uid": anderer,
+                        "uid": other,
                         "name": k["name"],
-                        "art": art,
-                        "bezeichnung": bez.bezeichnung(art, k["geschlecht"]),
+                        "kind": kind,
+                        "label": rel.label(kind, k["gender"]),
                     }
                 )
-        reihenfolge = list(bez.ARTEN)
-        liste.sort(key=lambda b: (reihenfolge.index(b["art"]), suchform(b["name"])))
-        ueber = alle.get(alle[uid]["kennengelernt_ueber"])
+        order = list(rel.KINDS)
+        items.sort(key=lambda b: (order.index(b["kind"]), searchable(b["name"])))
+        through = everyone.get(everyone[uid]["met_through"])
         return {
-            **self._oeffentlich(alle[uid]),
-            "beziehungen": liste,
-            "ueber_name": ueber["name"] if ueber else "",
+            **self._public(everyone[uid]),
+            "relationships": items,
+            "met_through_name": through["name"] if through else "",
         }
 
-    def kreise(self) -> list[tuple[str, int]]:
-        """Alle Kreise mit der Zahl ihrer Kontakte, die üblichen zuerst.
+    def circles(self) -> list[tuple[str, int]]:
+        """All circles with the number of their contacts, the common ones first.
 
-        Ein üblicher heißt so, wie er schon benutzt wird, egal in welcher Sprache. Sonst gäbe es ihn
-        nach einem Wechsel der Sprache doppelt."""
-        zahl = Counter(name for k in self._alle().values() for name in k["kreise"])
-        uebliche = [
+        A common one is called whatever it is already called in use, in any language. Otherwise it
+        would appear twice after switching the language."""
+        counts = Counter(name for k in self._everyone().values() for name in k["circles"])
+        common = [
             name
-            for kreis in UEBLICHE_KREISE
-            for name in ([n for n in ueberall(kreis) if zahl[n]] or [t(kreis)])
+            for circle in COMMON_CIRCLES
+            for name in ([n for n in in_all_languages(circle) if counts[n]] or [t(circle)])
         ]
-        eigene = sorted(zahl.keys() - set(uebliche), key=suchform)
-        return [(name, zahl[name]) for name in (*uebliche, *eigene)]
+        custom = sorted(counts.keys() - set(common), key=searchable)
+        return [(name, counts[name]) for name in (*common, *custom)]
 
-    def _verbunden(self, alle: dict) -> list[dict]:
-        return [b for b in self.store.beziehungen() if b["a"] in alle and b["b"] in alle]
+    def _connected(self, everyone: dict) -> list[dict]:
+        return [b for b in self.store.relationships() if b["a"] in everyone and b["b"] in everyone]
 
-    def zu_ergaenzen(self) -> list[dict]:
-        """Kontakte, von denen man noch nicht weiß, woher man sie kennt. Die neuesten zuerst."""
-        alle, angelegt = self._alle(), self.store.angelegt()
-        verbunden = {uid for b in self._verbunden(alle) for uid in (b["a"], b["b"])}
-        unbekannt = {"seit": None, "von": "", "nummer": 0}
-        offen = [
-            {**self._oeffentlich(k), **seit, "von": _wer(seit["von"])}
-            for uid, k in alle.items()
-            if not (any(k[f] for f in ERGAENZT) or uid in verbunden)
-            for seit in [angelegt.get(uid, unbekannt)]
+    def contacts_to_complete(self) -> list[dict]:
+        """Contacts where it isn't known yet how you met. The newest first."""
+        everyone, created = self._everyone(), self.store.created()
+        connected = {uid for b in self._connected(everyone) for uid in (b["a"], b["b"])}
+        unknown = {"since": None, "by": "", "number": 0}
+        incomplete = [
+            {**self._public(k), **since, "by": _actor_name(since["by"])}
+            for uid, k in everyone.items()
+            if not (any(k[f] for f in COMPLETE_IF_ANY) or uid in connected)
+            for since in [created.get(uid, unknown)]
         ]
-        return sorted(offen, key=lambda k: -k["nummer"])
+        return sorted(incomplete, key=lambda k: -k["number"])
 
-    def herkunft(self, anzahl: int) -> list[str]:
-        """Die häufigsten bisherigen Antworten auf „Woher?“, als Vorschläge."""
-        erste = (k["kennengelernt"].split("\n")[0] for k in self._alle().values())
-        return [wert for wert, _ in Counter(e for e in erste if e).most_common(anzahl)]
+    def how_met_suggestions(self, limit: int) -> list[str]:
+        """The most frequent answers to "How do you know each other?" so far, as suggestions."""
+        first_lines = (k["how_met"].split("\n")[0] for k in self._everyone().values())
+        return [value for value, _ in Counter(e for e in first_lines if e).most_common(limit)]
 
-    def netz(self) -> dict:
-        alle = self._alle()
-        kanten = [
+    def network(self) -> dict:
+        everyone = self._everyone()
+        edges = [
             {
                 "a": b["a"],
                 "b": b["b"],
-                "art": b["art"],
-                "a_ist": bez.bezeichnung(b["art"], alle[b["a"]]["geschlecht"]),
-                "b_ist": bez.bezeichnung(bez.gegenrichtung(b["art"]), alle[b["b"]]["geschlecht"]),
+                "kind": b["kind"],
+                "a_is": rel.label(b["kind"], everyone[b["a"]]["gender"]),
+                "b_is": rel.label(rel.inverse(b["kind"]), everyone[b["b"]]["gender"]),
             }
-            for b in self._verbunden(alle)
+            for b in self._connected(everyone)
         ]
-        dabei = {uid for k in kanten for uid in (k["a"], k["b"])}
-        sortiert = sorted(alle.values(), key=lambda k: suchform(k["name"]))
+        connected = {uid for k in edges for uid in (k["a"], k["b"])}
+        ordered = sorted(everyone.values(), key=lambda k: searchable(k["name"]))
         return {
-            "personen": [self._oeffentlich(k) for k in sortiert if k["uid"] in dabei],
-            "allein": [self._oeffentlich(k) for k in sortiert if k["uid"] not in dabei],
-            "kanten": kanten,
+            "people": [self._public(k) for k in ordered if k["uid"] in connected],
+            "alone": [self._public(k) for k in ordered if k["uid"] not in connected],
+            "edges": edges,
         }
 
-    def foto(self, uid: str) -> bytes | None:
-        karte = self.dav.karten().get(uid)
-        return karte and vcard.foto(vcard.lesen(karte[2]))
+    def photo(self, uid: str) -> bytes | None:
+        card = self.dav.cards().get(uid)
+        return card and vcard.photo(vcard.parse(card[2]))
 
-    def geburtstage(self, tage: int = 60, heute: date | None = None) -> list[dict]:
-        heute = heute or date.today()
-        ergebnis = []
-        for k in self._alle().values():
-            if not k["geburtstag"] or k["verstorben"]:
+    def upcoming_birthdays(self, days: int = 60, today: date | None = None) -> list[dict]:
+        today = today or date.today()
+        result = []
+        for k in self._everyone().values():
+            if not k["birthday"] or k["deceased"]:
                 continue
-            monat, tag = int(k["geburtstag"][-5:-3]), int(k["geburtstag"][-2:])
-            wann = _am(heute.year, monat, tag)
-            if wann < heute:
-                wann = _am(heute.year + 1, monat, tag)
-            in_tagen = (wann - heute).days
-            if in_tagen <= tage:
-                ohne_jahr = k["geburtstag"].startswith("--")
-                ergebnis.append(
+            month, day = int(k["birthday"][-5:-3]), int(k["birthday"][-2:])
+            when = _date_in_year(today.year, month, day)
+            if when < today:
+                when = _date_in_year(today.year + 1, month, day)
+            in_days = (when - today).days
+            if in_days <= days:
+                without_year = k["birthday"].startswith("--")
+                result.append(
                     {
                         "uid": k["uid"],
                         "name": k["name"],
-                        "datum": wann.isoformat(),
-                        "in_tagen": in_tagen,
-                        "wird": None if ohne_jahr else wann.year - int(k["geburtstag"][:4]),
+                        "date": when.isoformat(),
+                        "in_days": in_days,
+                        "turns": None if without_year else when.year - int(k["birthday"][:4]),
                     }
                 )
-        return sorted(ergebnis, key=lambda g: (g["in_tagen"], suchform(g["name"])))
+        return sorted(result, key=lambda g: (g["in_days"], searchable(g["name"])))
 
     @staticmethod
-    def _oeffentlich(k: dict) -> dict:
+    def _public(k: dict) -> dict:
         return {f: w for f, w in k.items() if not f.startswith("_")}
 
-    # --- Ändern ---
+    # --- Changing ---
 
-    def anlegen(self, felder: dict, wer: str) -> str:
-        felder, zusatz = self._aufteilen(felder)
+    def create(self, fields: dict, actor: str) -> str:
+        fields, extras = self._split(fields)
         uid = str(uuid.uuid4())
-        text = vcard.anwenden(None, {"vorname": "", **felder, "uid": uid})
-        with self.dav.sperre:
-            self._ueber_pruefen(uid, zusatz, {}, self.dav.karten())
-            self.dav.speichern(uid, text, None, wer)
+        text = vcard.apply(None, {"first_name": "", **fields, "uid": uid})
+        with self.dav.lock:
+            self._check_met_through(uid, extras, {}, self.dav.cards())
+            self.dav.save(uid, text, None, actor)
             try:
-                self.store.zusatz_setzen(uid, {**LEER, **zusatz}, wer)
+                self.store.set_extras(uid, {**NO_EXTRAS, **extras}, actor)
             except Exception:
-                self.dav.loeschen(uid, self.dav.karten()[uid][1], wer)
+                self.dav.delete(uid, self.dav.cards()[uid][1], actor)
                 raise
         return uid
 
-    def aendern(self, uid: str, felder: dict, stand: str | None, wer: str) -> dict:
-        """Ändert nur die genannten Felder. Passt `stand` nicht mehr, passiert nichts."""
-        felder, zusatz = self._aufteilen(felder)
-        with self.dav.sperre:
-            k = self._alle().get(uid)
+    def update(self, uid: str, fields: dict, version: str | None, actor: str) -> dict:
+        """Changes only the given fields. Does nothing if `version` no longer matches."""
+        fields, extras = self._split(fields)
+        with self.dav.lock:
+            k = self._everyone().get(uid)
             if k is None:
-                raise NichtGefunden(t("That contact doesn’t exist."))
-            if stand is not None and stand != k["stand"]:
-                raise Konflikt(t("This contact has changed in the meantime. Please reload and try again."))
-            self._ueber_pruefen(uid, zusatz, k, self.dav.karten())
-            if any(k[f] != w for f, w in felder.items()):
-                self.dav.speichern(uid, vcard.anwenden(k["_text"], felder), k["_etag"], wer)
-            self.store.zusatz_setzen(uid, {**{f: k[f] for f in LEER}, **zusatz}, wer)
-            return self.kontakt(uid)
+                raise NotFound(t("That contact doesn’t exist."))
+            if version is not None and version != k["version"]:
+                raise Conflict(t("This contact has changed in the meantime. Please reload and try again."))
+            self._check_met_through(uid, extras, k, self.dav.cards())
+            if any(k[f] != w for f, w in fields.items()):
+                self.dav.save(uid, vcard.apply(k["_text"], fields), k["_etag"], actor)
+            self.store.set_extras(uid, {**{f: k[f] for f in NO_EXTRAS}, **extras}, actor)
+            return self.contact(uid)
 
-    def foto_setzen(self, uid: str, bild: bytes | None, wer: str) -> None:
-        klein = verkleinern(bild) if bild is not None else None
-        with self.dav.sperre:
-            karte = self.dav.karten().get(uid)
-            if karte is None:
-                raise NichtGefunden(t("That contact doesn’t exist."))
-            self.dav.speichern(uid, vcard.foto_setzen(karte[2], klein), karte[1], wer)
-
-    @staticmethod
-    def _aufteilen(felder: dict) -> tuple[dict, dict]:
-        zusatz = {f: w for f, w in felder.items() if f in LEER}
-        rest = {f: w for f, w in felder.items() if f not in LEER}
-        for ziel, f in ((zusatz, "kennengelernt"), (zusatz, "essen"), (rest, "notiz")):
-            if f in ziel:
-                ziel[f] = vcard.pruefen(f, ziel[f], mehrzeilig=True)
-        if "kennengelernt_ort" in zusatz:
-            zusatz["kennengelernt_ort"] = vcard.pruefen(q("Place"), zusatz["kennengelernt_ort"])
-        for f in {"kennengelernt_am", "todestag"} & zusatz.keys():
-            zusatz[f] = als_iso(zusatz[f])
-        if zusatz.get("todestag"):
-            zusatz["verstorben"] = True
-        if zusatz.get("geschlecht", "") not in ("", "m", "w", "d"):
-            raise Ungueltig(t("Gender: only m, w, d or nothing is allowed."))
-        for f in {"verstorben", "uebersprungen"} & zusatz.keys():
-            zusatz[f] = bool(zusatz[f])
-        return rest, zusatz
+    def set_photo(self, uid: str, image: bytes | None, actor: str) -> None:
+        small = shrink(image) if image is not None else None
+        with self.dav.lock:
+            card = self.dav.cards().get(uid)
+            if card is None:
+                raise NotFound(t("That contact doesn’t exist."))
+            self.dav.save(uid, vcard.set_photo(card[2], small), card[1], actor)
 
     @staticmethod
-    def _ueber_pruefen(uid: str, zusatz: dict, bisher: dict, vorhanden) -> None:
-        neu = zusatz.get("kennengelernt_ueber")
-        if neu and neu != bisher.get("kennengelernt_ueber") and (neu == uid or neu not in vorhanden):
-            raise Ungueltig(t("Introduced by: choose someone else from your contacts."))
+    def _split(fields: dict) -> tuple[dict, dict]:
+        extras = {f: w for f, w in fields.items() if f in NO_EXTRAS}
+        rest = {f: w for f, w in fields.items() if f not in NO_EXTRAS}
+        for target, f in ((extras, "how_met"), (extras, "food"), (rest, "note")):
+            if f in target:
+                target[f] = vcard.check(f, target[f], multiline=True)
+        if "met_place" in extras:
+            extras["met_place"] = vcard.check(q("Place"), extras["met_place"])
+        for f in {"met_on", "death_date"} & extras.keys():
+            extras[f] = parse_date(extras[f])
+        if extras.get("death_date"):
+            extras["deceased"] = True
+        if extras.get("gender", "") not in ("", "m", "f", "x"):
+            raise InvalidInput(t("Gender: only m, f, x or nothing is allowed."))
+        for f in {"deceased", "skipped"} & extras.keys():
+            extras[f] = bool(extras[f])
+        return rest, extras
 
-    def eintrag_setzen(
-        self, uid: str, art: str, angaben: dict, wer: str, nummer: int | None = None, stand: str | None = None
+    @staticmethod
+    def _check_met_through(uid: str, extras: dict, previous: dict, existing) -> None:
+        new = extras.get("met_through")
+        if new and new != previous.get("met_through") and (new == uid or new not in existing):
+            raise InvalidInput(t("Introduced by: choose someone else from your contacts."))
+
+    def set_entry(
+        self,
+        uid: str,
+        kind: str,
+        details: dict,
+        actor: str,
+        number: int | None = None,
+        version: str | None = None,
     ) -> None:
-        """Legt einen Eintrag an oder ersetzt den mit dieser Nummer."""
-        neu = {"uid": uid, "art": art, **eintr.geprueft(art, angaben)}
-        with self.dav.sperre:
-            k = self._alle().get(uid)
+        """Adds an entry or replaces the one with this ID."""
+        new = {"uid": uid, "kind": kind, **entry_types.checked(kind, details)}
+        with self.dav.lock:
+            k = self._everyone().get(uid)
             if k is None:
-                raise NichtGefunden(t("That contact doesn’t exist."))
-            if nummer is not None:
-                alt = next((e for e in k["eintraege"][art] if e["id"] == nummer), None)
-                if alt is None:
-                    raise NichtGefunden(t("That entry doesn’t exist."))
-                if stand is not None and stand != alt["stand"]:
-                    raise Konflikt(t("This entry has changed in the meantime. Please reload and try again."))
-                neu["id"] = nummer
-            self.store.eintrag_setzen(neu, wer)
+                raise NotFound(t("That contact doesn’t exist."))
+            if number is not None:
+                old = next((e for e in k["entries"][kind] if e["id"] == number), None)
+                if old is None:
+                    raise NotFound(t("That entry doesn’t exist."))
+                if version is not None and version != old["version"]:
+                    raise Conflict(t("This entry has changed in the meantime. Please reload and try again."))
+                new["id"] = number
+            self.store.set_entry(new, actor)
 
-    def eintrag_entfernen(self, uid: str, nummer: int, wer: str) -> None:
-        if not any(e["id"] == nummer and e["uid"] == uid for e in self.store.eintraege()):
-            raise NichtGefunden(t("That entry doesn’t exist."))
-        self.store.eintrag_entfernen(nummer, wer)
+    def remove_entry(self, uid: str, number: int, actor: str) -> None:
+        if not any(e["id"] == number and e["uid"] == uid for e in self.store.entries()):
+            raise NotFound(t("That entry doesn’t exist."))
+        self.store.remove_entry(number, actor)
 
-    def loeschen(self, uid: str, wer: str) -> None:
-        """Zusatzangaben und Beziehungen bleiben verborgen, damit Wiederherstellen vollständig ist."""
-        with self.dav.sperre:
-            karte = self.dav.karten().get(uid)
-            if karte is None:
-                raise NichtGefunden(t("That contact doesn’t exist."))
-            self.dav.loeschen(uid, karte[1], wer)
+    def delete(self, uid: str, actor: str) -> None:
+        """Extras and relationships stay, hidden, so that restoring brings back everything."""
+        with self.dav.lock:
+            card = self.dav.cards().get(uid)
+            if card is None:
+                raise NotFound(t("That contact doesn’t exist."))
+            self.dav.delete(uid, card[1], actor)
 
-    def beziehung_setzen(self, person: str, art: str, von: str, wer: str) -> None:
-        """`person` ist `art` von `von`, zum Beispiel: Ben ist Kind von Anna."""
-        if art not in bez.ARTEN:
-            raise Ungueltig(t("Unknown relationship. Choose one of: {types}.", types=", ".join(bez.ARTEN)))
-        if person == von:
-            raise Ungueltig(t("A relationship needs two different people."))
-        with self.dav.sperre:
-            if not {person, von} <= self.dav.karten().keys():
-                raise NichtGefunden(t("At least one of the two people doesn’t exist."))
-            self.store.beziehung_setzen(*bez.normalform(person, art, von), wer)
+    def set_relationship(self, person: str, kind: str, of: str, actor: str) -> None:
+        """`person` is the `kind` of `of`, for example: Ben is the child of Anna."""
+        if kind not in rel.KINDS:
+            raise InvalidInput(t("Unknown relationship. Choose one of: {types}.", types=", ".join(rel.KINDS)))
+        if person == of:
+            raise InvalidInput(t("A relationship needs two different people."))
+        with self.dav.lock:
+            if not {person, of} <= self.dav.cards().keys():
+                raise NotFound(t("At least one of the two people doesn’t exist."))
+            self.store.set_relationship(*rel.normalized(person, kind, of), actor)
 
-    def beziehung_entfernen(self, nummer: int, wer: str) -> None:
-        for b in self.store.beziehungen():
-            if b["id"] == nummer:
-                return self.store.beziehung_entfernen(b["a"], b["art"], b["b"], wer)
-        raise NichtGefunden(t("That relationship doesn’t exist."))
+    def remove_relationship(self, number: int, actor: str) -> None:
+        for b in self.store.relationships():
+            if b["id"] == number:
+                return self.store.remove_relationship(b["a"], b["kind"], b["b"], actor)
+        raise NotFound(t("That relationship doesn’t exist."))
 
-    # --- Sprache ---
+    # --- Language ---
 
-    def sprache_setzen(self, kuerzel: str) -> None:
-        """Die Titel im Geburtstagskalender sind übersetzt und ziehen deshalb mit um."""
-        if kuerzel not in KATALOGE:
-            raise Ungueltig(t("That language isn’t available."))
-        with self.dav.sperre:
-            self.store.sprache_setzen(kuerzel)
-            self.dav.geburtstage_abgleichen()
+    def set_language(self, code: str) -> None:
+        """The titles in the birthday calendar are translated, so they change too."""
+        if code not in CATALOGUES:
+            raise InvalidInput(t("That language isn’t available."))
+        with self.dav.lock:
+            self.store.set_language(code)
+            self.dav.sync_birthdays()
 
-    # --- Verlauf ---
+    # --- History ---
 
-    def verlauf(self, uid: str | None = None, anzahl: int = 100) -> list[dict]:
-        eintraege = self.store.verlauf(uid, anzahl)
-        namen = {u: vcard.anzeigename(vcard.lesen(k)) for u, (_, _, k) in self.dav.karten().items()}
-        for e in eintraege:
-            if e["art"] == "kontakt":
-                namen.setdefault(e["uid"], vcard.anzeigename(vcard.lesen(e["vorher"] or e["nachher"])))
+    def history(self, uid: str | None = None, limit: int = 100) -> list[dict]:
+        entries = self.store.history(uid, limit)
+        names = {u: vcard.display_name(vcard.parse(k)) for u, (_, _, k) in self.dav.cards().items()}
+        for e in entries:
+            if e["kind"] == "contact":
+                names.setdefault(e["uid"], vcard.display_name(vcard.parse(e["before"] or e["after"])))
         return [
             {
                 "id": e["id"],
-                "zeit": e["zeit"],
-                "wer": _wer(e["wer"]),
+                "time": e["time"],
+                "actor": _actor_name(e["actor"]),
                 "uid": e["uid"],
-                "name": namen.get(e["uid"], t("Deleted contact")),
-                "text": _beschreibung(e, namen),
+                "name": names.get(e["uid"], t("Deleted contact")),
+                "text": _description(e, names),
             }
-            for e in eintraege
+            for e in entries
         ]
 
-    def wiederherstellen(self, nummer: int, wer: str) -> None:
-        """Stellt den Stand vor dieser Änderung her. Auch das steht danach im Verlauf."""
-        e = self.store.verlaufseintrag(nummer)
+    def restore(self, number: int, actor: str) -> None:
+        """Brings back how things were before this change. That shows up in the history too."""
+        e = self.store.history_entry(number)
         if e is None:
-            raise NichtGefunden(t("That entry doesn’t exist."))
+            raise NotFound(t("That entry doesn’t exist."))
         uid = e["uid"]
-        with self.dav.sperre:
-            if e["art"] == "zusatz":
-                self.store.zusatz_setzen(uid, {**LEER, **json.loads(e["vorher"])}, wer)
-            elif e["art"] == "eintrag":
-                if e["vorher"]:
-                    self.store.eintrag_setzen(json.loads(e["vorher"]), wer)
+        with self.dav.lock:
+            if e["kind"] == "extras":
+                self.store.set_extras(uid, {**NO_EXTRAS, **json.loads(e["before"])}, actor)
+            elif e["kind"] == "entry":
+                if e["before"]:
+                    self.store.set_entry(json.loads(e["before"]), actor)
                 else:
-                    self.store.eintrag_entfernen(json.loads(e["nachher"])["id"], wer)
-            elif e["art"] == "beziehung":
-                b = json.loads(e["vorher"] or e["nachher"])
-                aktion = self.store.beziehung_setzen if e["vorher"] else self.store.beziehung_entfernen
-                aktion(b["a"], b["art"], b["b"], wer)
+                    self.store.remove_entry(json.loads(e["after"])["id"], actor)
+            elif e["kind"] == "relationship":
+                b = json.loads(e["before"] or e["after"])
+                action = self.store.set_relationship if e["before"] else self.store.remove_relationship
+                action(b["a"], b["kind"], b["b"], actor)
             else:
-                karte = self.dav.karten().get(uid)
-                if e["vorher"]:
-                    self.dav.speichern(uid, e["vorher"], karte and karte[1], wer)
-                elif karte:
-                    self.dav.loeschen(uid, karte[1], wer)
+                card = self.dav.cards().get(uid)
+                if e["before"]:
+                    self.dav.save(uid, e["before"], card and card[1], actor)
+                elif card:
+                    self.dav.delete(uid, card[1], actor)
 
     # --- Export ---
 
     def export(self) -> bytes:
-        alle = self._alle()
-        kontakte = sorted(alle.values(), key=lambda k: suchform(k["name"]))
-        daten = {
-            "kontakte": [{f: w for f, w in self._oeffentlich(k).items() if f != "stand"} for k in kontakte],
-            "beziehungen": [
-                {"person": b["a"], "ist": b["art"], "von": b["b"]}
-                for b in self.store.beziehungen()
-                if b["a"] in alle and b["b"] in alle
+        everyone = self._everyone()
+        contacts = sorted(everyone.values(), key=lambda k: searchable(k["name"]))
+        data = {
+            "contacts": [{f: w for f, w in self._public(k).items() if f != "version"} for k in contacts],
+            "relationships": [
+                {"person": b["a"], "is": b["kind"], "of": b["b"]}
+                for b in self.store.relationships()
+                if b["a"] in everyone and b["b"] in everyone
             ],
         }
-        ziel = io.BytesIO()
-        with zipfile.ZipFile(ziel, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("kontakte.vcf", "".join(k["_text"].rstrip() + "\r\n" for k in kontakte))
-            z.writestr("kontakte.json", json.dumps(daten, ensure_ascii=False, indent=2))
-        return ziel.getvalue()
+        target = io.BytesIO()
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("contacts.vcf", "".join(k["_text"].rstrip() + "\r\n" for k in contacts))
+            z.writestr("contacts.json", json.dumps(data, ensure_ascii=False, indent=2))
+        return target.getvalue()
 
 
-def _am(jahr: int, monat: int, tag: int) -> date:
+def _date_in_year(year: int, month: int, day: int) -> date:
     try:
-        return date(jahr, monat, tag)
-    except ValueError:  # 29. Februar
-        return date(jahr, 3, 1) - timedelta(days=1)
+        return date(year, month, day)
+    except ValueError:  # 29 February
+        return date(year, 3, 1) - timedelta(days=1)
 
 
-def _wer(gespeichert: str) -> str:
-    return t(WER[gespeichert]) if gespeichert in WER else gespeichert
+def _actor_name(stored: str) -> str:
+    return t(ACTORS[stored]) if stored in ACTORS else stored
 
 
-def _beschreibung(e: dict, namen: dict) -> str:
-    if e["art"] == "beziehung":
-        b = json.loads(e["vorher"] or e["nachher"])
-        satz = bez.satz(namen.get(b["a"], "?"), b["art"], namen.get(b["b"], "?"))
-        if e["nachher"]:
-            return t("Relationship added: {text}", text=satz)
-        return t("Relationship removed: {text}", text=satz)
-    if e["art"] == "eintrag":
-        inhalt = json.loads(e["nachher"] or e["vorher"])
-        werte = {"entry": gross(t(eintr.ARTEN[inhalt["art"]].name)), "text": eintr.kurz(inhalt)}
-        if e["vorher"] and e["nachher"]:
-            return t("{entry} changed: {text}", **werte)
-        return t("{entry} added: {text}", **werte) if e["nachher"] else t("{entry} removed: {text}", **werte)
-    if e["art"] == "kontakt":
-        if e["vorher"] is None:
+def _description(e: dict, names: dict) -> str:
+    if e["kind"] == "relationship":
+        b = json.loads(e["before"] or e["after"])
+        sentence = rel.sentence(names.get(b["a"], "?"), b["kind"], names.get(b["b"], "?"))
+        if e["after"]:
+            return t("Relationship added: {text}", text=sentence)
+        return t("Relationship removed: {text}", text=sentence)
+    if e["kind"] == "entry":
+        entry = json.loads(e["after"] or e["before"])
+        values = {
+            "entry": capitalized(t(entry_types.KINDS[entry["kind"]].name)),
+            "text": entry_types.summary(entry),
+        }
+        if e["before"] and e["after"]:
+            return t("{entry} changed: {text}", **values)
+        return t("{entry} added: {text}", **values) if e["after"] else t("{entry} removed: {text}", **values)
+    if e["kind"] == "contact":
+        if e["before"] is None:
             return t("Contact added")
-        if e["nachher"] is None:
+        if e["after"] is None:
             return t("Contact deleted")
-        alt, neu = (vcard.als_dict(vcard.lesen(e[s])) for s in ("vorher", "nachher"))
+        old, new = (vcard.as_dict(vcard.parse(e[s])) for s in ("before", "after"))
     else:
-        alt, neu = json.loads(e["vorher"]), json.loads(e["nachher"])
-    felder = [t(name) for f, name in BEZEICHNUNGEN.items() if alt.get(f) != neu.get(f)]
-    return t("Changed: {fields}", fields=", ".join(felder) or t("other details"))
+        old, new = json.loads(e["before"]), json.loads(e["after"])
+    fields = [t(name) for f, name in FIELD_LABELS.items() if old.get(f) != new.get(f)]
+    return t("Changed: {fields}", fields=", ".join(fields) or t("other details"))

@@ -1,48 +1,48 @@
-{% from "macros.html" import ic, erfolg %}
+{% from "macros.html" import ic, success %}
 <!doctype html>
-<html lang="{{ sprache() }}">
+<html lang="{{ language() }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7f6f4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
-<title>{% block titel %}Peoplebase{% endblock %}</title>
-<link rel="icon" href="/statisch/logo.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/statisch/logo.png">
-<link rel="preload" href="/statisch/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/statisch/style.css">
-<script src="/statisch/app.js" defer></script>
-{% block skripte %}{% endblock %}
+<title>{% block title %}Peoplebase{% endblock %}</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/logo.png">
+<link rel="preload" href="/static/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+{% block scripts %}{% endblock %}
 </head>
-<body class="{% block art %}{% endblock %}" data-keine-verbindung="{{ t("No connection. What you typed is still here.") }}">
-<a class="sprung" href="#inhalt">{{ t("Skip to content") }}</a>
+<body class="{% block body_class %}{% endblock %}" data-no-connection="{{ t("No connection. What you typed is still here.") }}">
+<a class="skip-link" href="#content">{{ t("Skip to content") }}</a>
 {% block navigation %}
-{% macro punkt(pfad, symbol, text, an, zahl=0, neu=False, lang="") %}
-<a class="punkt" href="{{ pfad }}"{% if an %} aria-current="page"{% endif %}>{{ ic(symbol) }}<span>{{ text }}{% if lang %}<i class="lang"> {{ lang }}</i>{% endif %}</span>{% if zahl %}<b{% if neu %} class="neu"{% endif %}>{{ zahl }}</b>{% endif %}</a>
+{% macro nav_item(path, icon, text, active, count=0, new=False, suffix="") %}
+<a class="nav-item" href="{{ path }}"{% if active %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ text }}{% if suffix %}<i class="suffix"> {{ suffix }}</i>{% endif %}</span>{% if count %}<b{% if new %} class="new"{% endif %}>{{ count }}</b>{% endif %}</a>
 {% endmacro %}
-{% set art = w.art if w is defined else "" %}{% set kr = w.kreis if w is defined else "" %}
-<nav class="leiste" aria-label="{{ t("Main menu") }}">
-  <a class="marke" href="/"><img src="/statisch/logo.svg" alt="" width="26" height="26"><span>Peoplebase</span></a>
-  <div class="haupt">
-    {{ punkt("/", "haus", t("Today"), bereich == "heute") }}
-    {{ punkt("/menschen", "menschen", t("People"), bereich == "menschen" and not art and not kr, leiste.alle) }}
-    {{ punkt("/netz", "netz", t("Network"), bereich == "netz") }}
+{% set view = w.view if w is defined else "" %}{% set current_circle = w.circle if w is defined else "" %}
+<nav class="sidebar" aria-label="{{ t("Main menu") }}">
+  <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="26" height="26"><span>Peoplebase</span></a>
+  <div class="primary-nav">
+    {{ nav_item("/", "home", t("Today"), section == "today") }}
+    {{ nav_item("/people", "people", t("People"), section == "people" and not view and not current_circle, sidebar.everyone) }}
+    {{ nav_item("/network", "network", t("Network"), section == "network") }}
   </div>
-  <div class="neben">
-    {{ punkt("/menschen?ansicht=ergaenzen", "eingang", t("To complete"), art == "ergaenzen", leiste.offen, True) }}
-    {{ punkt("/menschen?ansicht=geburtstage", "kuchen", t("Birthdays"), art == "geburtstage", leiste.geburtstage) }}
-    <p class="gruppe">{{ t("Circles") }}</p>
-    {% for name, zahl in leiste.kreise %}
-    <a class="punkt" href="/menschen?{{ {"kreis": name}|urlencode }}"{% if kr == name and bereich == "menschen" %} aria-current="page"{% endif %}><i class="tupfer t{{ loop.index0 % 6 }}"></i><span>{{ name }}</span>{% if zahl %}<b>{{ zahl }}</b>{% endif %}</a>
+  <div class="more-nav">
+    {{ nav_item("/people?view=to-complete", "inbox", t("To complete"), view == "to-complete", sidebar.incomplete, True) }}
+    {{ nav_item("/people?view=birthdays", "cake", t("Birthdays"), view == "birthdays", sidebar.birthdays) }}
+    <p class="group">{{ t("Circles") }}</p>
+    {% for name, count in sidebar.circles %}
+    <a class="nav-item" href="/people?{{ {"circle": name}|urlencode }}"{% if current_circle == name and section == "people" %} aria-current="page"{% endif %}><i class="dot t{{ loop.index0 % 6 }}"></i><span>{{ name }}</span>{% if count %}<b>{{ count }}</b>{% endif %}</a>
     {% endfor %}
   </div>
-  <div class="unten">
-    {{ punkt("/verlauf", "verlauf", t("History"), bereich == "verlauf") }}
-    {{ punkt("/zugaenge", "schluessel", t("Devices"), bereich == "zugaenge", lang=t("and AI")) }}
+  <div class="bottom">
+    {{ nav_item("/history", "history", t("History"), section == "history") }}
+    {{ nav_item("/devices", "key", t("Devices"), section == "devices", suffix=t("and AI")) }}
   </div>
 </nav>
 {% endblock %}
-<main id="inhalt" tabindex="-1">{% block inhalt %}{% endblock %}</main>
-{% block ende %}{% endblock %}
+<main id="content" tabindex="-1">{% block content %}{% endblock %}</main>
+{% block page_end %}{% endblock %}
 </body>
 </html>

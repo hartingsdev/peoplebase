@@ -2,10 +2,10 @@ import zipfile
 
 import pytest
 
-from peoplebase.app import Einstellungen
+from peoplebase.app import Settings
 from peoplebase.cli import main
 
-UMGEBUNG = {
+ENV = {
     "ORIGIN": "https://peoplebase.example.org/",
     "OIDC_ISSUER": "https://id.example.org/o/k/",
     "OIDC_CLIENT_ID": "k",
@@ -13,36 +13,36 @@ UMGEBUNG = {
 }
 
 
-def test_export_als_befehl(tmp_path, monkeypatch, verwaltung):
-    verwaltung.anlegen({"vorname": "Anna"}, "Test")
-    monkeypatch.setenv("DATEN", str(tmp_path))
+def test_export_as_a_command(tmp_path, monkeypatch, service):
+    service.create({"first_name": "Anna"}, "Test")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
     main(["export", str(tmp_path / "e.zip")])
     with zipfile.ZipFile(tmp_path / "e.zip") as z:
-        assert z.read("kontakte.vcf").decode().count("BEGIN:VCARD") == 1
+        assert z.read("contacts.vcf").decode().count("BEGIN:VCARD") == 1
 
 
-def test_einstellungen():
-    e = Einstellungen.aus_umgebung(UMGEBUNG)
-    assert e.origin == "https://peoplebase.example.org" and e.oidc_nutzer == ""
+def test_settings():
+    e = Settings.from_env(ENV)
+    assert e.origin == "https://peoplebase.example.org" and e.oidc_subject == ""
 
 
-@pytest.mark.parametrize("fehler", [{"OIDC_ISSUER": ""}, {"ORIGIN": "http://peoplebase.example.org"}])
-def test_unvollstaendige_oder_unsichere_einstellungen_brechen_ab(fehler):
+@pytest.mark.parametrize("error", [{"OIDC_ISSUER": ""}, {"ORIGIN": "http://peoplebase.example.org"}])
+def test_incomplete_or_insecure_settings_abort(error):
     with pytest.raises(SystemExit):
-        Einstellungen.aus_umgebung(UMGEBUNG | fehler)
+        Settings.from_env(ENV | error)
 
 
-def test_ohne_festgelegten_nutzer_kommt_niemand_hinein(einstellungen, dav, store, anmeldedienst):
+def test_nobody_gets_in_without_a_configured_subject(settings, dav, store, identity_provider):
     from dataclasses import replace
 
     import httpx
-    from conftest import _laeuft
+    from conftest import _running
 
-    from peoplebase.app import anwendung
+    from peoplebase.app import create_app
 
-    e = replace(einstellungen, oidc_nutzer="")
-    with _laeuft(anwendung(e, dav, store), int(e.origin.rsplit(":", 1)[1])):
-        antwort = httpx.get(e.origin + "/anmelden", follow_redirects=True)
-        assert antwort.status_code == 403 and anmeldedienst.sub in antwort.text
-        kopf = {"Authorization": "Bearer " + anmeldedienst.unterschreiben()}
-        assert httpx.post(e.origin + "/mcp", json={}, headers=kopf).status_code == 401
+    e = replace(settings, oidc_subject="")
+    with _running(create_app(e, dav, store), int(e.origin.rsplit(":", 1)[1])):
+        response = httpx.get(e.origin + "/login", follow_redirects=True)
+        assert response.status_code == 403 and identity_provider.sub in response.text
+        headers = {"Authorization": "Bearer " + identity_provider.sign()}
+        assert httpx.post(e.origin + "/mcp", json={}, headers=headers).status_code == 401

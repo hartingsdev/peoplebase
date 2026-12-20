@@ -1,4 +1,4 @@
-"""Weboberfläche und Anmeldung im Browser, über echtes HTTP."""
+"""Web interface and sign-in in the browser, over real HTTP."""
 
 import base64
 import io
@@ -14,178 +14,178 @@ PNG = base64.b64decode(
 )
 
 
-# --- Anmeldung ---
+# --- Sign-in ---
 
 
 @pytest.mark.parametrize(
-    "pfad",
+    "path",
     [
         "/",
-        "/neu",
-        "/kontakt/a1",
-        "/kontakt/a1/bearbeiten",
-        "/kontakt/a1/foto",
-        "/verlauf",
-        "/zugaenge",
+        "/new",
+        "/contacts/a1",
+        "/contacts/a1/edit",
+        "/contacts/a1/photo",
+        "/history",
+        "/devices",
         "/export",
     ],
 )
-def test_ohne_anmeldung_ist_nichts_zu_sehen(gast, verwaltung, pfad):
-    verwaltung.anlegen({"vorname": "Geheimperson"}, "Test")
-    antwort = gast.get(pfad, follow_redirects=False)
-    assert antwort.status_code == 303 and antwort.headers["Location"] == "/anmelden"
-    assert "Geheimperson" not in antwort.text
+def test_nothing_is_visible_without_sign_in(guest, service, path):
+    service.create({"first_name": "Secret Person"}, "Test")
+    response = guest.get(path, follow_redirects=False)
+    assert response.status_code == 303 and response.headers["Location"] == "/login"
+    assert "Secret Person" not in response.text
 
 
 @pytest.mark.parametrize(
-    "pfad",
+    "path",
     [
-        "/neu",
-        "/kontakt/a1/bearbeiten",
-        "/kontakt/a1/loeschen",
-        "/kontakt/a1/foto",
-        "/zugaenge",
-        "/verlauf/1/wiederherstellen",
+        "/new",
+        "/contacts/a1/edit",
+        "/contacts/a1/delete",
+        "/contacts/a1/photo",
+        "/devices",
+        "/history/1/restore",
     ],
 )
-def test_ohne_anmeldung_laesst_sich_nichts_aendern(gast, store, pfad):
-    assert gast.post(pfad, data={"name": "x", "art": "api"}, follow_redirects=False).status_code == 303
-    assert store.schluessel() == []
+def test_nothing_can_be_changed_without_sign_in(guest, store, path):
+    assert guest.post(path, data={"name": "x", "kind": "api"}, follow_redirects=False).status_code == 303
+    assert store.list_keys() == []
 
 
-def test_fremdes_konto_wird_abgewiesen_und_erfaehrt_seine_kennung(gast, anmeldedienst):
-    anmeldedienst.sub = "jemand-anderes"
-    antwort = gast.get("/anmelden")
-    assert antwort.status_code == 403 and "jemand-anderes" in antwort.text
-    assert gast.get("/", follow_redirects=False).status_code == 303
+def test_another_account_is_turned_away_and_told_its_id(guest, identity_provider):
+    identity_provider.sub = "someone-else"
+    response = guest.get("/login")
+    assert response.status_code == 403 and "someone-else" in response.text
+    assert guest.get("/", follow_redirects=False).status_code == 303
 
 
-def test_untergeschobene_rueckkehr_wird_abgelehnt(gast):
-    antwort = gast.get("/anmelden/zurueck?code=x&state=y", follow_redirects=False)
-    assert antwort.status_code == 400
+def test_forged_callback_is_rejected(guest):
+    response = guest.get("/login/callback?code=x&state=y", follow_redirects=False)
+    assert response.status_code == 400
 
 
-def test_abmelden(ich):
-    ich.post("/abmelden", follow_redirects=False)
-    assert ich.get("/", follow_redirects=False).status_code == 303
+def test_signing_out(me):
+    me.post("/logout", follow_redirects=False)
+    assert me.get("/", follow_redirects=False).status_code == 303
 
 
-def test_formulare_von_fremden_seiten_werden_abgelehnt(ich, store):
-    for kopf in ({"Origin": "https://boese.example"}, {"Origin": "null"}):
-        antwort = ich.post("/zugaenge", data={"name": "x", "art": "api"}, headers=kopf)
-        assert antwort.status_code == 403
-    assert store.schluessel() == []
+def test_forms_from_other_sites_are_rejected(me, store):
+    for headers in ({"Origin": "https://evil.example"}, {"Origin": "null"}):
+        response = me.post("/devices", data={"name": "x", "kind": "api"}, headers=headers)
+        assert response.status_code == 403
+    assert store.list_keys() == []
 
 
-def test_schutzkopfzeilen(ich):
-    kopf = ich.get("/").headers
-    assert "default-src 'self'" in kopf["Content-Security-Policy"]
-    assert kopf["X-Content-Type-Options"] == "nosniff"
-    assert kopf["Cache-Control"] == "no-store"
+def test_security_headers(me):
+    headers = me.get("/").headers
+    assert "default-src 'self'" in headers["Content-Security-Policy"]
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["Cache-Control"] == "no-store"
 
 
-# --- Seiten ---
+# --- Pages ---
 
 
-def test_liste_und_suche(ich, verwaltung):
-    verwaltung.anlegen({"vorname": "Anna", "nachname": "Muster"}, "Test")
-    verwaltung.anlegen({"vorname": "Ben"}, "Test")
-    assert "Anna Muster" in ich.get("/").text and "Ben" in ich.get("/").text
-    gefunden = ich.get("/menschen", params={"suche": "muster"}).text
-    assert "Anna Muster" in gefunden and ">Ben<" not in gefunden
+def test_list_and_search(me, service):
+    service.create({"first_name": "Anna", "last_name": "Muster"}, "Test")
+    service.create({"first_name": "Ben"}, "Test")
+    assert "Anna Muster" in me.get("/").text and "Ben" in me.get("/").text
+    found = me.get("/people", params={"search": "muster"}).text
+    assert "Anna Muster" in found and ">Ben<" not in found
 
 
-def test_kontakt_zeigt_daten_und_maskiert_html(ich, verwaltung):
-    uid = verwaltung.anlegen(
+def test_contact_shows_data_and_escapes_html(me, service):
+    uid = service.create(
         {
-            "vorname": "<script>alert(1)</script>",
-            "telefone": [{"wert": "+49 1", "label": "Mobil"}],
-            "geburtstag": "--05-06",
+            "first_name": "<script>alert(1)</script>",
+            "phones": [{"value": "+49 1", "label": "Mobile"}],
+            "birthday": "--05-06",
         },
         "Test",
     )
-    seite = ich.get(f"/kontakt/{uid}").text
-    assert "<script>alert" not in seite and "&lt;script&gt;" in seite
-    assert "+49 1" in seite and "Mobil" in seite and "6. Mai" in seite
+    page = me.get(f"/contacts/{uid}").text
+    assert "<script>alert" not in page and "&lt;script&gt;" in page
+    assert "+49 1" in page and "Mobile" in page and "6 May" in page
 
 
-def test_unbekannter_kontakt_ergibt_404(ich):
-    assert ich.get("/kontakt/gibtsnicht").status_code == 404
+def test_unknown_contact_gives_404(me):
+    assert me.get("/contacts/missing").status_code == 404
 
 
-def test_beziehung_hinzufuegen_und_entfernen(ich, verwaltung):
-    anna = verwaltung.anlegen({"vorname": "Anna"}, "Test")
-    ben = verwaltung.anlegen({"vorname": "Ben"}, "Test")
-    ich.post(f"/kontakt/{anna}/beziehung", data={"person": ben, "art": "kind"})
-    (b,) = verwaltung.kontakt(anna)["beziehungen"]
-    assert (b["name"], b["bezeichnung"]) == ("Ben", "Kind")
-    assert "Elternteil" in ich.get(f"/kontakt/{ben}").text
-    ich.post(f"/kontakt/{anna}/beziehung/{b['id']}/entfernen")
-    assert verwaltung.kontakt(anna)["beziehungen"] == []
+def test_adding_and_removing_a_relationship(me, service):
+    anna = service.create({"first_name": "Anna"}, "Test")
+    ben = service.create({"first_name": "Ben"}, "Test")
+    me.post(f"/contacts/{anna}/relationships", data={"person": ben, "kind": "child"})
+    (b,) = service.contact(anna)["relationships"]
+    assert (b["name"], b["label"]) == ("Ben", "Child")
+    assert "Parent" in me.get(f"/contacts/{ben}").text
+    me.post(f"/contacts/{anna}/relationships/{b['id']}/delete")
+    assert service.contact(anna)["relationships"] == []
 
 
-def test_foto(ich, pc):
-    bild = base64.b64encode(PNG).decode()
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", f"PHOTO;ENCODING=b;TYPE=PNG:{bild}"), neu=True)
-    antwort = ich.get("/kontakt/a1/foto")
-    assert antwort.content == PNG and antwort.headers["Content-Type"] == "image/png"
-    assert "/kontakt/a1/foto" in ich.get("/kontakt/a1").text
+def test_photo(me, pc):
+    image = base64.b64encode(PNG).decode()
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", f"PHOTO;ENCODING=b;TYPE=PNG:{image}"), new=True)
+    response = me.get("/contacts/a1/photo")
+    assert response.content == PNG and response.headers["Content-Type"] == "image/png"
+    assert "/contacts/a1/photo" in me.get("/contacts/a1").text
 
 
-def test_foto_das_keines_ist_wird_nicht_ausgeliefert(ich, pc):
-    boese = base64.b64encode(b"<html><script>alert(1)</script>").decode()
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", f"PHOTO;ENCODING=b;TYPE=PNG:{boese}"), neu=True)
-    assert ich.get("/kontakt/a1/foto").status_code == 404
+def test_photo_that_is_none_is_not_served(me, pc):
+    evil = base64.b64encode(b"<html><script>alert(1)</script>").decode()
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", f"PHOTO;ENCODING=b;TYPE=PNG:{evil}"), new=True)
+    assert me.get("/contacts/a1/photo").status_code == 404
 
 
-def test_verlauf_und_wiederherstellen(ich, verwaltung):
-    uid = verwaltung.anlegen({"vorname": "Anna"}, "Test")
-    verwaltung.loeschen(uid, "Handy")
-    seite = ich.get("/verlauf").text
-    assert "Kontakt gelöscht" in seite and "Handy" in seite
-    ich.post(f"/verlauf/{verwaltung.verlauf()[0]['id']}/wiederherstellen")
-    assert verwaltung.kontakt(uid)["name"] == "Anna"
+def test_history_and_restoring(me, service):
+    uid = service.create({"first_name": "Anna"}, "Test")
+    service.delete(uid, "Phone")
+    page = me.get("/history").text
+    assert "Contact deleted" in page and "Phone" in page
+    me.post(f"/history/{service.history()[0]['id']}/restore")
+    assert service.contact(uid)["name"] == "Anna"
 
 
-def test_zugang_anlegen_zeigt_das_passwort_einmal(ich, server):
-    seite = ich.post("/zugaenge", data={"name": "Handy", "art": "dav"}).text
-    passwort = re.search(r"<code[^>]*>([a-z2-9]{5}(?:-[a-z2-9]{5}){3})</code>", seite)[1]
-    assert httpx.request("PROPFIND", server + "/dav/ich/", auth=("ich", passwort)).status_code == 207
-    danach = ich.get("/zugaenge").text
-    assert "Handy" in danach and passwort not in danach
+def test_creating_access_shows_the_password_once(me, server):
+    page = me.post("/devices", data={"name": "Phone", "kind": "dav"}).text
+    password = re.search(r"<code[^>]*>([a-z2-9]{5}(?:-[a-z2-9]{5}){3})</code>", page)[1]
+    assert httpx.request("PROPFIND", server + "/dav/me/", auth=("me", password)).status_code == 207
+    afterwards = me.get("/devices").text
+    assert "Phone" in afterwards and password not in afterwards
 
 
-def test_zugang_widerrufen(ich, store):
-    store.schluessel_anlegen("Handy", "dav")
-    ich.post(f"/zugaenge/{store.schluessel()[0]['id']}/widerrufen")
-    assert store.schluessel() == []
+def test_revoking_access(me, store):
+    store.create_key("Phone", "dav")
+    me.post(f"/devices/{store.list_keys()[0]['id']}/revoke")
+    assert store.list_keys() == []
 
 
-def test_export_im_browser_und_mit_schluessel(ich, server, store, verwaltung):
-    verwaltung.anlegen({"vorname": "Anna"}, "Test")
-    leser = {"Authorization": "Bearer " + store.schluessel_anlegen("Sicherung", "api-lesen")}
-    for antwort in (ich.get("/export"), httpx.get(server + "/export", headers=leser)):
-        assert zipfile.ZipFile(io.BytesIO(antwort.content)).testzip() is None
+def test_export_in_the_browser_and_with_a_key(me, server, store, service):
+    service.create({"first_name": "Anna"}, "Test")
+    reader = {"Authorization": "Bearer " + store.create_key("Backup", "api-read")}
+    for response in (me.get("/export"), httpx.get(server + "/export", headers=reader)):
+        assert zipfile.ZipFile(io.BytesIO(response.content)).testzip() is None
 
 
-# --- Abgleich über den echten Server ---
+# --- Sync with the real server ---
 
 
-def test_geraete_finden_den_abgleich_ueber_die_startadresse(server, store):
-    passwort = store.schluessel_anlegen("Handy", "dav")
-    for art in ("carddav", "caldav"):
-        antwort = httpx.request("PROPFIND", f"{server}/.well-known/{art}", follow_redirects=False)
-        assert antwort.status_code in (301, 307, 308)
-        assert antwort.headers["Location"].endswith("/dav/")
-    with httpx.Client(base_url=server, auth=("ich", passwort)) as g:
-        frage = '<D:propfind xmlns:D="DAV:"><D:prop><D:current-user-principal/></D:prop></D:propfind>'
-        antwort = g.request("PROPFIND", "/dav/", content=frage, headers={"Depth": "0"})
-        assert "/dav/ich/" in antwort.text
-        adresse = "/dav/ich/kontakte/a1.vcf"
-        kopf = {"Content-Type": "text/vcard", "If-None-Match": "*"}
-        assert g.put(adresse, content=vcard("a1"), headers=kopf).status_code == 201
-        assert "Anna Muster" in g.get(adresse).text
+def test_devices_find_the_sync_from_the_base_address(server, store):
+    password = store.create_key("Phone", "dav")
+    for service in ("carddav", "caldav"):
+        response = httpx.request("PROPFIND", f"{server}/.well-known/{service}", follow_redirects=False)
+        assert response.status_code in (301, 307, 308)
+        assert response.headers["Location"].endswith("/dav/")
+    with httpx.Client(base_url=server, auth=("me", password)) as g:
+        question = '<D:propfind xmlns:D="DAV:"><D:prop><D:current-user-principal/></D:prop></D:propfind>'
+        response = g.request("PROPFIND", "/dav/", content=question, headers={"Depth": "0"})
+        assert "/dav/me/" in response.text
+        address = "/dav/me/contacts/a1.vcf"
+        headers = {"Content-Type": "text/vcard", "If-None-Match": "*"}
+        assert g.put(address, content=vcard("a1"), headers=headers).status_code == 201
+        assert "Anna Muster" in g.get(address).text
 
 
-def test_lebenszeichen(gast):
-    assert gast.get("/healthz").json() == {"ok": True}
+def test_health(guest):
+    assert guest.get("/healthz").json() == {"ok": True}

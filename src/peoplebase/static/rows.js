@@ -1,16 +1,16 @@
-// Zeilen für weitere Nummern, E-Mails und Adressen. Ohne JavaScript bleibt je eine leere Zeile.
-document.addEventListener("click", (ereignis) => {
-  const mehr = ereignis.target.closest("[data-mehr]");
-  if (mehr) {
-    const vorlage = document.getElementById(`vorlage-${mehr.dataset.mehr}`);
-    const zeile = vorlage.content.firstElementChild.cloneNode(true);
-    document.getElementById(`zeilen-${mehr.dataset.mehr}`).append(zeile);
-    zeile.querySelector("input, textarea").focus();
+// Rows for more numbers, emails and addresses. Without JavaScript there is one empty row of each.
+document.addEventListener("click", (event) => {
+  const more = event.target.closest("[data-more]");
+  if (more) {
+    const template = document.getElementById(`template-${more.dataset.more}`);
+    const row = template.content.firstElementChild.cloneNode(true);
+    document.getElementById(`rows-${more.dataset.more}`).append(row);
+    row.querySelector("input, textarea").focus();
   }
-  const weg = ereignis.target.closest("[data-weg]");
-  if (weg) {
-    const gruppe = weg.closest("fieldset");
-    weg.closest("[data-zeile]").remove();
-    gruppe.querySelector("[data-mehr]").focus();
+  const removeButton = event.target.closest("[data-remove]");
+  if (removeButton) {
+    const group = removeButton.closest("fieldset");
+    removeButton.closest("[data-row]").remove();
+    group.querySelector("[data-more]").focus();
   }
 });

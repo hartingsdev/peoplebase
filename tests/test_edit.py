@@ -1,218 +1,218 @@
-"""Alle Angaben eines Kontakts im Browser bearbeiten."""
+"""Editing all details of a contact in the browser."""
 
 import base64
 import io
 
 import pytest
-from helpers import BUCH, feld, formular, vcard
+from helpers import ADDRESS_BOOK, field, read_form, vcard
 from PIL import Image
 
-VOLL = vcard(
+FULL = vcard(
     "a1",
     "Anna",
     "Muster",
     "item1.TEL:+49 111",
-    "item1.X-ABLabel:Garten",
+    "item1.X-ABLabel:Garden",
     "TEL;TYPE=CELL:+49 222",
     "EMAIL;TYPE=WORK:anna@example.org",
-    "ADR;TYPE=HOME:Postfach 9;c/o Otto;Weg 1\\nHinterhaus;Aachen;NRW;52062;Deutschland",
+    "ADR;TYPE=HOME:Box 9;c/o Otto;Street 1\\nCourtyard;Aachen;NRW;52062;Germany",
     "NICKNAME:Anni",
-    "ORG:Beispiel GmbH",
-    "TITLE:Tischlerin",
+    "ORG:Sample GmbH",
+    "TITLE:Carpenter",
     "BDAY:1990-05-06",
-    "NOTE:\\nerste Zeile\\nzweite",
-    "X-SONDER;X-A=b:bleibt;genau,so",
+    "NOTE:\\nfirst line\\nsecond",
+    "X-CUSTOM;X-A=b:stays;exactly,so",
 )
 
 
 @pytest.fixture
 def anna(pc):
-    pc.put("a1.vcf", VOLL, neu=True)
-    return "/kontakt/a1"
+    pc.put("a1.vcf", FULL, new=True)
+    return "/contacts/a1"
 
 
-def bild(breite=2000, hoehe=1000, art="JPEG", exif=None):
-    ziel = io.BytesIO()
-    Image.new("RGB", (breite, hoehe), "red").save(ziel, art, **({"exif": exif} if exif else {}))
-    return ziel.getvalue()
+def image(width=2000, height=1000, kind="JPEG", exif=None):
+    target = io.BytesIO()
+    Image.new("RGB", (width, height), "red").save(target, kind, **({"exif": exif} if exif else {}))
+    return target.getvalue()
 
 
-def test_oeffnen_und_speichern_aendert_nichts(ich, anna, pc, verwaltung):
-    etag, eintraege = pc.etag("a1.vcf"), len(verwaltung.verlauf())
-    antwort = ich.post(anna + "/bearbeiten", data=formular(ich.get(anna + "/bearbeiten").text))
-    assert antwort.status_code == 200 and antwort.url.path == anna
-    assert pc.etag("a1.vcf") == etag and len(verwaltung.verlauf()) == eintraege
+def test_opening_and_saving_changes_nothing(me, anna, pc, service):
+    etag, entries = pc.etag("a1.vcf"), len(service.history())
+    response = me.post(anna + "/edit", data=read_form(me.get(anna + "/edit").text))
+    assert response.status_code == 200 and response.url.path == anna
+    assert pc.etag("a1.vcf") == etag and len(service.history()) == entries
 
 
-def test_alle_felder_lassen_sich_aendern(ich, anna, verwaltung, pc):
-    f = formular(ich.get(anna + "/bearbeiten").text)
+def test_all_fields_can_be_changed(me, anna, service, pc):
+    f = read_form(me.get(anna + "/edit").text)
     f |= {
-        "vorname": "Änne",
-        "zweiter_vorname": "Maria",
-        "nachname": "Neu",
-        "spitzname": "Än",
-        "firma": "Neu AG",
-        "beruf": "Chefin",
-        "tag": "29",
-        "monat": "2",
-        "jahr": "",
-        "telefon_wert": ["+49 222", "+49 333", ""],
-        "telefon_label": ["Mobil", "Boot", "Arbeit"],
-        "email_wert": ["neu@example.org"],
-        "email_label": ["Privat"],
-        "adresse_strasse": ["Neue Straße 2", ""],
-        "adresse_plz": ["1010", ""],
-        "adresse_ort": ["Wien", ""],
-        "adresse_land": ["Österreich", ""],
-        "adresse_region": ["", ""],
-        "adresse_postfach": ["", ""],
-        "adresse_zusatz": ["", ""],
-        "adresse_label": ["Arbeit", "Privat"],
-        "notiz": "neu",
-        "kennengelernt": "Chor",
-        "geschlecht": "w",
-        "verstorben": "ja",
+        "first_name": "Änne",
+        "middle_name": "Maria",
+        "last_name": "New",
+        "nickname": "Än",
+        "company": "New AG",
+        "job": "Boss",
+        "day": "29",
+        "month": "2",
+        "year": "",
+        "phone_value": ["+49 222", "+49 333", ""],
+        "phone_label": ["Mobile", "Boat", "Work"],
+        "email_value": ["new@example.org"],
+        "email_label": ["Home"],
+        "address_street": ["New Street 2", ""],
+        "address_postal_code": ["1010", ""],
+        "address_city": ["Vienna", ""],
+        "address_country": ["Austria", ""],
+        "address_region": ["", ""],
+        "address_po_box": ["", ""],
+        "address_extra": ["", ""],
+        "address_label": ["Work", "Home"],
+        "note": "new",
+        "how_met": "Choir",
+        "gender": "f",
+        "deceased": "yes",
     }
-    assert ich.post(anna + "/bearbeiten", data=f).status_code == 200
-    k = verwaltung.kontakt("a1")
-    assert (k["name"], k["spitzname"], k["firma"], k["beruf"]) == ("Änne Maria Neu", "Än", "Neu AG", "Chefin")
-    assert k["geburtstag"] == "--02-29"
-    assert k["telefone"] == [{"wert": "+49 222", "label": "Mobil"}, {"wert": "+49 333", "label": "Boot"}]
-    assert k["emails"] == [{"wert": "neu@example.org", "label": "Privat"}]
-    (a,) = k["adressen"]
-    assert (a["strasse"], a["plz"], a["ort"], a["land"], a["label"]) == (
-        "Neue Straße 2",
+    assert me.post(anna + "/edit", data=f).status_code == 200
+    k = service.contact("a1")
+    assert (k["name"], k["nickname"], k["company"], k["job"]) == ("Änne Maria New", "Än", "New AG", "Boss")
+    assert k["birthday"] == "--02-29"
+    assert k["phones"] == [{"value": "+49 222", "label": "Mobile"}, {"value": "+49 333", "label": "Boat"}]
+    assert k["emails"] == [{"value": "new@example.org", "label": "Home"}]
+    (a,) = k["addresses"]
+    assert (a["street"], a["postal_code"], a["city"], a["country"], a["label"]) == (
+        "New Street 2",
         "1010",
-        "Wien",
-        "Österreich",
-        "Arbeit",
+        "Vienna",
+        "Austria",
+        "Work",
     )
-    assert (k["notiz"], k["kennengelernt"], k["geschlecht"], k["verstorben"]) == ("neu", "Chor", "w", True)
-    assert "X-SONDER;X-A=b:bleibt;genau,so" in pc.get(BUCH + "a1.vcf").text
+    assert (k["note"], k["how_met"], k["gender"], k["deceased"]) == ("new", "Choir", "f", True)
+    assert "X-CUSTOM;X-A=b:stays;exactly,so" in pc.get(ADDRESS_BOOK + "a1.vcf").text
 
 
-def test_felder_leeren(ich, anna, verwaltung, pc):
-    f = formular(ich.get(anna + "/bearbeiten").text)
-    ich.post(anna + "/bearbeiten", data={"stand": f["stand"], "vorname": "Anna"})
-    k = verwaltung.kontakt("a1")
+def test_clearing_fields(me, anna, service, pc):
+    f = read_form(me.get(anna + "/edit").text)
+    me.post(anna + "/edit", data={"version": f["version"], "first_name": "Anna"})
+    k = service.contact("a1")
     assert k["name"] == "Anna"
-    assert not any(k[f] for f in ("telefone", "emails", "adressen", "geburtstag", "firma", "notiz"))
-    assert pc.termine() == {}
+    assert not any(k[f] for f in ("phones", "emails", "addresses", "birthday", "company", "note"))
+    assert pc.events() == {}
 
 
 @pytest.mark.parametrize(
-    "fehler",
+    "error",
     [
-        {"vorname": "", "nachname": "", "firma": ""},
-        {"tag": "31", "monat": "2"},
-        {"tag": "6", "monat": ""},
-        {"tag": "6", "monat": "5", "jahr": "90"},
-        {"tag": "x", "monat": "5"},
+        {"first_name": "", "last_name": "", "company": ""},
+        {"day": "31", "month": "2"},
+        {"day": "6", "month": ""},
+        {"day": "6", "month": "5", "year": "90"},
+        {"day": "x", "month": "5"},
     ],
 )
-def test_fehler_behaelt_die_eingabe_und_speichert_nichts(ich, anna, pc, fehler):
+def test_error_keeps_the_input_and_saves_nothing(me, anna, pc, error):
     etag = pc.etag("a1.vcf")
-    f = formular(ich.get(anna + "/bearbeiten").text) | {"beruf": "Meine Eingabe"} | fehler
-    antwort = ich.post(anna + "/bearbeiten", data=f)
-    assert antwort.status_code == 400 and 'role="alert"' in antwort.text
-    wieder = formular(antwort.text)
-    assert wieder["beruf"] == ["Meine Eingabe"]
-    assert wieder["tag"] == [f["tag"]] if isinstance(f["tag"], str) else f["tag"]
+    f = read_form(me.get(anna + "/edit").text) | {"job": "My input"} | error
+    response = me.post(anna + "/edit", data=f)
+    assert response.status_code == 400 and 'role="alert"' in response.text
+    again = read_form(response.text)
+    assert again["job"] == ["My input"]
+    assert again["day"] == [f["day"]] if isinstance(f["day"], str) else f["day"]
     assert pc.etag("a1.vcf") == etag
 
 
-def test_gleichzeitige_aenderung_zeigt_beide_staende_und_verliert_nichts(ich, anna, verwaltung):
-    f = formular(ich.get(anna + "/bearbeiten").text)
-    verwaltung.aendern("a1", {"beruf": "Vom Handy", "telefone": [{"wert": "999"}]}, None, "Handy")
-    antwort = ich.post(anna + "/bearbeiten", data=f | {"beruf": "Aus dem Browser"})
-    assert antwort.status_code == 409
-    assert formular(antwort.text)["beruf"] == ["Aus dem Browser"]
-    assert "Vom Handy" in antwort.text and "999" in antwort.text
-    assert verwaltung.kontakt("a1")["beruf"] == "Vom Handy"
-    # Erst bewusstes erneutes Speichern ersetzt den anderen Stand.
-    ich.post(anna + "/bearbeiten", data=formular(antwort.text))
-    assert verwaltung.kontakt("a1")["beruf"] == "Aus dem Browser"
+def test_concurrent_change_shows_both_versions_and_loses_nothing(me, anna, service):
+    f = read_form(me.get(anna + "/edit").text)
+    service.update("a1", {"job": "From Phone", "phones": [{"value": "999"}]}, None, "Phone")
+    response = me.post(anna + "/edit", data=f | {"job": "From the Browser"})
+    assert response.status_code == 409
+    assert read_form(response.text)["job"] == ["From the Browser"]
+    assert "From Phone" in response.text and "999" in response.text
+    assert service.contact("a1")["job"] == "From Phone"
+    # Only deliberately saving again replaces the other version.
+    me.post(anna + "/edit", data=read_form(response.text))
+    assert service.contact("a1")["job"] == "From the Browser"
 
 
-def test_neuen_kontakt_anlegen(ich, verwaltung, pc):
-    f = formular(ich.get("/neu").text)
-    assert ich.post("/neu", data=f).status_code == 400
-    assert verwaltung.liste() == []
-    antwort = ich.post(
-        "/neu",
-        data=f | {"vorname": "Ben", "telefon_wert": "1", "telefon_label": "Mobil", "kennengelernt": "Chor"},
+def test_creating_a_new_contact(me, service, pc):
+    f = read_form(me.get("/new").text)
+    assert me.post("/new", data=f).status_code == 400
+    assert service.contacts() == []
+    response = me.post(
+        "/new",
+        data=f | {"first_name": "Ben", "phone_value": "1", "phone_label": "Mobile", "how_met": "Choir"},
     )
-    (k,) = verwaltung.liste()
-    assert antwort.url.path == "/kontakt/" + k["uid"] and "Ben" in antwort.text
-    assert feld(*pc.kontakte().values(), "TEL") == "1" and k["kennengelernt"] == "Chor"
+    (k,) = service.contacts()
+    assert response.url.path == "/contacts/" + k["uid"] and "Ben" in response.text
+    assert field(*pc.contacts().values(), "TEL") == "1" and k["how_met"] == "Choir"
 
 
-def test_loeschen_und_hinweis_auf_den_verlauf(ich, anna, verwaltung):
-    antwort = ich.post(anna + "/loeschen")
-    assert antwort.url.path == "/menschen" and "Anna Muster" in antwort.text and "/verlauf" in antwort.text
-    assert verwaltung.liste() == []
-    assert "Anna Muster" not in ich.get("/menschen").text  # der Hinweis erscheint nur einmal
+def test_deleting_and_the_pointer_to_the_history(me, anna, service):
+    response = me.post(anna + "/delete")
+    assert response.url.path == "/people" and "Anna Muster" in response.text and "/history" in response.text
+    assert service.contacts() == []
+    assert "Anna Muster" not in me.get("/people").text  # the notice appears only once
 
 
-# --- Foto ---
+# --- Photo ---
 
 
-def test_foto_wird_verkleinert_und_kommt_auf_den_geraeten_an(ich, anna, pc, verwaltung):
+def test_photo_is_shrunk_and_arrives_on_the_devices(me, anna, pc, service):
     exif = Image.Exif()
-    exif[0x010E] = "geheimer Ort"
-    antwort = ich.post(anna + "/foto", files={"foto": ("a.jpg", bild(exif=exif), "image/jpeg")})
-    assert antwort.status_code == 200
-    inhalt = verwaltung.foto("a1")
-    with Image.open(io.BytesIO(inhalt)) as b:
+    exif[0x010E] = "secret place"
+    response = me.post(anna + "/photo", files={"photo": ("a.jpg", image(exif=exif), "image/jpeg")})
+    assert response.status_code == 200
+    content = service.photo("a1")
+    with Image.open(io.BytesIO(content)) as b:
         assert b.format == "JPEG" and max(b.size) <= 720 and b.size[0] == 2 * b.size[1]
-    assert b"geheimer Ort" not in inhalt
-    zeile = feld(pc.get(BUCH + "a1.vcf").text.replace("\r\n ", ""), "PHOTO")
-    assert base64.b64decode(zeile) == inhalt
+    assert b"secret place" not in content
+    line = field(pc.get(ADDRESS_BOOK + "a1.vcf").text.replace("\r\n ", ""), "PHOTO")
+    assert base64.b64decode(line) == content
 
 
-def test_foto_steht_richtig_herum(ich, anna, verwaltung):
+def test_photo_is_the_right_way_up(me, anna, service):
     exif = Image.Exif()
-    exif[0x0112] = 6  # um 90 Grad gedreht aufgenommen
-    ich.post(anna + "/foto", files={"foto": ("a.jpg", bild(400, 200, exif=exif), "image/jpeg")})
-    with Image.open(io.BytesIO(verwaltung.foto("a1"))) as b:
+    exif[0x0112] = 6  # taken rotated by 90 degrees
+    me.post(anna + "/photo", files={"photo": ("a.jpg", image(400, 200, exif=exif), "image/jpeg")})
+    with Image.open(io.BytesIO(service.photo("a1"))) as b:
         assert b.size == (200, 400)
 
 
-def test_foto_entfernen(ich, anna, verwaltung, pc):
-    ich.post(anna + "/foto", files={"foto": ("a.png", bild(art="PNG"), "image/png")})
-    assert verwaltung.foto("a1")
-    ich.post(anna + "/foto", data={"entfernen": "ja"})
-    assert verwaltung.foto("a1") is None
-    assert "Garten" in pc.get(BUCH + "a1.vcf").text
+def test_removing_a_photo(me, anna, service, pc):
+    me.post(anna + "/photo", files={"photo": ("a.png", image(kind="PNG"), "image/png")})
+    assert service.photo("a1")
+    me.post(anna + "/photo", data={"remove": "yes"})
+    assert service.photo("a1") is None
+    assert "Garden" in pc.get(ADDRESS_BOOK + "a1.vcf").text
 
 
-@pytest.mark.parametrize("inhalt", [b"", b"kein Bild", b"\xff\xd8\xff kaputt", b"<svg onload=alert(1)>"])
-def test_was_kein_bild_ist_wird_abgelehnt(ich, anna, verwaltung, inhalt):
-    antwort = ich.post(anna + "/foto", files={"foto": ("a.jpg", inhalt, "image/jpeg")})
-    assert antwort.status_code == 400 and verwaltung.foto("a1") is None
+@pytest.mark.parametrize("content", [b"", b"no image", b"\xff\xd8\xff broken", b"<svg onload=alert(1)>"])
+def test_what_is_not_an_image_is_rejected(me, anna, service, content):
+    response = me.post(anna + "/photo", files={"photo": ("a.jpg", content, "image/jpeg")})
+    assert response.status_code == 400 and service.photo("a1") is None
 
 
-# --- Im echten Browser ---
+# --- In a real browser ---
 
 
-def test_weitere_zeilen_im_browser(server, anna, verwaltung):
+def test_more_rows_in_the_browser(server, anna, service):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        seite = browser.new_page()
-        fehler = []
-        seite.on("console", lambda m: fehler.append(m.text) if m.type == "error" else None)
-        seite.goto(server + "/anmelden")
-        seite.goto(server + anna + "/bearbeiten")
-        vorher = seite.locator("[name=telefon_wert]").count()
-        seite.locator("[data-mehr=telefon]").click()
-        assert seite.locator("[name=telefon_wert]").count() == vorher + 1
-        seite.locator("[name=telefon_wert]").last.fill("+49 444")
-        seite.locator("[name=telefon_label]").last.fill("Boot")
-        seite.locator("[data-weg]").first.click()  # die erste Telefonnummer
-        seite.locator("#kontaktformular button[type=submit]").first.click()
-        seite.wait_for_url(server + anna)
+        page = browser.new_page()
+        errors = []
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.goto(server + "/login")
+        page.goto(server + anna + "/edit")
+        before = page.locator("[name=phone_value]").count()
+        page.locator("[data-more=phone]").click()
+        assert page.locator("[name=phone_value]").count() == before + 1
+        page.locator("[name=phone_value]").last.fill("+49 444")
+        page.locator("[name=phone_label]").last.fill("Boat")
+        page.locator("[data-remove]").first.click()  # the first phone number
+        page.locator("#contact-form button[type=submit]").first.click()
+        page.wait_for_url(server + anna)
         browser.close()
-    assert fehler == []
-    assert [t["wert"] for t in verwaltung.kontakt("a1")["telefone"]] == ["+49 222", "+49 444"]
+    assert errors == []
+    assert [t["value"] for t in service.contact("a1")["phones"]] == ["+49 222", "+49 444"]

@@ -1,7 +1,7 @@
-"""Abgleich mit den Geräten.
+"""Sync with the devices.
 
-Radicale spricht das Protokoll und speichert die vCards. Diese Schicht davor prüft die
-App-Passwörter, führt den Verlauf und hält den Geburtstagskalender passend zu den Kontakten.
+Radicale speaks the protocol and stores the vCards. This layer in front of it checks the app
+passwords, keeps the history and makes sure that the birthday calendar matches the contacts.
 """
 
 import base64
@@ -23,37 +23,37 @@ from . import vcard
 from .i18n import t
 from .store import Store
 
-BENUTZER = "ich"
-INTERN = "system"
-BUCH = f"/{BENUTZER}/kontakte/"
-KALENDER = f"/{BENUTZER}/geburtstage/"
+USER = "me"
+INTERNAL = "system"
+ADDRESS_BOOK = f"/{USER}/contacts/"
+CALENDAR = f"/{USER}/birthdays/"
 
-RECHTE = f"""
+RIGHTS = f"""
 [system]
-user: {INTERN}
+user: {INTERNAL}
 collection: .*
 permissions: RrWw
 
-[wurzel]
-user: {BENUTZER}
-collection: ({BENUTZER})?
+[root]
+user: {USER}
+collection: ({USER})?
 permissions: R
 
-[kontakte]
-user: {BENUTZER}
-collection: {BENUTZER}/kontakte
+[contacts]
+user: {USER}
+collection: {USER}/contacts
 permissions: rw
 
-[geburtstage]
-user: {BENUTZER}
-collection: {BENUTZER}/geburtstage
+[birthdays]
+user: {USER}
+collection: {USER}/birthdays
 permissions: r
 """
 
-GROESSTE_ANFRAGE = 20_000_000
-ERLAUBT = {"GET", "HEAD", "OPTIONS", "PROPFIND", "REPORT", "PUT", "DELETE"}
+MAX_REQUEST_SIZE = 20_000_000
+ALLOWED_METHODS = {"GET", "HEAD", "OPTIONS", "PROPFIND", "REPORT", "PUT", "DELETE"}
 NS = {"D": "DAV:", "CR": "urn:ietf:params:xml:ns:carddav"}
-ALLE = (
+QUERY_ALL = (
     '<{a}:{a2}-query xmlns:D="DAV:" xmlns:{a}="urn:ietf:params:xml:ns:{ns}">'
     "<D:prop><D:getetag/><{a}:{d}-data/></D:prop></{a}:{a2}-query>"
 )
@@ -61,307 +61,315 @@ ALLE = (
 log = logging.getLogger(__name__)
 
 
-class Konflikt(Exception):
-    """Der Kontakt wurde inzwischen woanders geändert."""
+class Conflict(Exception):
+    """The contact has been changed somewhere else in the meantime."""
 
 
 class Dav:
-    def __init__(self, ordner: Path, store: Store):
+    def __init__(self, folder: Path, store: Store):
         self.store = store
-        self.sperre = threading.RLock()
-        rechte = ordner / "radicale-rechte.ini"
-        rechte.write_text(RECHTE)
-        einstellungen = radicale.config.load()
-        einstellungen.update(
+        self.lock = threading.RLock()
+        rights = folder / "radicale-rights.ini"
+        rights.write_text(RIGHTS)
+        configuration = radicale.config.load()
+        configuration.update(
             {
                 "auth": {"type": "remote_user", "delay": "0"},
                 "rights": {
                     "type": "from_file",
-                    "file": str(rechte),
+                    "file": str(rights),
                     "permit_delete_collection": "False",
                     "permit_overwrite_collection": "False",
                 },
-                "storage": {"filesystem_folder": str(ordner / "radicale"), "strict_preconditions": "True"},
+                "storage": {"filesystem_folder": str(folder / "radicale"), "strict_preconditions": "True"},
                 "web": {"type": "none"},
                 "logging": {"level": "warning"},
             },
             "peoplebase",
         )
-        self._radicale = radicale.app.Application(einstellungen)
-        self._einrichten()
-        self.geburtstage_abgleichen()
+        self._radicale = radicale.app.Application(configuration)
+        self._set_up()
+        self.sync_birthdays()
 
-    # --- Zugang für die Geräte (WSGI) ---
+    # --- Access for the devices (WSGI) ---
 
     def __call__(self, environ, start_response):
-        wer = self._anmelden(environ.pop("HTTP_AUTHORIZATION", ""))
-        # Radicale deutet einige X-Kopfzeilen als Benutzer oder Pfad. Hier entscheidet nur diese Schicht.
-        for fremd in [
-            k for k in environ if k.startswith("HTTP_X_") or k in ("REMOTE_USER", "HTTP_REMOTE_USER")
+        actor = self._authenticate(environ.pop("HTTP_AUTHORIZATION", ""))
+        # Radicale takes some X headers for the user or the path. Only this layer decides here.
+        for name in [
+            name
+            for name in environ
+            if name.startswith("HTTP_X_") or name in ("REMOTE_USER", "HTTP_REMOTE_USER")
         ]:
-            del environ[fremd]
-        if wer is None:
+            del environ[name]
+        if actor is None:
             start_response(
                 "401 Unauthorized",
                 [("WWW-Authenticate", 'Basic realm="Peoplebase", charset="UTF-8"'), ("Content-Length", "0")],
             )
             return [b""]
-        environ["REMOTE_USER"] = BENUTZER
-        # Sonst griffe die Prüfung unten nicht, wenn jemand `/ich//kontakte/` oder `put` schreibt.
+        environ["REMOTE_USER"] = USER
+        # Otherwise the check below would miss someone writing `/me//contacts/` or `put`.
         environ["REQUEST_METHOD"] = environ["REQUEST_METHOD"].upper()
-        environ["PATH_INFO"] = sanitize_path(_als_text(environ.get("PATH_INFO", "")))
-        rumpf = _rumpf(environ)
-        if environ["REQUEST_METHOD"] not in ERLAUBT:
-            status, kopf, inhalt = "403 Forbidden", [("Content-Length", "0")], b""
-        elif rumpf is None:
-            status, kopf, inhalt = "413 Content Too Large", [("Content-Length", "0")], b""
+        environ["PATH_INFO"] = sanitize_path(_as_text(environ.get("PATH_INFO", "")))
+        body = _body(environ)
+        if environ["REQUEST_METHOD"] not in ALLOWED_METHODS:
+            status, headers, content = "403 Forbidden", [("Content-Length", "0")], b""
+        elif body is None:
+            status, headers, content = "413 Content Too Large", [("Content-Length", "0")], b""
         else:
-            _mit_rumpf(environ, rumpf)
-            status, kopf, inhalt = self._ausfuehren(environ, wer)
-        start_response(status, kopf)
-        return [inhalt]
+            _with_body(environ, body)
+            status, headers, content = self._execute(environ, actor)
+        start_response(status, headers)
+        return [content]
 
-    def _anmelden(self, kopf: str) -> str | None:
-        art, _, wert = kopf.partition(" ")
-        if art.lower() != "basic":
+    def _authenticate(self, header: str) -> str | None:
+        scheme, _, value = header.partition(" ")
+        if scheme.lower() != "basic":
             return None
         try:
-            name, _, passwort = base64.b64decode(wert).decode().partition(":")
+            name, _, password = base64.b64decode(value).decode().partition(":")
         except ValueError:
             return None
-        if name != BENUTZER:
+        if name != USER:
             return None
-        schluessel = self.store.schluessel_pruefen(passwort.strip(), "dav")
-        return schluessel and schluessel["name"]
+        key = self.store.check_key(password.strip(), "dav")
+        return key and key["name"]
 
-    # --- Kontakte für den Rest der Anwendung ---
+    # --- Contacts for the rest of the app ---
 
-    def karten(self) -> dict[str, tuple[str, str, str]]:
-        """Alle Kontakte: UID -> (Pfad, Versionsstand, vCard)."""
-        ergebnis = {}
-        for pfad, etag, text in self._liste(BUCH, "CR", "addressbook", "address", "carddav"):
+    def cards(self) -> dict[str, tuple[str, str, str]]:
+        """All contacts: UID -> (path, ETag, vCard)."""
+        result = {}
+        for path, etag, text in self._list(ADDRESS_BOOK, "CR", "addressbook", "address", "carddav"):
             try:
-                uid = vcard.lesen(text).uid.value
+                uid = vcard.parse(text).uid.value
             except Exception:
-                log.exception("Die Karte %s ist nicht lesbar", pfad)
+                log.exception("The card %s is unreadable", path)
                 continue
-            ergebnis[uid] = (pfad, etag, text)
-        return ergebnis
+            result[uid] = (path, etag, text)
+        return result
 
-    def speichern(self, uid: str, text: str, etag: str | None, wer: str) -> None:
-        """Schreibt einen Kontakt. `etag=None` heißt: Er darf noch nicht existieren."""
-        with self.sperre:
-            vorhanden = self.karten().get(uid)
-            pfad = vorhanden[0] if vorhanden else f"{BUCH}{hashlib.sha256(uid.encode()).hexdigest()[:32]}.vcf"
-            bedingung = {"HTTP_IF_MATCH": etag} if etag else {"HTTP_IF_NONE_MATCH": "*"}
-            self._intern("PUT", pfad, text, wer, CONTENT_TYPE="text/vcard; charset=utf-8", **bedingung)
+    def save(self, uid: str, text: str, etag: str | None, actor: str) -> None:
+        """Writes a contact. `etag=None` means that it must not exist yet."""
+        with self.lock:
+            existing = self.cards().get(uid)
+            path = (
+                existing[0]
+                if existing
+                else f"{ADDRESS_BOOK}{hashlib.sha256(uid.encode()).hexdigest()[:32]}.vcf"
+            )
+            condition = {"HTTP_IF_MATCH": etag} if etag else {"HTTP_IF_NONE_MATCH": "*"}
+            self._internal("PUT", path, text, actor, CONTENT_TYPE="text/vcard; charset=utf-8", **condition)
 
-    def loeschen(self, uid: str, etag: str, wer: str) -> None:
-        with self.sperre:
-            vorhanden = self.karten().get(uid)
-            if vorhanden is None:
-                raise Konflikt(t("That contact no longer exists."))
-            self._intern("DELETE", vorhanden[0], "", wer, HTTP_IF_MATCH=etag)
+    def delete(self, uid: str, etag: str, actor: str) -> None:
+        with self.lock:
+            existing = self.cards().get(uid)
+            if existing is None:
+                raise Conflict(t("That contact no longer exists."))
+            self._internal("DELETE", existing[0], "", actor, HTTP_IF_MATCH=etag)
 
-    # --- Geburtstagskalender ---
+    # --- Birthday calendar ---
 
-    def geburtstage_abgleichen(self) -> None:
-        """Berechnet den Kalender neu und schreibt nur, was abweicht."""
-        with self.sperre:
-            soll = {}
-            for uid, (_, _, text) in self.karten().items():
+    def sync_birthdays(self) -> None:
+        """Computes the calendar from scratch and writes only what differs."""
+        with self.lock:
+            expected = {}
+            for uid, (_, _, text) in self.cards().items():
                 try:
-                    termin = geburtstagstermin(uid, vcard.lesen(text))
+                    event = birthday_event(uid, vcard.parse(text))
                 except Exception:
-                    log.exception("Der Geburtstag von %s ist nicht lesbar", uid)
+                    log.exception("The birthday of %s is unreadable", uid)
                     continue
-                if termin:
-                    soll[f"{KALENDER}{_termin_id(uid)}.ics"] = termin
-            ist = {
-                pfad: (etag, text)
-                for pfad, etag, text in self._liste(KALENDER, "C", "calendar", "calendar", "caldav")
+                if event:
+                    expected[f"{CALENDAR}{_event_id(uid)}.ics"] = event
+            current = {
+                path: (etag, text)
+                for path, etag, text in self._list(CALENDAR, "C", "calendar", "calendar", "caldav")
             }
-            for pfad, text in soll.items():
-                if pfad in ist and _kern(ist[pfad][1]) == _kern(text):
+            for path, text in expected.items():
+                if path in current and _content_lines(current[path][1]) == _content_lines(text):
                     continue
-                bedingung = {"HTTP_IF_MATCH": ist[pfad][0]} if pfad in ist else {}
-                self._intern(
-                    "PUT", pfad, text, INTERN, CONTENT_TYPE="text/calendar; charset=utf-8", **bedingung
+                condition = {"HTTP_IF_MATCH": current[path][0]} if path in current else {}
+                self._internal(
+                    "PUT", path, text, INTERNAL, CONTENT_TYPE="text/calendar; charset=utf-8", **condition
                 )
-            for pfad in ist.keys() - soll.keys():
-                self._intern("DELETE", pfad, "", INTERN)
+            for path in current.keys() - expected.keys():
+                self._internal("DELETE", path, "", INTERNAL)
 
-    # --- Innereien ---
+    # --- Internals ---
 
-    def _ausfuehren(self, environ, wer: str) -> tuple[str, list, bytes]:
-        methode, pfad = environ["REQUEST_METHOD"], environ.get("PATH_INFO", "")
-        if methode not in ("PUT", "DELETE") or not pfad.startswith(BUCH):
-            return self._roh(environ)
-        with self.sperre:
-            vorher = self._karte(pfad)
-            ergaenzt = methode == "PUT" and self._bereinigen(environ, pfad, vorher)
-            antwort = self._roh(environ)
-            if ergaenzt:  # Das Gerät soll den Kontakt neu laden, er ist nicht mehr der geschickte.
-                antwort = (antwort[0], [(k, v) for k, v in antwort[1] if k.lower() != "etag"], antwort[2])
-            if antwort[0].startswith("2"):
-                nachher = self._karte(pfad)
-                if vorher != nachher:
-                    uid = vcard.lesen(nachher or vorher).uid.value
-                    # Der Kontakt ist gespeichert. Was danach scheitert, darf das Gerät nicht als Fehler sehen.
+    def _execute(self, environ, actor: str) -> tuple[str, list, bytes]:
+        method, path = environ["REQUEST_METHOD"], environ.get("PATH_INFO", "")
+        if method not in ("PUT", "DELETE") or not path.startswith(ADDRESS_BOOK):
+            return self._raw(environ)
+        with self.lock:
+            before = self._card(path)
+            amended = method == "PUT" and self._clean(environ, path, before)
+            response = self._raw(environ)
+            if amended:  # The device should load the contact again, it is no longer the one it sent.
+                response = (response[0], [(k, v) for k, v in response[1] if k.lower() != "etag"], response[2])
+            if response[0].startswith("2"):
+                after = self._card(path)
+                if before != after:
+                    uid = vcard.parse(after or before).uid.value
+                    # The contact is saved. The device must not see a later failure as an error.
                     try:
-                        self.store.merken(wer, "kontakt", uid, vorher, nachher)
+                        self.store.record(actor, "contact", uid, before, after)
                     except Exception:
-                        log.exception("Eine Änderung an %s fehlt im Verlauf", uid)
+                        log.exception("A change to %s is missing from the history", uid)
                     try:
-                        self.geburtstage_abgleichen()
+                        self.sync_birthdays()
                     except Exception:
-                        log.exception("Der Geburtstagskalender ist nicht aktuell")
-            return antwort
+                        log.exception("The birthday calendar is out of date")
+            return response
 
     @staticmethod
-    def _bereinigen(environ, pfad: str, vorher: str | None) -> bool:
-        daten = environ["wsgi.input"].read()
+    def _clean(environ, path: str, before: str | None) -> bool:
+        data = environ["wsgi.input"].read()
         try:
-            text = daten.decode()
+            text = data.decode()
         except UnicodeDecodeError:
             text = None
-        neu = text
+        new = text
         if text is not None:
-            uid = vcard.lesen(vorher).uid.value if vorher else str(uuid.uuid5(uuid.NAMESPACE_URL, pfad))
-            neu = vcard.bereinigt(text, uid)
-        _mit_rumpf(environ, daten if neu is None else neu.encode())
-        return neu != text
+            uid = vcard.parse(before).uid.value if before else str(uuid.uuid5(uuid.NAMESPACE_URL, path))
+            new = vcard.cleaned(text, uid)
+        _with_body(environ, data if new is None else new.encode())
+        return new != text
 
-    def _roh(self, environ) -> tuple[str, list, bytes]:
-        kopf: list = []
-        teile = self._radicale(environ, lambda status, zeilen, *_: kopf.extend((status, zeilen)))
-        return kopf[0], kopf[1], b"".join(teile)
+    def _raw(self, environ) -> tuple[str, list, bytes]:
+        headers: list = []
+        parts = self._radicale(environ, lambda status, lines, *_: headers.extend((status, lines)))
+        return headers[0], headers[1], b"".join(parts)
 
-    def _anfrage(self, methode: str, pfad: str, inhalt: str = "", **weitere) -> dict:
-        umgebung = {
-            "REQUEST_METHOD": methode,
-            "PATH_INFO": pfad,
+    def _request(self, method: str, path: str, content: str = "", **extra) -> dict:
+        environ = {
+            "REQUEST_METHOD": method,
+            "PATH_INFO": path,
             "SCRIPT_NAME": "",
-            "REMOTE_USER": INTERN,
-            "REMOTE_ADDR": "intern",
-            "SERVER_NAME": "intern",
+            "REMOTE_USER": INTERNAL,
+            "REMOTE_ADDR": "internal",
+            "SERVER_NAME": "internal",
             "SERVER_PORT": "80",
             "SERVER_PROTOCOL": "HTTP/1.1",
             "wsgi.url_scheme": "http",
             "wsgi.errors": io.StringIO(),
-            **weitere,
+            **extra,
         }
-        _mit_rumpf(umgebung, inhalt.encode())
-        return umgebung
+        _with_body(environ, content.encode())
+        return environ
 
-    def _intern(self, methode: str, pfad: str, inhalt: str = "", wer: str = INTERN, **weitere) -> bytes:
-        status, _, antwort = self._ausfuehren(self._anfrage(methode, pfad, inhalt, **weitere), wer)
+    def _internal(self, method: str, path: str, content: str = "", actor: str = INTERNAL, **extra) -> bytes:
+        status, _, response = self._execute(self._request(method, path, content, **extra), actor)
         if status.startswith(("409", "412")):
-            raise Konflikt(t("This contact has changed in the meantime. Please reload and try again."))
+            raise Conflict(t("This contact has changed in the meantime. Please reload and try again."))
         if not status.startswith("2"):
-            raise RuntimeError(f"{methode} {pfad}: {status}")
-        return antwort
+            raise RuntimeError(f"{method} {path}: {status}")
+        return response
 
-    def _karte(self, pfad: str) -> str | None:
-        if pfad == BUCH:
+    def _card(self, path: str) -> str | None:
+        if path == ADDRESS_BOOK:
             return None
-        status, _, inhalt = self._roh(self._anfrage("GET", pfad))
-        return inhalt.decode() if status.startswith("200") else None
+        status, _, content = self._raw(self._request("GET", path))
+        return content.decode() if status.startswith("200") else None
 
-    def _liste(self, sammlung: str, a: str, a2: str, d: str, ns: str):
-        antwort = self._intern("REPORT", sammlung, ALLE.format(a=a, a2=a2, d=d, ns=ns), HTTP_DEPTH="1")
-        for eintrag in ET.fromstring(vcard.UNZULAESSIG.sub("", antwort.decode())).findall("D:response", NS):
-            text = eintrag.findtext(f".//{{urn:ietf:params:xml:ns:{ns}}}{d}-data")
+    def _list(self, collection: str, a: str, a2: str, d: str, ns: str):
+        response = self._internal(
+            "REPORT", collection, QUERY_ALL.format(a=a, a2=a2, d=d, ns=ns), HTTP_DEPTH="1"
+        )
+        for item in ET.fromstring(vcard.FORBIDDEN_CHARS.sub("", response.decode())).findall("D:response", NS):
+            text = item.findtext(f".//{{urn:ietf:params:xml:ns:{ns}}}{d}-data")
             if text:
                 yield (
-                    unquote(eintrag.findtext("D:href", "", NS)),
-                    eintrag.findtext(".//D:getetag", "", NS),
+                    unquote(item.findtext("D:href", "", NS)),
+                    item.findtext(".//D:getetag", "", NS),
                     text,
                 )
 
-    def _einrichten(self) -> None:
-        typen = (
-            (f"/{BENUTZER}/", "", ""),
-            (BUCH, '<CR:addressbook xmlns:CR="urn:ietf:params:xml:ns:carddav"/>', t("Contacts")),
-            (KALENDER, '<C:calendar xmlns:C="urn:ietf:params:xml:ns:caldav"/>', t("Birthdays")),
+    def _set_up(self) -> None:
+        collections = (
+            (f"/{USER}/", "", ""),
+            (ADDRESS_BOOK, '<CR:addressbook xmlns:CR="urn:ietf:params:xml:ns:carddav"/>', t("Contacts")),
+            (CALENDAR, '<C:calendar xmlns:C="urn:ietf:params:xml:ns:caldav"/>', t("Birthdays")),
         )
-        for pfad, typ, name in typen:
-            if self._roh(self._anfrage("PROPFIND", pfad, HTTP_DEPTH="0"))[0].startswith("207"):
+        for path, resource_type, name in collections:
+            if self._raw(self._request("PROPFIND", path, HTTP_DEPTH="0"))[0].startswith("207"):
                 continue
-            rumpf = typ and (
+            body = resource_type and (
                 '<D:mkcol xmlns:D="DAV:"><D:set><D:prop>'
-                f"<D:resourcetype><D:collection/>{typ}</D:resourcetype>"
+                f"<D:resourcetype><D:collection/>{resource_type}</D:resourcetype>"
                 f"<D:displayname>{name}</D:displayname></D:prop></D:set></D:mkcol>"
             )
-            self._intern("MKCOL", pfad, rumpf)
+            self._internal("MKCOL", path, body)
 
 
-def _rumpf(environ) -> bytes | None:
-    """Der ganze Inhalt, auch ohne Längenangabe. None: zu groß."""
-    teile, summe = [], 0
-    while teil := environ["wsgi.input"].read(65536):
-        teile.append(teil)
-        summe += len(teil)
-        if summe > GROESSTE_ANFRAGE:
+def _body(environ) -> bytes | None:
+    """The whole content, even without a length header. None: too big."""
+    parts, total = [], 0
+    while part := environ["wsgi.input"].read(65536):
+        parts.append(part)
+        total += len(part)
+        if total > MAX_REQUEST_SIZE:
             return None
-    return b"".join(teile)
+    return b"".join(parts)
 
 
-def _mit_rumpf(environ, daten: bytes) -> None:
+def _with_body(environ, data: bytes) -> None:
     environ.pop("HTTP_TRANSFER_ENCODING", None)
-    environ["CONTENT_LENGTH"] = str(len(daten))
-    environ["wsgi.input"] = io.BytesIO(daten)
+    environ["CONTENT_LENGTH"] = str(len(data))
+    environ["wsgi.input"] = io.BytesIO(data)
 
 
-def _als_text(pfad: str) -> str:
-    """WSGI-Server liefern UTF-8 als Latin-1 verkleidet, Radicale erwartet echten Text."""
+def _as_text(path: str) -> str:
+    """WSGI servers pass UTF-8 disguised as Latin-1, Radicale expects real text."""
     try:
-        return pfad.encode("latin-1").decode()
+        return path.encode("latin-1").decode()
     except UnicodeError:
-        return pfad
+        return path
 
 
-def _termin_id(uid: str) -> str:
-    return "geburtstag-" + hashlib.sha256(uid.encode()).hexdigest()[:32]
+def _event_id(uid: str) -> str:
+    return "birthday-" + hashlib.sha256(uid.encode()).hexdigest()[:32]
 
 
-def _kern(ics: str) -> list[str]:
+def _content_lines(ics: str) -> list[str]:
     return sorted(z for z in ics.replace("\r\n ", "").splitlines() if z)
 
 
-def _maskiert(text: str) -> str:
-    for zeichen in "\\;,":
-        text = text.replace(zeichen, "\\" + zeichen)
+def _escaped(text: str) -> str:
+    for char in "\\;,":
+        text = text.replace(char, "\\" + char)
     return text.replace("\n", " ")
 
 
-def geburtstagstermin(uid: str, karte) -> str | None:
-    """Der Termin hängt nur von Kontakt und Sprache ab: gleicher Kontakt, gleicher Termin."""
-    wann = vcard.geburtstag(karte)
-    if wann is None:
+def birthday_event(uid: str, card) -> str | None:
+    """The event depends only on contact and language: same contact, same event."""
+    when = vcard.birthday(card)
+    if when is None:
         return None
-    ohne_jahr = wann.startswith("--")
-    jahr = 2000 if ohne_jahr else int(wann[:4])
-    monat, tag = int(wann[-5:-3]), int(wann[-2:])
+    without_year = when.startswith("--")
+    year = 2000 if without_year else int(when[:4])
+    month, day = int(when[-5:-3]), int(when[-2:])
     try:
-        beginn = date(jahr, monat, tag)
+        start = date(year, month, day)
     except ValueError:
         return None
-    # Wer am 29. Februar Geburtstag hat, bekommt in anderen Jahren den 28.
-    regel = "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" if (monat, tag) == (2, 29) else "FREQ=YEARLY"
-    titel = t("Birthday: {name}", name=vcard.anzeigename(karte)) + ("" if ohne_jahr else f" ({jahr})")
+    # People born on 29 February get the 28th in other years.
+    rule = "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" if (month, day) == (2, 29) else "FREQ=YEARLY"
+    title = t("Birthday: {name}", name=vcard.display_name(card)) + ("" if without_year else f" ({year})")
     return "\r\n".join(
         [
             "BEGIN:VCALENDAR",
             "VERSION:2.0",
-            "PRODID:-//Peoplebase//Geburtstage//DE",
+            "PRODID:-//Peoplebase//Birthdays//EN",
             "BEGIN:VEVENT",
-            f"UID:{_termin_id(uid)}",
+            f"UID:{_event_id(uid)}",
             "DTSTAMP:20000101T000000Z",
-            f"DTSTART;VALUE=DATE:{beginn:%Y%m%d}",
-            f"DTEND;VALUE=DATE:{beginn + timedelta(days=1):%Y%m%d}",
-            f"RRULE:{regel}",
-            f"SUMMARY:{_maskiert(titel)}",
+            f"DTSTART;VALUE=DATE:{start:%Y%m%d}",
+            f"DTEND;VALUE=DATE:{start + timedelta(days=1):%Y%m%d}",
+            f"RRULE:{rule}",
+            f"SUMMARY:{_escaped(title)}",
             "TRANSP:TRANSPARENT",
             "END:VEVENT",
             "END:VCALENDAR",

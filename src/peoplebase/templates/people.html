@@ -1,44 +1,44 @@
 {% extends "base.html" %}
-{% from "macros.html" import ic, bild, kreuz, erfolg %}
-{% block titel %}{{ k.name if k else w.titel }} · Peoplebase{% endblock %}
-{% block art %}menschen{% if k %} mit-person{% endif %}{% endblock %}
-{% block inhalt %}
-<section class="liste" aria-label="{{ w.titel }}">
-  <div class="listenkopf">
-    <div class="titel"><h1>{{ w.titel }}</h1><a class="rund" href="/neu" aria-label="{{ t("New contact") }}" title="{{ t("New contact") }}">{{ ic("plus") }}</a></div>
-    <form class="suche" role="search" action="/menschen" data-suche="#treffer">
-      {% if w.kreis %}<input type="hidden" name="kreis" value="{{ w.kreis }}">{% endif %}{% if w.art %}<input type="hidden" name="ansicht" value="{{ w.art }}">{% endif %}
-      {{ ic("suche") }}<input type="search" name="suche" value="{{ w.suche }}" placeholder="{{ t("Search") }}" aria-label="{{ t("Search people") }}" autocomplete="off"><kbd aria-hidden="true">/</kbd>
-      <button class="nur-vorlesen">{{ t("Search") }}</button>
+{% from "macros.html" import ic, avatar, cross, success %}
+{% block title %}{{ k.name if k else w.title }} · Peoplebase{% endblock %}
+{% block body_class %}people{% if k %} with-person{% endif %}{% endblock %}
+{% block content %}
+<section class="list" aria-label="{{ w.title }}">
+  <div class="list-header">
+    <div class="title"><h1>{{ w.title }}</h1><a class="round" href="/new" aria-label="{{ t("New contact") }}" title="{{ t("New contact") }}">{{ ic("plus") }}</a></div>
+    <form class="search" role="search" action="/people" data-search="#results">
+      {% if w.circle %}<input type="hidden" name="circle" value="{{ w.circle }}">{% endif %}{% if w.view %}<input type="hidden" name="view" value="{{ w.view }}">{% endif %}
+      {{ ic("search") }}<input type="search" name="search" value="{{ w.search }}" placeholder="{{ t("Search") }}" aria-label="{{ t("Search people") }}" autocomplete="off"><kbd aria-hidden="true">/</kbd>
+      <button class="visually-hidden">{{ t("Search") }}</button>
     </form>
   </div>
-  <div class="treffer" id="treffer">
-    <p class="nur-vorlesen" role="status">{{ t("{n} found", n=w.anzahl) }}</p>
-    {% for buchstabe, gruppe in w.gruppen %}
-    {% if buchstabe %}<h2>{{ buchstabe }}</h2>{% endif %}
+  <div class="results" id="results">
+    <p class="visually-hidden" role="status">{{ t("{n} found", n=w.count) }}</p>
+    {% for letter, group in w.groups %}
+    {% if letter %}<h2>{{ letter }}</h2>{% endif %}
     <ul>
-      {% for p in gruppe %}
-      <li><a class="eintrag" data-person href="/kontakt/{{ p.uid|kennung }}{{ w.anhang }}"{% if k and k.uid == p.uid %} aria-current="true"{% endif %}>{{ bild(p) }}<span><strong>{{ p.name }}{{ kreuz(p) }}</strong>
-        {% if w.art == "ergaenzen" %}<small>{{ p.seit|seit }}{% if p.von %}, {{ p.von }}{% endif %}</small>
-        {% elif w.art == "geburtstage" %}<small>{{ ("--" ~ p.datum[5:])|genau }}{% if p.wird %}, {{ t("turns {n}", n=p.wird) }}{% endif %}</small>
-        {% elif p|unterzeile %}<small>{{ p|unterzeile }}</small>{% endif %}</span></a></li>
+      {% for p in group %}
+      <li><a class="list-item" data-person href="/contacts/{{ p.uid|slug }}{{ w.query_string }}"{% if k and k.uid == p.uid %} aria-current="true"{% endif %}>{{ avatar(p) }}<span><strong>{{ p.name }}{{ cross(p) }}</strong>
+        {% if w.view == "to-complete" %}<small>{{ p.since|since }}{% if p.by %}, {{ p.by }}{% endif %}</small>
+        {% elif w.view == "birthdays" %}<small>{{ ("--" ~ p.date[5:])|format_date }}{% if p.turns %}, {{ t("turns {n}", n=p.turns) }}{% endif %}</small>
+        {% elif p|subtitle %}<small>{{ p|subtitle }}</small>{% endif %}</span></a></li>
       {% endfor %}
     </ul>
     {% endfor %}
-    {% if not w.anzahl %}
-    <div class="leerstand">
-      {% if w.suche %}<p>{{ t("Nobody matches “{text}”.", text=w.suche) }}</p><a href="/menschen">{{ t("Show everyone") }}</a>
-      {% elif w.art == "ergaenzen" %}<p>{{ t("All done. New contacts from your phone will appear here.") }}</p>
-      {% elif w.art == "geburtstage" %}<p>{{ t("No birthdays yet.") }}</p>
-      {% elif w.kreis %}<p>{{ t("Nobody is in “{name}” yet. You can choose circles when you edit a person.", name=w.kreis) }}</p>
-      {% else %}<p>{{ t("Nobody here yet.") }}</p><a class="knopf" href="/neu">{{ t("Add your first contact") }}</a>{% endif %}
+    {% if not w.count %}
+    <div class="empty-state">
+      {% if w.search %}<p>{{ t("Nobody matches “{text}”.", text=w.search) }}</p><a href="/people">{{ t("Show everyone") }}</a>
+      {% elif w.view == "to-complete" %}<p>{{ t("All done. New contacts from your phone will appear here.") }}</p>
+      {% elif w.view == "birthdays" %}<p>{{ t("No birthdays yet.") }}</p>
+      {% elif w.circle %}<p>{{ t("Nobody is in “{name}” yet. You can choose circles when you edit a person.", name=w.circle) }}</p>
+      {% else %}<p>{{ t("Nobody here yet.") }}</p><a class="button" href="/new">{{ t("Add your first contact") }}</a>{% endif %}
     </div>
     {% endif %}
   </div>
 </section>
 <div class="detail" id="detail">
   {% if k %}{% include "person.html" %}{% else %}
-  {{ erfolg(hinweis) }}
-  <div class="leerstand mittig">{{ ic("menschen") }}<p>{{ t("Choose a person on the left.") }}</p></div>{% endif %}
+  {{ success(notice) }}
+  <div class="empty-state centered">{{ ic("people") }}<p>{{ t("Choose a person on the left.") }}</p></div>{% endif %}
 </div>
 {% endblock %}

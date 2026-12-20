@@ -1,130 +1,130 @@
 import pytest
-from helpers import feld, vcard
+from helpers import field, vcard
 
-from peoplebase.vcard import Ungueltig, als_dict, anwenden, lesen
+from peoplebase.vcard import InvalidInput, apply, as_dict, parse
 
-VOM_HANDY = vcard(
+FROM_PHONE = vcard(
     "a1",
     "Anna",
     "Muster",
     "item1.TEL:+49 111",
-    "item1.X-ABLabel:Garten",
+    "item1.X-ABLabel:Garden",
     "TEL;TYPE=CELL:+49 222",
     "EMAIL;TYPE=WORK:anna@example.org",
-    "ADR;TYPE=HOME:;;Weg 1;Aachen;;52062;Deutschland",
+    "ADR;TYPE=HOME:;;Street 1;Aachen;;52062;Germany",
     "NICKNAME:Anni",
-    "ORG:Beispiel GmbH",
-    "TITLE:Tischlerin",
+    "ORG:Sample GmbH",
+    "TITLE:Carpenter",
     "BDAY:1990-05-06",
-    "X-SONDER;X-A=b:bleibt\\, genau so",
+    "X-CUSTOM;X-A=b:stays\\, exactly so",
 )
 
 
-def test_liest_alle_felder():
-    assert als_dict(lesen(VOM_HANDY)) == {
+def test_reads_all_fields():
+    assert as_dict(parse(FROM_PHONE)) == {
         "uid": "a1",
         "name": "Anna Muster",
-        "vorname": "Anna",
-        "zweiter_vorname": "",
-        "nachname": "Muster",
-        "spitzname": "Anni",
-        "firma": "Beispiel GmbH",
-        "beruf": "Tischlerin",
-        "geburtstag": "1990-05-06",
-        "notiz": "",
-        "kreise": [],
-        "kontaktwege": [],
-        "telefone": [{"wert": "+49 111", "label": "Garten"}, {"wert": "+49 222", "label": "Mobil"}],
-        "emails": [{"wert": "anna@example.org", "label": "Arbeit"}],
-        "adressen": [
+        "first_name": "Anna",
+        "middle_name": "",
+        "last_name": "Muster",
+        "nickname": "Anni",
+        "company": "Sample GmbH",
+        "job": "Carpenter",
+        "birthday": "1990-05-06",
+        "note": "",
+        "circles": [],
+        "contact_methods": [],
+        "phones": [{"value": "+49 111", "label": "Garden"}, {"value": "+49 222", "label": "Mobile"}],
+        "emails": [{"value": "anna@example.org", "label": "Work"}],
+        "addresses": [
             {
-                "strasse": "Weg 1",
-                "plz": "52062",
-                "ort": "Aachen",
-                "postfach": "",
-                "zusatz": "",
+                "street": "Street 1",
+                "postal_code": "52062",
+                "city": "Aachen",
+                "po_box": "",
+                "extra": "",
                 "region": "",
-                "land": "Deutschland",
-                "label": "Privat",
+                "country": "Germany",
+                "label": "Home",
             }
         ],
-        "foto": False,
+        "photo": False,
     }
 
 
-def test_neue_karte_enthaelt_was_angegeben_wurde():
-    angaben = {
-        "vorname": "Otto",
-        "zweiter_vorname": "Karl",
-        "nachname": "Beispiel; Sohn",
-        "geburtstag": "--05-06",
-        "telefone": [{"wert": "1", "label": "Mobil"}, {"wert": "2", "label": "Ferienhaus"}],
-        "adressen": [{"strasse": "Weg 1, Hof", "plz": "1", "ort": "X", "label": "Arbeit"}],
+def test_new_card_contains_what_was_given():
+    details = {
+        "first_name": "Otto",
+        "middle_name": "Karl",
+        "last_name": "Sample; Son",
+        "birthday": "--05-06",
+        "phones": [{"value": "1", "label": "Mobile"}, {"value": "2", "label": "Cottage"}],
+        "addresses": [{"street": "Street 1, Courtyard", "postal_code": "1", "city": "X", "label": "Work"}],
     }
-    text = anwenden(None, {"uid": "neu", **angaben})
-    d = als_dict(lesen(text))
-    assert d["uid"] == "neu" and d["name"] == "Otto Karl Beispiel; Sohn"
-    assert d["geburtstag"] == "--05-06" and d["telefone"] == angaben["telefone"]
-    assert d["adressen"][0]["strasse"] == "Weg 1, Hof" and d["adressen"][0]["label"] == "Arbeit"
+    text = apply(None, {"uid": "new", **details})
+    d = as_dict(parse(text))
+    assert d["uid"] == "new" and d["name"] == "Otto Karl Sample; Son"
+    assert d["birthday"] == "--05-06" and d["phones"] == details["phones"]
+    assert d["addresses"][0]["street"] == "Street 1, Courtyard" and d["addresses"][0]["label"] == "Work"
 
 
-def test_aendern_laesst_alles_andere_unberuehrt():
-    neu = anwenden(VOM_HANDY, {"beruf": "Meisterin"})
-    davor = {z.lower() for z in VOM_HANDY.splitlines()}
-    danach = {z.lower() for z in neu.splitlines()}
-    assert davor - danach == {"title:tischlerin"}
-    assert danach - davor == {"title:meisterin"}
+def test_changing_leaves_everything_else_untouched():
+    new = apply(FROM_PHONE, {"job": "Master"})
+    before = {z.lower() for z in FROM_PHONE.splitlines()}
+    afterwards = {z.lower() for z in new.splitlines()}
+    assert before - afterwards == {"title:carpenter"}
+    assert afterwards - before == {"title:master"}
 
 
-def test_nummer_hinzufuegen_und_umsortieren_behaelt_labels():
-    alt = als_dict(lesen(VOM_HANDY))["telefone"]
-    neu = [{"wert": "+49 333", "label": "Büro Köln"}, alt[1], alt[0]]
-    assert als_dict(lesen(anwenden(VOM_HANDY, {"telefone": neu})))["telefone"] == neu
+def test_adding_and_reordering_numbers_keeps_labels():
+    old = as_dict(parse(FROM_PHONE))["phones"]
+    new = [{"value": "+49 333", "label": "Café Cologne"}, old[1], old[0]]
+    assert as_dict(parse(apply(FROM_PHONE, {"phones": new})))["phones"] == new
 
 
-def test_nummer_entfernen_entfernt_auch_ihr_label():
-    neu = anwenden(VOM_HANDY, {"telefone": []})
-    assert "Garten" not in neu and als_dict(lesen(neu))["telefone"] == []
-    assert "anna@example.org" in neu
+def test_removing_a_number_removes_its_label_too():
+    new = apply(FROM_PHONE, {"phones": []})
+    assert "Garden" not in new and as_dict(parse(new))["phones"] == []
+    assert "anna@example.org" in new
 
 
-def test_label_aendern():
-    neu = anwenden(
-        VOM_HANDY,
-        {"telefone": [{"wert": "+49 111", "label": "Arbeit"}, {"wert": "+49 222", "label": "Boot"}]},
+def test_changing_a_label():
+    new = apply(
+        FROM_PHONE,
+        {"phones": [{"value": "+49 111", "label": "Work"}, {"value": "+49 222", "label": "Boat"}]},
     )
-    assert als_dict(lesen(neu))["telefone"] == [
-        {"wert": "+49 111", "label": "Arbeit"},
-        {"wert": "+49 222", "label": "Boot"},
+    assert as_dict(parse(new))["phones"] == [
+        {"value": "+49 111", "label": "Work"},
+        {"value": "+49 222", "label": "Boat"},
     ]
 
 
-def test_leerer_wert_entfernt_das_feld():
-    neu = anwenden(VOM_HANDY, {"geburtstag": "", "spitzname": "", "firma": ""})
-    assert feld(neu, "BDAY") is None and feld(neu, "NICKNAME") is None and feld(neu, "ORG") is None
+def test_empty_value_removes_the_field():
+    new = apply(FROM_PHONE, {"birthday": "", "nickname": "", "company": ""})
+    assert field(new, "BDAY") is None and field(new, "NICKNAME") is None and field(new, "ORG") is None
 
 
-def test_name_aendern_aendert_auch_den_anzeigenamen():
-    assert als_dict(lesen(anwenden(VOM_HANDY, {"nachname": "Neu"})))["name"] == "Anna Neu"
+def test_changing_the_name_changes_the_display_name_too():
+    assert as_dict(parse(apply(FROM_PHONE, {"last_name": "New"})))["name"] == "Anna New"
 
 
 @pytest.mark.parametrize(
-    "felder",
+    "fields",
     [
-        {"vorname": "", "nachname": "", "firma": ""},
-        {"geburtstag": "6.5.1990"},
-        {"geburtstag": "1990-02-30"},
-        {"telefone": [{"wert": "1\nEMAIL:boese@example.org"}]},
-        {"telefone": [{"wert": ""}]},
-        {"vorname": "A\r\nX:1"},
-        {"unbekannt": "x"},
+        {"first_name": "", "last_name": "", "company": ""},
+        {"birthday": "6.5.1990"},
+        {"birthday": "1990-02-30"},
+        {"phones": [{"value": "1\nEMAIL:evil@example.org"}]},
+        {"phones": [{"value": ""}]},
+        {"first_name": "A\r\nX:1"},
+        {"unknown": "x"},
     ],
 )
-def test_unsinn_wird_abgelehnt(felder):
-    with pytest.raises(Ungueltig):
-        anwenden(VOM_HANDY, felder)
+def test_nonsense_is_rejected(fields):
+    with pytest.raises(InvalidInput):
+        apply(FROM_PHONE, fields)
 
 
-def test_apple_labels_werden_lesbar():
-    karte = vcard("a1", "A", "B", "item1.TEL:1", "item1.X-ABLabel:_$!<Mobile>!$_")
-    assert als_dict(lesen(karte))["telefone"] == [{"wert": "1", "label": "Mobil"}]
+def test_apple_labels_become_readable():
+    card = vcard("a1", "A", "B", "item1.TEL:1", "item1.X-ABLabel:_$!<Mobile>!$_")
+    assert as_dict(parse(card))["phones"] == [{"value": "1", "label": "Mobile"}]

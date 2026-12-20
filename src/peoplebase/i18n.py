@@ -1,63 +1,63 @@
-"""Die Sprache der Oberfläche. Es gibt eine für die ganze Installation.
+"""The language of the interface. There is one for the whole installation.
 
-Im Code und in den Vorlagen stehen die englischen Texte. Jede weitere Sprache ist eine Datei in
-`sprachen/`, zum Beispiel `de.json`: englischer Text -> Übersetzung. Unter `English` steht dort, wie
-die Sprache sich selbst nennt. Was fehlt, erscheint auf Englisch.
+Code and templates contain the English texts. Every other language is a file in `locales/`, for
+example `de.json`: English text -> translation. The entry `English` says what the language calls
+itself. Whatever is missing appears in English.
 
-Braucht derselbe englische Text zwei Übersetzungen, bekommt er einen Zusatz hinter einem Strich:
-`friend|female`. Der Zusatz wird nie angezeigt.
+If the same English text needs two translations, it gets a suffix after a bar: `friend|female`.
+The suffix is never shown.
 """
 
 import json
 from pathlib import Path
 
-STANDARD = "en"
-KATALOGE: dict[str, dict[str, str]] = {STANDARD: {}} | {
-    datei.stem: json.loads(datei.read_text(encoding="utf-8"))
-    for datei in sorted((Path(__file__).parent / "locales").glob("*.json"))
+DEFAULT = "en"
+CATALOGUES: dict[str, dict[str, str]] = {DEFAULT: {}} | {
+    file.stem: json.loads(file.read_text(encoding="utf-8"))
+    for file in sorted((Path(__file__).parent / "locales").glob("*.json"))
 }
-_aktuell = STANDARD
+_current = DEFAULT
 
 
-def aktuell() -> str:
-    return _aktuell
+def current() -> str:
+    return _current
 
 
-def waehlen(kuerzel: str) -> None:
-    """Gilt sofort für alles, was danach angezeigt wird. Gemerkt wird sie im Store."""
-    global _aktuell
-    _aktuell = kuerzel if kuerzel in KATALOGE else STANDARD
+def select_language(code: str) -> None:
+    """Takes effect at once for everything shown from now on. The store remembers it."""
+    global _current
+    _current = code if code in CATALOGUES else DEFAULT
 
 
-def q(quelle: str) -> str:
-    """Kennzeichnet einen Text, der erst bei der Anzeige mit `t` übersetzt wird."""
-    return quelle
+def q(source: str) -> str:
+    """Marks a text that `t` translates later, when it is shown."""
+    return source
 
 
-def in_sprache(kuerzel: str, quelle: str) -> str:
-    return KATALOGE[kuerzel].get(quelle) or quelle.partition("|")[0]
+def in_language(code: str, source: str) -> str:
+    return CATALOGUES[code].get(source) or source.partition("|")[0]
 
 
-def t(quelle: str, **werte) -> str:
-    """Der Text in der eingestellten Sprache, mit eingesetzten Werten."""
-    text = in_sprache(_aktuell, quelle)
-    return text.format(**werte) if werte else text
+def t(source: str, **values) -> str:
+    """The text in the current language, with the values filled in."""
+    text = in_language(_current, source)
+    return text.format(**values) if values else text
 
 
-def mehrzahl(n: int, eins: str, viele: str) -> str:
-    return t(eins if n == 1 else viele, n=n)
+def plural(n: int, one: str, many: str) -> str:
+    return t(one if n == 1 else many, n=n)
 
 
-def ueberall(quelle: str) -> list[str]:
-    """Der Text in jeder Sprache, die eingestellte zuerst. Damit wird Gespeichertes wiedererkannt."""
-    return list(dict.fromkeys(in_sprache(k, quelle) for k in (_aktuell, *KATALOGE)))
+def in_all_languages(source: str) -> list[str]:
+    """The text in every language, the current one first. This is how stored texts are recognised."""
+    return list(dict.fromkeys(in_language(k, source) for k in (_current, *CATALOGUES)))
 
 
-def gross(text: str) -> str:
-    """Mit großem Anfang. Im Englischen stehen Bezeichnungen klein, damit sie in Sätze passen."""
+def capitalized(text: str) -> str:
+    """Starts with a capital letter. English labels are lower case so that they fit into sentences."""
     return text[:1].upper() + text[1:]
 
 
-def namen() -> dict[str, str]:
-    """Alle Sprachen, jede mit ihrem eigenen Namen."""
-    return {k: in_sprache(k, q("English")) for k in KATALOGE}
+def names() -> dict[str, str]:
+    """All languages, each with its own name."""
+    return {k: in_language(k, q("English")) for k in CATALOGUES}

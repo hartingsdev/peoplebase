@@ -1,89 +1,89 @@
-"""Erfundene Netze für Tests und Bildschirmfotos: (Personen, Beziehungen), Beziehung wie `a ist art von b`."""
+"""Made-up networks for tests and screenshots: (people, relationships), a relationship reads `a is the kind of b`."""
 
-# Vorname: (Nachname, Geschlecht, Kreis)
-FAMILIEN = {
-    **dict.fromkeys(("Walter", "Klaus", "Paul"), ("Berger", "m", "Familie")),
-    **dict.fromkeys(("Hilde", "Sabine", "Monika", "Nina"), ("Berger", "w", "Familie")),
-    **dict.fromkeys(("Ernst", "Martin", "Jan", "Tim", "Emil"), ("Sommer", "m", "Familie")),
-    **dict.fromkeys(("Ruth", "Petra", "Lea", "Ida"), ("Sommer", "w", "Familie")),
-    "Ute": ("Krüger", "w", "Familie"),
-    "Frank": ("Krüger", "m", "Familie"),
-    "Mia": ("Krüger", "w", "Familie"),
-    "Yusuf": ("Demir", "m", "Familie"),
-    "Elif": ("Demir", "w", "Familie"),
-    "Sara": ("Demir", "w", "Familie"),
-    "Cem": ("Beispiel", "m", "Freunde"),
-    "Oskar": ("Reuter", "m", "Freunde"),
-    "Greta": ("Voss", "w", "Chor"),
-    "Marek": ("Novák", "m", "Arbeit"),
-    "Özlem": ("Aydın", "", "Arbeit"),
+# First name: (last name, gender, circle)
+FAMILIES = {
+    **dict.fromkeys(("Walter", "Klaus", "Paul"), ("Berger", "m", "Family")),
+    **dict.fromkeys(("Hilde", "Sabine", "Monika", "Nina"), ("Berger", "f", "Family")),
+    **dict.fromkeys(("Ernst", "Martin", "Jan", "Tim", "Emil"), ("Sommer", "m", "Family")),
+    **dict.fromkeys(("Ruth", "Petra", "Lea", "Ida"), ("Sommer", "f", "Family")),
+    "Ute": ("Krüger", "f", "Family"),
+    "Frank": ("Krüger", "m", "Family"),
+    "Mia": ("Krüger", "f", "Family"),
+    "Yusuf": ("Demir", "m", "Family"),
+    "Elif": ("Demir", "f", "Family"),
+    "Sara": ("Demir", "f", "Family"),
+    "Cem": ("Sample", "m", "Friends"),
+    "Oskar": ("Reuter", "m", "Friends"),
+    "Greta": ("Voss", "f", "Choir"),
+    "Marek": ("Novák", "m", "Work"),
+    "Özlem": ("Aydın", "", "Work"),
 }
 
 
-def _paar(a, b, *kinder):
-    return [(a, "verheiratet", b)] + [(p, "elternteil", k) for k in kinder for p in (a, b)]
+def _couple(a, b, *children):
+    return [(a, "spouse", b)] + [(p, "parent", k) for k in children for p in (a, b)]
 
 
-BEZIEHUNGEN = [
-    *_paar("Walter", "Hilde", "Petra", "Klaus", "Sabine"),
-    *_paar("Ernst", "Ruth", "Martin", "Ute"),
-    *_paar("Petra", "Martin", "Jan", "Lea", "Tim"),
-    *_paar("Klaus", "Monika", "Nina", "Paul"),
-    *_paar("Ute", "Frank", "Mia"),
-    *_paar("Yusuf", "Elif", "Sara"),
-    *_paar("Jan", "Sara", "Emil", "Ida"),
-    ("Jan", "geschwister", "Lea"),
-    ("Lea", "geschwister", "Tim"),
-    ("Nina", "geschwister", "Paul"),
-    ("Petra", "geschwister", "Klaus"),
-    ("Walter", "grosselternteil", "Jan"),
-    ("Hilde", "grosselternteil", "Lea"),
-    ("Klaus", "onkel_tante", "Jan"),
+RELATIONSHIPS = [
+    *_couple("Walter", "Hilde", "Petra", "Klaus", "Sabine"),
+    *_couple("Ernst", "Ruth", "Martin", "Ute"),
+    *_couple("Petra", "Martin", "Jan", "Lea", "Tim"),
+    *_couple("Klaus", "Monika", "Nina", "Paul"),
+    *_couple("Ute", "Frank", "Mia"),
+    *_couple("Yusuf", "Elif", "Sara"),
+    *_couple("Jan", "Sara", "Emil", "Ida"),
+    ("Jan", "sibling", "Lea"),
+    ("Lea", "sibling", "Tim"),
+    ("Nina", "sibling", "Paul"),
+    ("Petra", "sibling", "Klaus"),
+    ("Walter", "grandparent", "Jan"),
+    ("Hilde", "grandparent", "Lea"),
+    ("Klaus", "aunt_uncle", "Jan"),
     ("Nina", "cousin", "Lea"),
-    ("Cem", "bester_freund", "Jan"),
-    ("Greta", "freund", "Lea"),
-    ("Oskar", "freund", "Cem"),
-    ("Marek", "vorgesetzt", "Jan"),
-    ("Özlem", "kollege", "Jan"),
+    ("Cem", "best_friend", "Jan"),
+    ("Greta", "friend", "Lea"),
+    ("Oskar", "friend", "Cem"),
+    ("Marek", "manager", "Jan"),
+    ("Özlem", "colleague", "Jan"),
 ]
-ALLEIN = "Lena Tom Fatima Dora Henrik Aylin Moritz Svenja Pavel Judith Rafael Maximiliane".split()
+UNCONNECTED = "Lena Tom Fatima Dora Henrik Aylin Moritz Svenja Pavel Judith Rafael Maximiliane".split()
 
-NABE = [
-    ("Nabe", art, f"P{n}")
-    for n, art in enumerate(
-        "kind kind elternteil elternteil geschwister geschwister verheiratet enkelkind neffe_nichte cousin"
-        " freund freund bester_freund kollege unterstellt".split()
+HUB = [
+    ("Hub", kind, f"P{n}")
+    for n, kind in enumerate(
+        "child child parent parent sibling sibling spouse grandchild niece_nephew cousin"
+        " friend friend best_friend colleague report".split()
     )
 ]
 
 
-def viele(anzahl):
-    """Lauter kleine Familien über drei Generationen, jede mit einer befreundeten Familie."""
-    namen, kanten = [f"V{n}" for n in range(anzahl)], []
-    for n in range(0, anzahl - 9, 10):
-        o, p, e, f, k, l, m, x, y, z = namen[n : n + 10]
-        kanten += [*_paar(o, p, e, x), *_paar(e, f, k, l, m), (y, "freund", k), (z, "kollege", e)]
+def many(count):
+    """Lots of small families over three generations, each one friends with another family."""
+    names, edges = [f"V{n}" for n in range(count)], []
+    for n in range(0, count - 9, 10):
+        o, p, e, f, k, l, m, x, y, z = names[n : n + 10]
+        edges += [*_couple(o, p, e, x), *_couple(e, f, k, l, m), (y, "friend", k), (z, "colleague", e)]
         if n:
-            kanten.append((z, "freund", namen[n - 2]))
-    return namen, kanten
+            edges.append((z, "friend", names[n - 2]))
+    return names, edges
 
 
-def als_daten(kanten, namen=()):
-    """Wie die Seite sie bekommt: Knoten mit Kennung, Kanten mit Plätzen."""
-    alle = sorted({*namen, *(p for a, _, b in kanten for p in (a, b))})
-    platz = {name: n for n, name in enumerate(alle)}
+def as_data(edges, names=()):
+    """As the page gets it: nodes with a slug, edges with indexes."""
+    everyone = sorted({*names, *(p for a, _, b in edges for p in (a, b))})
+    index = {name: n for n, name in enumerate(everyone)}
     return {
-        "knoten": [{"kennung": n} for n in alle],
-        "kanten": [{"a": platz[a], "b": platz[b], "art": art} for a, art, b in kanten],
+        "nodes": [{"slug": n} for n in everyone],
+        "edges": [{"a": index[a], "b": index[b], "kind": kind} for a, kind, b in edges],
     }
 
 
-def anlegen(verwaltung, personen=FAMILIEN, kanten=BEZIEHUNGEN, allein=ALLEIN):
+def create(service, people=FAMILIES, edges=RELATIONSHIPS, unconnected=UNCONNECTED):
     uid = {}
-    for name in dict.fromkeys([*personen, *(p for a, _, b in kanten for p in (a, b)), *allein]):
-        nachname, geschlecht, kreis = personen.get(name, ("Muster", "", "Freunde"))
-        felder = {"vorname": name, "nachname": nachname, "geschlecht": geschlecht, "kreise": [kreis]}
-        uid[name] = verwaltung.anlegen(felder, "Beispiel")
-    for a, art, b in kanten:
-        verwaltung.beziehung_setzen(uid[a], art, uid[b], "Beispiel")
+    for name in dict.fromkeys([*people, *(p for a, _, b in edges for p in (a, b)), *unconnected]):
+        last_name, gender, circle = people.get(name, ("Muster", "", "Friends"))
+        fields = {"first_name": name, "last_name": last_name, "gender": gender, "circles": [circle]}
+        uid[name] = service.create(fields, "Sample")
+    for a, kind, b in edges:
+        service.set_relationship(uid[a], kind, uid[b], "Sample")
     return uid

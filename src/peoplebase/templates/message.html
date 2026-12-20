@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block art %}allein{% endblock %}
+{% block body_class %}alone{% endblock %}
 {% block navigation %}{% endblock %}
-{% block inhalt %}
-<div class="meldung">
-  <img src="/statisch/logo.svg" alt="Peoplebase" width="52" height="52">
+{% block content %}
+<div class="message">
+  <img src="/static/logo.svg" alt="Peoplebase" width="52" height="52">
   <h1>{{ text }}</h1>
-  {% if anmelden is defined %}<a class="knopf" href="/anmelden">{{ t("Sign in") }}</a>{% else %}<a class="knopf" href="/">{{ t("Back to the start page") }}</a>{% endif %}
+  {% if sign_in is defined %}<a class="button" href="/login">{{ t("Sign in") }}</a>{% else %}<a class="button" href="/">{{ t("Back to the start page") }}</a>{% endif %}
 </div>
 {% endblock %}

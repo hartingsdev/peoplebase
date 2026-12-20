@@ -1,11 +1,11 @@
-"""Verhalten mit Karten, wie eM Client 11 sie wirklich schreibt (aus der Probe vom 19.12.2026)."""
+"""Behaviour with cards as eM Client 11 really writes them (from the trial on 19 December 2026)."""
 
 import httpx
-from helpers import BUCH, feld, formular
+from helpers import ADDRESS_BOOK, field, read_form
 
-from peoplebase.vcard import als_dict, anwenden, lesen
+from peoplebase.vcard import apply, as_dict, parse
 
-KARTE = "\r\n".join(
+CARD = "\r\n".join(
     [
         "BEGIN:VCARD",
         "VERSION:3.0",
@@ -23,43 +23,43 @@ KARTE = "\r\n".join(
 )
 
 
-def test_notiz_aus_em_client_erscheint_im_browser_und_umgekehrt(server, pc, verwaltung):
-    pc.put("a1.vcf", KARTE, neu=True)
-    with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as ich:
-        ich.get("/anmelden")
-        assert "Test" in ich.get("/kontakt/a1").text
-        angaben = formular(ich.get("/kontakt/a1/bearbeiten").text)
-        assert angaben["notiz"] == ["Test"]
-        ich.post("/kontakt/a1/bearbeiten", data=angaben | {"notiz": "Test 1234\r\nZeile; zwei, drei"})
-    assert feld(pc.get(BUCH + "a1.vcf").text, "NOTE") == "Test 1234\\nZeile\\; zwei\\, drei"
-    assert verwaltung.kontakt("a1")["notiz"] == "Test 1234\nZeile; zwei, drei"
+def test_note_from_em_client_appears_in_the_browser_and_vice_versa(server, pc, service):
+    pc.put("a1.vcf", CARD, new=True)
+    with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as me:
+        me.get("/login")
+        assert "Test" in me.get("/contacts/a1").text
+        details = read_form(me.get("/contacts/a1/edit").text)
+        assert details["note"] == ["Test"]
+        me.post("/contacts/a1/edit", data=details | {"note": "Test 1234\r\nline; two, three"})
+    assert field(pc.get(ADDRESS_BOOK + "a1.vcf").text, "NOTE") == "Test 1234\\nline\\; two\\, three"
+    assert service.contact("a1")["note"] == "Test 1234\nline; two, three"
 
 
-def test_notiz_am_geraet_loeschen_loescht_sie_ueberall(pc, verwaltung):
-    pc.put("a1.vcf", KARTE, neu=True)
-    pc.put("a1.vcf", KARTE.replace("NOTE:Test\r\n", ""), etag=pc.etag("a1.vcf"))
-    assert verwaltung.kontakt("a1")["notiz"] == ""
+def test_deleting_the_note_on_the_device_deletes_it_everywhere(pc, service):
+    pc.put("a1.vcf", CARD, new=True)
+    pc.put("a1.vcf", CARD.replace("NOTE:Test\r\n", ""), etag=pc.etag("a1.vcf"))
+    assert service.contact("a1")["note"] == ""
 
 
-def test_woher_bleibt_nur_in_der_anwendung(pc, verwaltung):
-    pc.put("a1.vcf", KARTE, neu=True)
-    verwaltung.aendern("a1", {"kennengelernt": "Chor"}, None, "Test")
-    assert "Chor" not in pc.get(BUCH + "a1.vcf").text
+def test_how_met_stays_in_the_app_only(pc, service):
+    pc.put("a1.vcf", CARD, new=True)
+    service.update("a1", {"how_met": "Choir"}, None, "Test")
+    assert "Choir" not in pc.get(ADDRESS_BOOK + "a1.vcf").text
 
 
-def test_unveraenderte_notiz_schreibt_den_kontakt_nicht_neu(pc, verwaltung):
-    pc.put("a1.vcf", KARTE.replace("NOTE:Test", "NOTE:Test\\nzwei "), neu=True)
+def test_unchanged_note_does_not_rewrite_the_contact(pc, service):
+    pc.put("a1.vcf", CARD.replace("NOTE:Test", "NOTE:Test\\ntwo "), new=True)
     etag = pc.etag("a1.vcf")
-    verwaltung.aendern("a1", {"notiz": "Test\r\nzwei", "geschlecht": "m"}, None, "Test")
+    service.update("a1", {"note": "Test\r\ntwo", "gender": "m"}, None, "Test")
     assert pc.etag("a1.vcf") == etag
 
 
-def test_mehrere_notizen_gehen_nicht_verloren():
-    karte = KARTE.replace("NOTE:Test", "NOTE:eins\r\nNOTE:zwei")
-    assert als_dict(lesen(karte))["notiz"] == "eins\nzwei"
-    assert als_dict(lesen(anwenden(karte, {"notiz": "eins\nzwei\ndrei"})))["notiz"] == "eins\nzwei\ndrei"
+def test_several_notes_are_not_lost():
+    card = CARD.replace("NOTE:Test", "NOTE:one\r\nNOTE:two")
+    assert as_dict(parse(card))["note"] == "one\ntwo"
+    assert as_dict(parse(apply(card, {"note": "one\ntwo\nthree"})))["note"] == "one\ntwo\nthree"
 
 
-def test_umbenennen_laesst_keinen_alten_sortiernamen_zurueck():
-    assert feld(anwenden(KARTE, {"nachname": "Neu"}), "SORT-STRING") is None
-    assert feld(anwenden(KARTE, {"beruf": "Koch"}), "SORT-STRING") == "Muster\\, Ben"
+def test_renaming_leaves_no_old_sort_name_behind():
+    assert field(apply(CARD, {"last_name": "New"}), "SORT-STRING") is None
+    assert field(apply(CARD, {"job": "Cook"}), "SORT-STRING") == "Muster\\, Ben"

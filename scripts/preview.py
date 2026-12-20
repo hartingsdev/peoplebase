@@ -1,11 +1,11 @@
-"""Startet die Anwendung auf diesem Rechner, mit erfundenen Kontakten und ohne echte Anmeldung.
+"""Starts the app on this computer, with made-up contacts and without a real sign-in.
 
-    uv run python scripts/vorschau.py
+    uv run python scripts/preview.py
 
-Nur zum Ausprobieren: Der Test-Anmeldedienst lässt jeden hinein, deshalb nur über 127.0.0.1.
-Die Daten liegen in data/vorschau. Den Ordner löschen heißt: von vorn beginnen.
-Mit --beispiele kommen fehlende Beispielpersonen dazu. Mit --sprache en oder de wird die Sprache
-umgestellt, sonst bleibt die gespeicherte.
+Only for trying things out: the test identity provider lets everyone in, so it listens on 127.0.0.1 only.
+The data lives in data/preview. Delete that folder to start from scratch.
+--samples adds sample people that are missing. --lang en or de switches the language, without it the
+stored one stays.
 """
 
 import argparse
@@ -16,109 +16,109 @@ from pathlib import Path
 
 import uvicorn
 
-WURZEL = Path(__file__).parent.parent
-sys.path.insert(0, str(WURZEL / "tests"))
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
 
-from identity_provider import Anmeldedienst
+from identity_provider import IdentityProvider
 
-from peoplebase.app import Einstellungen, anwendung
+from peoplebase.app import Settings, create_app
 from peoplebase.dav import Dav
-from peoplebase.i18n import KATALOGE
-from peoplebase.service import Verwaltung
+from peoplebase.i18n import CATALOGUES
+from peoplebase.service import ContactService
 from peoplebase.store import Store
 
-WER = "Beispiel"
+ACTOR = "Sample"
 
 
-# Vorname, Nachname, Geschlecht, Geburtstag, Beruf, Woher, Kreise
-PERSONEN = (
-    ("Anna", "Muster", "w", "", "Tischlerin", "Chor in Aachen, seit 2014", ["Familie"]),
-    ("Ben", "Muster", "m", "--05-06", "", "Annas Sohn", ["Familie"]),
-    ("Cem", "Beispiel", "m", "2000-02-29", "Ingenieur", "Klettern, seit 2018", ["Freunde"]),
-    ("Dora", "Test", "w", "", "", "Nachbarin", []),
-    ("David", "Okonkwo", "m", "1983-03-03", "Arzt", "Über Anna", ["Familie"]),
-    ("Clara", "Muster", "w", "2019-08-17", "", "Annas Tochter", ["Familie"]),
-    ("Gisela", "Muster-Brandt", "w", "1957-01-11", "", "Annas Mutter", ["Familie"]),
-    ("Jonas", "Brandt", "m", "1988-05-22", "Fotograf", "Annas Bruder", ["Familie"]),
-    ("Greta", "Voss", "w", "1984-06-09", "Lehrerin", "Chor in Aachen", ["Freunde", "Chor"]),
-    ("Fatima", "Haddad", "w", "1986-12-30", "Architektin", "Studium", ["Freunde"]),
-    ("Oskar", "Reuter", "m", "1990-09-14", "", "Brettspielabend", ["Freunde"]),
-    ("Marek", "Novák", "m", "", "Teamleiter", "Arbeit, seit 2021", ["Arbeit"]),
-    ("Özlem", "Aydın", "w", "1992-11-06", "Entwicklerin", "Arbeit, Team Plattform", ["Arbeit"]),
+# First name, last name, gender, birthday, job, how met, circles
+PEOPLE = (
+    ("Anna", "Muster", "f", "", "Carpenter", "Choir in Aachen, since 2014", ["Family"]),
+    ("Ben", "Muster", "m", "--05-06", "", "Anna’s son", ["Family"]),
+    ("Cem", "Sample", "m", "2000-02-29", "Engineer", "Climbing, since 2018", ["Friends"]),
+    ("Dora", "Test", "f", "", "", "Neighbour", []),
+    ("David", "Okonkwo", "m", "1983-03-03", "Doctor", "Through Anna", ["Family"]),
+    ("Clara", "Muster", "f", "2019-08-17", "", "Anna’s daughter", ["Family"]),
+    ("Gisela", "Muster-Brandt", "f", "1957-01-11", "", "Anna’s mother", ["Family"]),
+    ("Jonas", "Brandt", "m", "1988-05-22", "Photographer", "Anna’s brother", ["Family"]),
+    ("Greta", "Voss", "f", "1984-06-09", "Teacher", "Choir in Aachen", ["Friends", "Choir"]),
+    ("Fatima", "Haddad", "f", "1986-12-30", "Architect", "University", ["Friends"]),
+    ("Oskar", "Reuter", "m", "1990-09-14", "", "Board game night", ["Friends"]),
+    ("Marek", "Novák", "m", "", "Team lead", "Work, since 2021", ["Work"]),
+    ("Özlem", "Aydın", "f", "1992-11-06", "Developer", "Work, platform team", ["Work"]),
     ("Lena", "Fischer", "", "", "", "", []),
     ("Tom", "Engel", "", "", "", "", []),
 )
-# Person, ist, von
-BEZIEHUNGEN = (
-    ("Ben", "kind", "Anna"),
-    ("Clara", "kind", "Anna"),
-    ("Ben", "kind", "David"),
-    ("Clara", "kind", "David"),
-    ("Ben", "geschwister", "Clara"),
-    ("David", "verheiratet", "Anna"),
-    ("Gisela", "elternteil", "Anna"),
-    ("Gisela", "elternteil", "Jonas"),
-    ("Jonas", "geschwister", "Anna"),
-    ("Cem", "bester_freund", "Anna"),
-    ("Greta", "freund", "Anna"),
-    ("Oskar", "freund", "Cem"),
-    ("Fatima", "freund", "Cem"),
-    ("Marek", "vorgesetzt", "Cem"),
-    ("Özlem", "kollege", "Cem"),
+# Person, is the, of
+RELATIONSHIPS = (
+    ("Ben", "child", "Anna"),
+    ("Clara", "child", "Anna"),
+    ("Ben", "child", "David"),
+    ("Clara", "child", "David"),
+    ("Ben", "sibling", "Clara"),
+    ("David", "spouse", "Anna"),
+    ("Gisela", "parent", "Anna"),
+    ("Gisela", "parent", "Jonas"),
+    ("Jonas", "sibling", "Anna"),
+    ("Cem", "best_friend", "Anna"),
+    ("Greta", "friend", "Anna"),
+    ("Oskar", "friend", "Cem"),
+    ("Fatima", "friend", "Cem"),
+    ("Marek", "manager", "Cem"),
+    ("Özlem", "colleague", "Cem"),
 )
 
 
-def beispiele(v: Verwaltung) -> None:
-    """Legt an, wer noch fehlt. Vorhandene Personen bleiben, wie sie sind."""
-    uid = {k["vorname"]: k["uid"] for k in v.liste()}
-    for nummer, (vorname, nachname, geschlecht, geburtstag, beruf, woher, kreise) in enumerate(PERSONEN):
-        if vorname in uid:
+def samples(v: ContactService) -> None:
+    """Creates whoever is missing. People who already exist stay as they are."""
+    uid = {k["first_name"]: k["uid"] for k in v.contacts()}
+    for number, (first_name, last_name, gender, birthday, job, how_met, circles) in enumerate(PEOPLE):
+        if first_name in uid:
             continue
-        bald = date.today() + timedelta(days=9)
-        uid[vorname] = v.anlegen(
+        soon = date.today() + timedelta(days=9)
+        uid[first_name] = v.create(
             {
-                "vorname": vorname,
-                "nachname": nachname,
-                "geschlecht": geschlecht,
-                "geburtstag": f"1961-{bald:%m-%d}" if vorname == "Anna" else geburtstag,
-                "beruf": beruf,
-                "kennengelernt": woher,
-                "kreise": kreise,
-                "telefone": [{"wert": f"+49 241 55501{nummer:02}", "label": "Mobil"}],
+                "first_name": first_name,
+                "last_name": last_name,
+                "gender": gender,
+                "birthday": f"1961-{soon:%m-%d}" if first_name == "Anna" else birthday,
+                "job": job,
+                "how_met": how_met,
+                "circles": circles,
+                "phones": [{"value": f"+49 241 55501{number:02}", "label": "Mobile"}],
             },
-            WER,
+            ACTOR,
         )
-    for person, art, von in BEZIEHUNGEN:
-        v.beziehung_setzen(uid[person], art, uid[von], WER)
+    for person, kind, of in RELATIONSHIPS:
+        v.set_relationship(uid[person], kind, uid[of], ACTOR)
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Vorschau mit erfundenen Kontakten")
-    p.add_argument("--beispiele", action="store_true", help="fehlende Beispielpersonen anlegen")
-    p.add_argument("--sprache", choices=KATALOGE, help="Vorgabe: die gespeicherte Sprache")
+    p = argparse.ArgumentParser(description="Preview with made-up contacts")
+    p.add_argument("--samples", action="store_true", help="add missing sample people")
+    p.add_argument("--lang", choices=CATALOGUES, help="default: the stored language")
     a = p.parse_args()
 
-    dienst = Anmeldedienst("http://127.0.0.1:8001")
-    anmeldung = uvicorn.Server(uvicorn.Config(dienst.app, port=8001, log_level="warning"))
-    threading.Thread(target=anmeldung.run, daemon=True).start()
+    provider = IdentityProvider("http://127.0.0.1:8001")
+    sign_in_server = uvicorn.Server(uvicorn.Config(provider.app, port=8001, log_level="warning"))
+    threading.Thread(target=sign_in_server.run, daemon=True).start()
 
-    ordner = WURZEL / "data" / "vorschau"
-    store = Store(ordner)
-    if a.sprache:
-        store.sprache_setzen(a.sprache)  # vor Dav, damit auch der Geburtstagskalender stimmt
-    dav = Dav(ordner, store)
-    if not store.verlauf() or a.beispiele:
-        beispiele(Verwaltung(dav, store))
-    e = Einstellungen(
+    folder = ROOT / "data" / "preview"
+    store = Store(folder)
+    if a.lang:
+        store.set_language(a.lang)  # before Dav, so that the birthday calendar is right too
+    dav = Dav(folder, store)
+    if not store.history() or a.samples:
+        samples(ContactService(dav, store))
+    e = Settings(
         origin="http://localhost:8000",
-        daten=ordner,
-        oidc_issuer=dienst.issuer,
-        oidc_client_id=dienst.client_id,
-        oidc_client_secret=dienst.client_secret,
-        oidc_nutzer=dienst.sub,
+        data_dir=folder,
+        oidc_issuer=provider.issuer,
+        oidc_client_id=provider.client_id,
+        oidc_client_secret=provider.client_secret,
+        oidc_subject=provider.sub,
     )
-    print("Vorschau: http://localhost:8000  (beenden mit Strg+C)", flush=True)
-    uvicorn.run(anwendung(e, dav, store), port=8000, log_level="warning")
+    print("Preview: http://localhost:8000  (stop with Ctrl+C)", flush=True)
+    uvicorn.run(create_app(e, dav, store), port=8000, log_level="warning")
 
 
 if __name__ == "__main__":

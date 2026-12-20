@@ -1,26 +1,26 @@
-"""Macht aus einem hochgeladenen Bild ein kleines Kontaktfoto."""
+"""Turns an uploaded image into a small contact photo."""
 
 import io
 
 from PIL import Image, ImageOps
 
 from .i18n import t
-from .vcard import Ungueltig
+from .vcard import InvalidInput
 
-KANTE = 720
+MAX_EDGE = 720
 
 
-def verkleinern(bild: bytes) -> bytes:
-    """JPEG, richtig herum, höchstens 720 Pixel, ohne Ort und andere Angaben zur Aufnahme."""
+def shrink(image: bytes) -> bytes:
+    """JPEG, the right way up, 720 pixels at most, without the place and other details of the shot."""
     try:
-        with Image.open(io.BytesIO(bild), formats=["JPEG", "PNG", "WEBP"]) as offen:
-            foto = ImageOps.exif_transpose(offen)
-            foto.thumbnail((KANTE, KANTE))
-            farbig = Image.new("RGB", foto.size, "white")
-            foto = foto.convert("RGBA")
-            farbig.paste(foto, mask=foto.getchannel("A"))
-    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as fehler:
-        raise Ungueltig(t("That isn’t a readable photo. JPEG, PNG and WebP work.")) from fehler
-    ziel = io.BytesIO()
-    farbig.save(ziel, "JPEG", quality=85)
-    return ziel.getvalue()
+        with Image.open(io.BytesIO(image), formats=["JPEG", "PNG", "WEBP"]) as opened:
+            photo = ImageOps.exif_transpose(opened)
+            photo.thumbnail((MAX_EDGE, MAX_EDGE))
+            flat = Image.new("RGB", photo.size, "white")
+            photo = photo.convert("RGBA")
+            flat.paste(photo, mask=photo.getchannel("A"))
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as error:
+        raise InvalidInput(t("That isn’t a readable photo. JPEG, PNG and WebP work.")) from error
+    target = io.BytesIO()
+    flat.save(target, "JPEG", quality=85)
+    return target.getvalue()

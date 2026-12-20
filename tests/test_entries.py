@@ -1,4 +1,4 @@
-"""Weitere Angaben: Essen, Todestag, Kennenlernen, Kontaktwege und Einträge aller Art."""
+"""More details: food, date of death, how you met, contact methods and entries of all kinds."""
 
 import io
 import json
@@ -6,288 +6,288 @@ import sqlite3
 import zipfile
 
 import pytest
-from helpers import BUCH, feld, formular, vcard
+from helpers import ADDRESS_BOOK, field, read_form, vcard
 
-from peoplebase.dates import als_iso, als_text
-from peoplebase.dav import Konflikt
-from peoplebase.service import NichtGefunden
+from peoplebase.dates import format_date, parse_date
+from peoplebase.dav import Conflict
+from peoplebase.service import NotFound
 from peoplebase.store import Store
-from peoplebase.vcard import Ungueltig
+from peoplebase.vcard import InvalidInput
 
-WER = "Test"
+ACTOR = "Test"
 
 
 @pytest.fixture
-def anna(verwaltung):
-    return verwaltung.anlegen({"vorname": "Anna"}, WER)
+def anna(service):
+    return service.create({"first_name": "Anna"}, ACTOR)
 
 
-# --- Ungenaue Datumsangaben ---
+# --- Imprecise dates ---
 
 
 @pytest.mark.parametrize(
-    "eingabe, iso, text",
+    "entered, iso, text",
     [
         ("2014", "2014", "2014"),
         ("9.2014", "2014-09", "September 2014"),
         ("9/2014", "2014-09", "September 2014"),
         ("September 2014", "2014-09", "September 2014"),
-        ("1.9.2014", "2014-09-01", "1. September 2014"),
-        ("1. September 2014", "2014-09-01", "1. September 2014"),
-        ("2014-09-01", "2014-09-01", "1. September 2014"),
+        ("1.9.2014", "2014-09-01", "1 September 2014"),
+        ("1. September 2014", "2014-09-01", "1 September 2014"),
+        ("2014-09-01", "2014-09-01", "1 September 2014"),
         ("2014-09", "2014-09", "September 2014"),
         ("", "", ""),
     ],
 )
-def test_datum_so_genau_wie_bekannt(eingabe, iso, text):
-    assert als_iso(eingabe) == iso and als_text(iso) == text
-    assert als_iso(text) == iso  # was angezeigt wird, lässt sich auch wieder eingeben
+def test_date_as_precise_as_known(entered, iso, text):
+    assert parse_date(entered) == iso and format_date(iso) == text
+    assert parse_date(text) == iso  # what is shown can also be entered again
 
 
-@pytest.mark.parametrize("eingabe", ["irgendwann", "31.2.2014", "13.2014", "14", "0001", "1.9."])
-def test_unverstaendliches_datum(eingabe):
-    with pytest.raises(Ungueltig):
-        als_iso(eingabe)
+@pytest.mark.parametrize("entered", ["sometime", "31.2.2014", "13.2014", "14", "0001", "1.9."])
+def test_incomprehensible_date(entered):
+    with pytest.raises(InvalidInput):
+        parse_date(entered)
 
 
-# --- Einzelne Angaben ---
+# --- Single details ---
 
 
-def test_neue_angaben_speichern(verwaltung, anna):
-    ben = verwaltung.anlegen({"vorname": "Ben"}, WER)
-    neu = {
-        "essen": "vegetarisch\nkeine Nüsse",
-        "kennengelernt_am": "9.2014",
-        "kennengelernt_ort": "Aachen",
-        "kennengelernt_ueber": ben,
-        "todestag": "1.3.2024",
+def test_saving_new_details(service, anna):
+    ben = service.create({"first_name": "Ben"}, ACTOR)
+    new = {
+        "food": "vegetarian\nno nuts",
+        "met_on": "9.2014",
+        "met_place": "Aachen",
+        "met_through": ben,
+        "death_date": "1.3.2024",
     }
-    k = verwaltung.aendern(anna, neu, None, WER)
-    assert (k["essen"], k["kennengelernt_am"], k["kennengelernt_ort"]) == (
-        "vegetarisch\nkeine Nüsse",
+    k = service.update(anna, new, None, ACTOR)
+    assert (k["food"], k["met_on"], k["met_place"]) == (
+        "vegetarian\nno nuts",
         "2014-09",
         "Aachen",
     )
-    assert k["kennengelernt_ueber"] == ben and k["ueber_name"] == "Ben"
-    assert k["todestag"] == "2024-03-01" and k["verstorben"] is True
-    verwaltung.loeschen(ben, WER)
-    assert verwaltung.kontakt(anna)["ueber_name"] == ""
+    assert k["met_through"] == ben and k["met_through_name"] == "Ben"
+    assert k["death_date"] == "2024-03-01" and k["deceased"] is True
+    service.delete(ben, ACTOR)
+    assert service.contact(anna)["met_through_name"] == ""
 
 
-def test_ueber_wen_muss_eine_andere_vorhandene_person_sein(verwaltung, anna):
-    for wer in (anna, "gibtsnicht"):
-        with pytest.raises(Ungueltig):
-            verwaltung.aendern(anna, {"kennengelernt_ueber": wer}, None, WER)
+def test_met_through_must_be_another_existing_person(service, anna):
+    for actor in (anna, "missing"):
+        with pytest.raises(InvalidInput):
+            service.update(anna, {"met_through": actor}, None, ACTOR)
 
 
-def test_wer_ort_oder_vermittler_hat_muss_nicht_mehr_ergaenzt_werden(verwaltung, anna):
-    assert len(verwaltung.zu_ergaenzen()) == 1
-    verwaltung.aendern(anna, {"kennengelernt_ort": "Aachen"}, None, WER)
-    assert verwaltung.zu_ergaenzen() == []
+def test_having_a_place_or_introducer_needs_no_completing(service, anna):
+    assert len(service.contacts_to_complete()) == 1
+    service.update(anna, {"met_place": "Aachen"}, None, ACTOR)
+    assert service.contacts_to_complete() == []
 
 
-def test_aelterer_datenbestand_bekommt_alle_neuen_spalten(tmp_path):
+def test_older_database_gets_all_new_columns(tmp_path):
     db = sqlite3.connect(tmp_path / "peoplebase.sqlite")
-    db.execute("CREATE TABLE zusatz (uid TEXT PRIMARY KEY, kennengelernt TEXT NOT NULL DEFAULT '')")
-    db.execute("INSERT INTO zusatz VALUES ('a', 'Chor')")
+    db.execute("CREATE TABLE extras (uid TEXT PRIMARY KEY, how_met TEXT NOT NULL DEFAULT '')")
+    db.execute("INSERT INTO extras VALUES ('a', 'Choir')")
     db.commit()
     db.close()
-    angaben = Store(tmp_path).zusatz()["a"]
-    assert angaben["kennengelernt"] == "Chor" and angaben["essen"] == "" and angaben["verstorben"] is False
+    details = Store(tmp_path).extras()["a"]
+    assert details["how_met"] == "Choir" and details["food"] == "" and details["deceased"] is False
 
 
-# --- Kontaktwege ---
+# --- Contact methods ---
 
 
-def test_kontaktwege_aus_der_vcard_und_zurueck(pc, verwaltung):
-    zeilen = (
+def test_contact_methods_from_the_vcard_and_back(pc, service):
+    lines = (
         "URL:https://anna.example",
         "item1.URL:https://t.me/anna",
         "item1.X-ABLabel:Telegram",
         "IMPP;X-SERVICE-TYPE=Signal:signal:+49 111",
         "IMPP:xmpp:anna@example.org",
     )
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", *zeilen), neu=True)
-    wege = verwaltung.kontakt("a1")["kontaktwege"]
-    assert wege == [
-        {"wert": "https://anna.example", "label": ""},
-        {"wert": "https://t.me/anna", "label": "Telegram"},
-        {"wert": "+49 111", "label": "Signal"},
-        {"wert": "anna@example.org", "label": "Xmpp"},
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", *lines), new=True)
+    methods = service.contact("a1")["contact_methods"]
+    assert methods == [
+        {"value": "https://anna.example", "label": ""},
+        {"value": "https://t.me/anna", "label": "Telegram"},
+        {"value": "+49 111", "label": "Signal"},
+        {"value": "anna@example.org", "label": "Xmpp"},
     ]
-    verwaltung.aendern("a1", {"kontaktwege": [*wege, {"wert": "@anna", "label": "Threema"}]}, None, WER)
-    text = pc.get(BUCH + "a1.vcf").text
-    assert all(z in text.replace("X-ABLABEL", "X-ABLabel") for z in zeilen)
-    assert verwaltung.kontakt("a1")["kontaktwege"][-1] == {"wert": "@anna", "label": "Threema"}
-    verwaltung.aendern("a1", {"kontaktwege": wege[1:2]}, None, WER)
-    text = pc.get(BUCH + "a1.vcf").text
-    assert feld(text, "IMPP") is None and feld(text, "URL") == "https://t.me/anna"
+    service.update("a1", {"contact_methods": [*methods, {"value": "@anna", "label": "Threema"}]}, None, ACTOR)
+    text = pc.get(ADDRESS_BOOK + "a1.vcf").text
+    assert all(z in text.replace("X-ABLABEL", "X-ABLabel") for z in lines)
+    assert service.contact("a1")["contact_methods"][-1] == {"value": "@anna", "label": "Threema"}
+    service.update("a1", {"contact_methods": methods[1:2]}, None, ACTOR)
+    text = pc.get(ADDRESS_BOOK + "a1.vcf").text
+    assert field(text, "IMPP") is None and field(text, "URL") == "https://t.me/anna"
 
 
-def test_kontaktweg_ohne_adresse_braucht_einen_namen(verwaltung, anna):
-    with pytest.raises(Ungueltig):
-        verwaltung.aendern(anna, {"kontaktwege": [{"wert": "@anna", "label": ""}]}, None, WER)
-    k = verwaltung.aendern(anna, {"kontaktwege": [{"wert": "anna.example/blog", "label": ""}]}, None, WER)
-    assert k["kontaktwege"] == [{"wert": "https://anna.example/blog", "label": ""}]
+def test_contact_method_without_an_address_needs_a_name(service, anna):
+    with pytest.raises(InvalidInput):
+        service.update(anna, {"contact_methods": [{"value": "@anna", "label": ""}]}, None, ACTOR)
+    k = service.update(anna, {"contact_methods": [{"value": "anna.example/blog", "label": ""}]}, None, ACTOR)
+    assert k["contact_methods"] == [{"value": "https://anna.example/blog", "label": ""}]
 
 
-# --- Einträge ---
+# --- Entries ---
 
 
-def eintraege(v, uid, art):
-    return v.kontakt(uid)["eintraege"][art]
+def entries_of(v, uid, kind):
+    return v.contact(uid)["entries"][kind]
 
 
-def test_eintraege_aller_arten(verwaltung, anna):
-    verwaltung.eintrag_setzen(anna, "notiz", {"text": "Mag Tee", "datum": "19.12.2026"}, WER)
-    verwaltung.eintrag_setzen(anna, "ereignis", {"titel": "Umzug nach Köln", "datum": "2020"}, WER)
-    verwaltung.eintrag_setzen(anna, "geschenk", {"titel": "Buch", "wert": "20 €", "erledigt": True}, WER)
-    verwaltung.eintrag_setzen(anna, "haustier", {"titel": "Bello", "wert": "Hund"}, WER)
-    verwaltung.eintrag_setzen(anna, "link", {"titel": "Immich", "wert": "https://fotos.example/p/1"}, WER)
-    (n,) = eintraege(verwaltung, anna, "notiz")
-    assert (n["text"], n["datum"]) == ("Mag Tee", "2026-12-19")
-    (g,) = eintraege(verwaltung, anna, "geschenk")
-    assert (g["titel"], g["wert"], g["erledigt"]) == ("Buch", "20 €", True)
-    assert eintraege(verwaltung, anna, "haustier")[0]["wert"] == "Hund"
-    assert eintraege(verwaltung, anna, "link")[0]["titel"] == "Immich"
+def test_entries_of_all_kinds(service, anna):
+    service.set_entry(anna, "note", {"text": "Likes tea", "date": "19.12.2026"}, ACTOR)
+    service.set_entry(anna, "event", {"title": "Move to Cologne", "date": "2020"}, ACTOR)
+    service.set_entry(anna, "gift", {"title": "Book", "value": "20 €", "done": True}, ACTOR)
+    service.set_entry(anna, "pet", {"title": "Bello", "value": "Dog"}, ACTOR)
+    service.set_entry(anna, "link", {"title": "Immich", "value": "https://photos.example/p/1"}, ACTOR)
+    (n,) = entries_of(service, anna, "note")
+    assert (n["text"], n["date"]) == ("Likes tea", "2026-12-19")
+    (g,) = entries_of(service, anna, "gift")
+    assert (g["title"], g["value"], g["done"]) == ("Book", "20 €", True)
+    assert entries_of(service, anna, "pet")[0]["value"] == "Dog"
+    assert entries_of(service, anna, "link")[0]["title"] == "Immich"
 
 
-def test_neue_notiz_bekommt_das_heutige_datum_das_neueste_steht_oben(verwaltung, anna):
-    verwaltung.eintrag_setzen(anna, "notiz", {"text": "alt", "datum": "2020"}, WER)
-    verwaltung.eintrag_setzen(anna, "notiz", {"text": "neu"}, WER)
-    verwaltung.eintrag_setzen(anna, "notiz", {"text": "auch neu"}, WER)
-    liste = eintraege(verwaltung, anna, "notiz")
-    assert [n["text"] for n in liste] == ["auch neu", "neu", "alt"]
-    assert len(liste[0]["datum"]) == 10
+def test_new_note_gets_the_current_date_and_the_newest_is_on_top(service, anna):
+    service.set_entry(anna, "note", {"text": "old", "date": "2020"}, ACTOR)
+    service.set_entry(anna, "note", {"text": "new"}, ACTOR)
+    service.set_entry(anna, "note", {"text": "also new"}, ACTOR)
+    items = entries_of(service, anna, "note")
+    assert [n["text"] for n in items] == ["also new", "new", "old"]
+    assert len(items[0]["date"]) == 10
 
 
-def test_eintrag_aendern_nur_mit_passendem_stand(verwaltung, anna):
-    verwaltung.eintrag_setzen(anna, "ereignis", {"titel": "Umzug"}, WER)
-    (e,) = eintraege(verwaltung, anna, "ereignis")
-    neu = {"titel": "Umzug nach Köln", "datum": "2020"}
-    verwaltung.eintrag_setzen(anna, "ereignis", neu, WER, nummer=e["id"], stand=e["stand"])
-    assert eintraege(verwaltung, anna, "ereignis")[0]["titel"] == "Umzug nach Köln"
-    with pytest.raises(Konflikt):
-        verwaltung.eintrag_setzen(anna, "ereignis", {"titel": "x"}, WER, nummer=e["id"], stand=e["stand"])
+def test_changing_an_entry_needs_the_matching_version(service, anna):
+    service.set_entry(anna, "event", {"title": "Umzug"}, ACTOR)
+    (e,) = entries_of(service, anna, "event")
+    new = {"title": "Move to Cologne", "date": "2020"}
+    service.set_entry(anna, "event", new, ACTOR, number=e["id"], version=e["version"])
+    assert entries_of(service, anna, "event")[0]["title"] == "Move to Cologne"
+    with pytest.raises(Conflict):
+        service.set_entry(anna, "event", {"title": "x"}, ACTOR, number=e["id"], version=e["version"])
 
 
 @pytest.mark.parametrize(
-    "art, angaben",
+    "kind, details",
     [
-        ("quatsch", {"titel": "x"}),
-        ("notiz", {"text": " "}),
-        ("ereignis", {"titel": ""}),
-        ("ereignis", {"titel": "a\nb"}),
-        ("link", {"titel": "Böse", "wert": "javascript:alert(1)"}),
-        ("link", {"titel": "Leer", "wert": ""}),
-        ("haustier", {"titel": "Bello", "unbekannt": "x"}),
-        ("geschenk", {"titel": "Buch", "datum": "morgen"}),
+        ("nonsense", {"title": "x"}),
+        ("note", {"text": " "}),
+        ("event", {"title": ""}),
+        ("event", {"title": "a\nb"}),
+        ("link", {"title": "Evil", "value": "javascript:alert(1)"}),
+        ("link", {"title": "Empty", "value": ""}),
+        ("pet", {"title": "Bello", "unknown": "x"}),
+        ("gift", {"title": "Book", "date": "later"}),
     ],
 )
-def test_ungueltige_eintraege(verwaltung, anna, art, angaben):
-    with pytest.raises(Ungueltig):
-        verwaltung.eintrag_setzen(anna, art, angaben, WER)
-    assert not any(verwaltung.kontakt(anna)["eintraege"].values())
+def test_invalid_entries(service, anna, kind, details):
+    with pytest.raises(InvalidInput):
+        service.set_entry(anna, kind, details, ACTOR)
+    assert not any(service.contact(anna)["entries"].values())
 
 
-def test_eintrag_gehoert_zu_seiner_person(verwaltung, anna):
-    ben = verwaltung.anlegen({"vorname": "Ben"}, WER)
-    verwaltung.eintrag_setzen(anna, "haustier", {"titel": "Bello"}, WER)
-    nummer = eintraege(verwaltung, anna, "haustier")[0]["id"]
-    with pytest.raises(NichtGefunden):
-        verwaltung.eintrag_setzen(ben, "haustier", {"titel": "Rex"}, WER, nummer=nummer)
-    with pytest.raises(NichtGefunden):
-        verwaltung.eintrag_entfernen(ben, nummer, WER)
-    with pytest.raises(NichtGefunden):
-        verwaltung.eintrag_setzen("gibtsnicht", "haustier", {"titel": "Rex"}, WER)
+def test_entry_belongs_to_its_person(service, anna):
+    ben = service.create({"first_name": "Ben"}, ACTOR)
+    service.set_entry(anna, "pet", {"title": "Bello"}, ACTOR)
+    number = entries_of(service, anna, "pet")[0]["id"]
+    with pytest.raises(NotFound):
+        service.set_entry(ben, "pet", {"title": "Rex"}, ACTOR, number=number)
+    with pytest.raises(NotFound):
+        service.remove_entry(ben, number, ACTOR)
+    with pytest.raises(NotFound):
+        service.set_entry("missing", "pet", {"title": "Rex"}, ACTOR)
 
 
-def test_eintraege_lassen_sich_zuruecknehmen(verwaltung, anna):
-    def letzte():
-        return verwaltung.verlauf(anna)[0]
+def test_entries_can_be_undone(service, anna):
+    def latest():
+        return service.history(anna)[0]
 
-    verwaltung.eintrag_setzen(anna, "haustier", {"titel": "Bello"}, WER)
-    e = eintraege(verwaltung, anna, "haustier")[0]
-    assert letzte()["text"] == "Haustier hinzugefügt: Bello"
-    verwaltung.eintrag_setzen(anna, "haustier", {"titel": "Rex"}, WER, nummer=e["id"])
-    assert letzte()["text"] == "Haustier geändert: Rex"
-    verwaltung.wiederherstellen(letzte()["id"], WER)
-    assert eintraege(verwaltung, anna, "haustier")[0]["titel"] == "Bello"
-    verwaltung.eintrag_entfernen(anna, e["id"], WER)
-    assert letzte()["text"] == "Haustier entfernt: Bello"
-    verwaltung.wiederherstellen(letzte()["id"], WER)
-    assert eintraege(verwaltung, anna, "haustier")[0]["titel"] == "Bello"
-    verwaltung.loeschen(anna, WER)
-    verwaltung.wiederherstellen(letzte()["id"], WER)
-    assert eintraege(verwaltung, anna, "haustier")[0]["titel"] == "Bello"
-
-
-def test_unveraenderter_eintrag_hinterlaesst_keinen_verlauf(verwaltung, anna):
-    verwaltung.eintrag_setzen(anna, "haustier", {"titel": "Bello"}, WER)
-    e, vorher = eintraege(verwaltung, anna, "haustier")[0], len(verwaltung.verlauf())
-    verwaltung.eintrag_setzen(anna, "haustier", {"titel": "Bello"}, WER, nummer=e["id"], stand=e["stand"])
-    assert len(verwaltung.verlauf()) == vorher
+    service.set_entry(anna, "pet", {"title": "Bello"}, ACTOR)
+    e = entries_of(service, anna, "pet")[0]
+    assert latest()["text"] == "Pet added: Bello"
+    service.set_entry(anna, "pet", {"title": "Rex"}, ACTOR, number=e["id"])
+    assert latest()["text"] == "Pet changed: Rex"
+    service.restore(latest()["id"], ACTOR)
+    assert entries_of(service, anna, "pet")[0]["title"] == "Bello"
+    service.remove_entry(anna, e["id"], ACTOR)
+    assert latest()["text"] == "Pet removed: Bello"
+    service.restore(latest()["id"], ACTOR)
+    assert entries_of(service, anna, "pet")[0]["title"] == "Bello"
+    service.delete(anna, ACTOR)
+    service.restore(latest()["id"], ACTOR)
+    assert entries_of(service, anna, "pet")[0]["title"] == "Bello"
 
 
-def test_suche_und_export_kennen_die_neuen_angaben(verwaltung, anna):
-    verwaltung.aendern(anna, {"essen": "vegetarisch"}, None, WER)
-    verwaltung.eintrag_setzen(anna, "haustier", {"titel": "Bello"}, WER)
-    assert len(verwaltung.liste("bello")) == len(verwaltung.liste("vegetar")) == 1
-    with zipfile.ZipFile(io.BytesIO(verwaltung.export())) as z:
-        (k,) = json.loads(z.read("kontakte.json"))["kontakte"]
-    assert k["essen"] == "vegetarisch" and k["eintraege"]["haustier"][0]["titel"] == "Bello"
+def test_unchanged_entry_leaves_no_history(service, anna):
+    service.set_entry(anna, "pet", {"title": "Bello"}, ACTOR)
+    e, before = entries_of(service, anna, "pet")[0], len(service.history())
+    service.set_entry(anna, "pet", {"title": "Bello"}, ACTOR, number=e["id"], version=e["version"])
+    assert len(service.history()) == before
 
 
-# --- Im Browser ---
+def test_search_and_export_know_the_new_details(service, anna):
+    service.update(anna, {"food": "vegetarian"}, None, ACTOR)
+    service.set_entry(anna, "pet", {"title": "Bello"}, ACTOR)
+    assert len(service.contacts("bello")) == len(service.contacts("vegetar")) == 1
+    with zipfile.ZipFile(io.BytesIO(service.export())) as z:
+        (k,) = json.loads(z.read("contacts.json"))["contacts"]
+    assert k["food"] == "vegetarian" and k["entries"]["pet"][0]["title"] == "Bello"
 
 
-def test_eintrag_ueber_die_seite(ich, verwaltung, anna):
-    pfad = f"/kontakt/{anna}"
-    antwort = ich.post(pfad + "/eintrag", data={"art": "geschenk", "titel": "<b>Buch</b>", "wert": "20 €"})
-    assert antwort.url.path == pfad and "&lt;b&gt;Buch" in antwort.text and "<b>Buch" not in antwort.text
-    (e,) = eintraege(verwaltung, anna, "geschenk")
-    angaben = {"art": "geschenk", "titel": "Buch", "erledigt": "ja", "nummer": e["id"], "stand": e["stand"]}
-    ich.post(pfad + "/eintrag", data=angaben)
-    assert eintraege(verwaltung, anna, "geschenk")[0]["erledigt"] is True
-    ich.post(pfad + f"/eintrag/{e['id']}/entfernen")
-    assert eintraege(verwaltung, anna, "geschenk") == []
+# --- In the browser ---
 
 
-def test_fehler_als_ausschnitt_ist_reiner_text(ich, anna):
-    kopf = {"X-Teil": "person"}
-    antwort = ich.post(f"/kontakt/{anna}/eintrag", data={"art": "ereignis", "titel": ""}, headers=kopf)
-    assert antwort.status_code == 400 and "<" not in antwort.text
+def test_entry_through_the_page(me, service, anna):
+    path = f"/contacts/{anna}"
+    response = me.post(path + "/entries", data={"kind": "gift", "title": "<b>Book</b>", "value": "20 €"})
+    assert response.url.path == path and "&lt;b&gt;Book" in response.text and "<b>Book" not in response.text
+    (e,) = entries_of(service, anna, "gift")
+    details = {"kind": "gift", "title": "Book", "done": "yes", "number": e["id"], "version": e["version"]}
+    me.post(path + "/entries", data=details)
+    assert entries_of(service, anna, "gift")[0]["done"] is True
+    me.post(path + f"/entries/{e['id']}/delete")
+    assert entries_of(service, anna, "gift") == []
 
 
-def test_neue_angaben_im_formular(ich, verwaltung, anna):
-    ben = verwaltung.anlegen({"vorname": "Ben"}, WER)
-    f = formular(ich.get(f"/kontakt/{anna}/bearbeiten").text) | {
-        "kennengelernt_am": "September 2014",
-        "kennengelernt_ort": "Aachen",
-        "kennengelernt_ueber": ben,
-        "essen": "vegan",
-        "todestag": "1.3.2024",
-        "kontaktweg_wert": ["@anna"],
-        "kontaktweg_label": ["Signal"],
+def test_error_as_a_fragment_is_plain_text(me, anna):
+    headers = {"X-Fragment": "person"}
+    response = me.post(f"/contacts/{anna}/entries", data={"kind": "event", "title": ""}, headers=headers)
+    assert response.status_code == 400 and "<" not in response.text
+
+
+def test_new_details_in_the_form(me, service, anna):
+    ben = service.create({"first_name": "Ben"}, ACTOR)
+    f = read_form(me.get(f"/contacts/{anna}/edit").text) | {
+        "met_on": "September 2014",
+        "met_place": "Aachen",
+        "met_through": ben,
+        "food": "vegan",
+        "death_date": "1.3.2024",
+        "contact_method_value": ["@anna"],
+        "contact_method_label": ["Signal"],
     }
-    assert ich.post(f"/kontakt/{anna}/bearbeiten", data=f).status_code == 200
-    k = verwaltung.kontakt(anna)
-    assert (k["kennengelernt_am"], k["kennengelernt_ueber"], k["essen"]) == ("2014-09", ben, "vegan")
-    assert k["todestag"] == "2024-03-01" and k["kontaktwege"] == [{"wert": "@anna", "label": "Signal"}]
-    vorher = len(verwaltung.verlauf())
-    ich.post(f"/kontakt/{anna}/bearbeiten", data=formular(ich.get(f"/kontakt/{anna}/bearbeiten").text))
-    assert len(verwaltung.verlauf()) == vorher
-    antwort = ich.post(
-        f"/kontakt/{anna}/bearbeiten",
-        data=f | {"stand": verwaltung.kontakt(anna)["stand"], "todestag": "bald"},
+    assert me.post(f"/contacts/{anna}/edit", data=f).status_code == 200
+    k = service.contact(anna)
+    assert (k["met_on"], k["met_through"], k["food"]) == ("2014-09", ben, "vegan")
+    assert k["death_date"] == "2024-03-01" and k["contact_methods"] == [{"value": "@anna", "label": "Signal"}]
+    before = len(service.history())
+    me.post(f"/contacts/{anna}/edit", data=read_form(me.get(f"/contacts/{anna}/edit").text))
+    assert len(service.history()) == before
+    response = me.post(
+        f"/contacts/{anna}/edit",
+        data=f | {"version": service.contact(anna)["version"], "death_date": "soon"},
     )
-    assert antwort.status_code == 400 and formular(antwort.text)["todestag"] == ["bald"]
+    assert response.status_code == 400 and read_form(response.text)["death_date"] == ["soon"]
 
 
-def test_konflikt_nennt_den_namen_statt_der_kennung(ich, verwaltung, anna):
-    ben = verwaltung.anlegen({"vorname": "Ben"}, WER)
-    f = formular(ich.get(f"/kontakt/{anna}/bearbeiten").text)
-    verwaltung.aendern(anna, {"kennengelernt_ueber": ben}, None, "Handy")
-    antwort = ich.post(f"/kontakt/{anna}/bearbeiten", data=f)
-    warnung = antwort.text.split('role="alert"')[1].split("</dl>")[0]
-    assert antwort.status_code == 409 and "Ben" in warnung and ben not in warnung
+def test_conflict_shows_the_name_instead_of_the_uid(me, service, anna):
+    ben = service.create({"first_name": "Ben"}, ACTOR)
+    f = read_form(me.get(f"/contacts/{anna}/edit").text)
+    service.update(anna, {"met_through": ben}, None, "Phone")
+    response = me.post(f"/contacts/{anna}/edit", data=f)
+    warning = response.text.split('role="alert"')[1].split("</dl>")[0]
+    assert response.status_code == 409 and "Ben" in warning and ben not in warning
