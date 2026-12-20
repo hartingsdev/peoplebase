@@ -102,6 +102,7 @@ def test_a_database_from_before_still_works(service, store, people, relate):
     with sqlite3.connect(store.file) as db:
         db.execute("ALTER TABLE relationship DROP COLUMN since")
         db.execute("ALTER TABLE relationship DROP COLUMN until")
+        db.execute("PRAGMA user_version = 3")
     Store(store.file.parent)
     assert seen(service, people["Anna"]) == [("Ben", "Friend", "", "", False)]
     service.remove_relationship(service.contact(people["Anna"])["relationships"][0]["id"], ACTOR)
@@ -111,6 +112,17 @@ def test_a_database_from_before_still_works(service, store, people, relate):
         )
     service.restore(service.history(people["Anna"])[0]["id"], ACTOR)
     assert seen(service, people["Anna"]) == [("Ben", "Friend", "", "", False)]
+
+
+def test_erasing_someone_leaves_no_trace_of_the_period(service, store, people, relate):
+    relate("Anna", "friend", "Ben", "2015-06")
+    relate("Anna", "friend", "Ben", None, "2017-04")
+    relate("Anna", "friend", "Cleo", "2019")
+    service.delete(people["Ben"], ACTOR)
+    service.erase(people["Ben"])
+    content = store.file.read_bytes()
+    assert not any(trace in content for trace in (b"2015-06", b"2017-04", people["Ben"].encode()))
+    assert seen(service, people["Anna"]) == [("Cleo", "Friend", "2019", "", False)]
 
 
 def test_export_contains_the_period(service, people, relate):

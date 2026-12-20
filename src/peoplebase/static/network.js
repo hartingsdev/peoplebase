@@ -97,7 +97,8 @@ function drawBackground() {
     const toggle = () => (hovered?.group === group ? hover(null) : hoverFamily(group));
     label.addEventListener("click", (e) => { if (e.pointerType !== "mouse" && !dragged) toggle(); });
     label.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
+      const ends = e.key === "Escape" && hovered?.group === group;
+      if (!ends && e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault();
       toggle();
     });
@@ -426,6 +427,7 @@ async function go(next, { instant = false, pushHistory = true } = {}) {
   panel.classList.toggle("pair", kind === "pair");
   // The movement comes first, the content follows as soon as it is there.
   panel.hidden = kind === "all" || kind === "choose";
+  if (!panel.hidden) $("#network-alone")?.removeAttribute("open"); // it is out of sight now
   if (kind === "pair") showPair();
   render(instant);
   if (!instant) moveFocus();

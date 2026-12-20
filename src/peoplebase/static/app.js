@@ -150,8 +150,11 @@ function edit(button) {
   const long = "long" in button.dataset;
   const person = button.closest("#person");
   const input = document.createElement(long ? "textarea" : "input");
-  if (!long) input.type = type;
+  // type="email" would rewrite addresses with umlauts and refuse unusual ones.
+  if (type === "email") input.inputMode = "email";
+  else if (!long) input.type = type;
   input.value = value;
+  const before = input.value.trim(); // without line breaks, for example
   input.className = "input";
   input.setAttribute("aria-label", button.dataset.name);
   input.autocomplete = "off";
@@ -179,7 +182,7 @@ function edit(button) {
   };
   const save = async (keepFocus) => {
     if (finished) return;
-    if (input.value.trim() === value.trim()) {
+    if (input.value.trim() === before) {
       back();
       if (keepFocus) button.focus();
       return;

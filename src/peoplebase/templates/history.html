@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import success %}
+{% from "macros.html" import ic, success %}
 {% block body_class %}standalone{% endblock %}
 {% block title %}{{ t("History") }} · Peoplebase{% endblock %}
 {% block content %}
@@ -9,6 +9,23 @@
   <h1>{{ t("History") }}</h1>
   <p>{{ t("The last 100 changes. “Undo” brings back how things were before the change, and shows up here too.") }}</p>
 </header>
+  {% if deleted %}
+  <details class="deleted">
+    <summary>{{ t("Deleted contacts") }} ({{ deleted|length }}){{ ic("arrow") }}</summary>
+    <ul class="card rows">
+      {% for d in deleted %}
+      <li><span><span class="name">{{ d.name }}</span> <small>{{ t("Deleted on {date}", date=d.time|local_day|format_date) }}</small></span>
+        <details>
+          <summary class="secondary" aria-label="{{ t("Delete for good") }}: {{ d.name }}">{{ t("Delete for good") }}</summary>
+          <form class="unfolded" method="post" action="/contacts/{{ d.uid|slug }}/erase">
+            <p>{{ t("Removes {name} from here completely: all details, earlier versions, photos, entries and relationships. Moments with others stay for them. Texts you wrote elsewhere aren’t changed, even if they mention {name}. This can’t be undone.", name=d.name) }}</p>
+            <button class="button danger">{{ t("Erase {name} for good", name=d.name) }}</button>
+          </form>
+        </details></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
   {% for day, entries in days %}
   <section>
     <h2>{{ day }}</h2>

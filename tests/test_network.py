@@ -551,3 +551,52 @@ def test_there_are_no_areas_behind_the_people(browser, family):  # noqa: F811
     browser.goto("/network")
     browser.locator("#network .line").first.wait_for(state="attached")
     assert browser.locator("#network .area").count() == 0
+
+
+# --- What opens closes again, and everything can be reached ---
+
+
+def test_opening_someone_closes_the_list_of_unconnected_people(browser, service):  # noqa: F811
+    uid = samples.create(service)
+    browser.goto("/network")
+    wait_until_still(browser)
+    alone = browser.locator("#network-alone")
+    alone.locator("summary").click()
+    alone.locator("a", has_text="Tom").click()
+    expect(browser.locator("#network-content h1")).to_have_text("Tom Muster")
+    expect(alone).not_to_have_attribute("open", "")
+    browser.keyboard.press("Escape")
+    expect(browser.locator("#network-person")).to_be_hidden()
+    wait_until_still(browser)
+    alone.locator("summary").click()
+    browser.locator(f'#network a[href="/contacts/{uid["Marek"]}"]').dispatch_event("click")
+    expect(alone).not_to_have_attribute("open", "")
+
+
+def test_escape_ends_the_highlight_of_a_family(browser, service):  # noqa: F811
+    samples.create(service)
+    browser.goto("/network")
+    wait_until_still(browser)
+    browser.locator(".family-name").first.focus()
+    browser.keyboard.press("Enter")
+    assert browser.locator(".node.dimmed").count() > 0
+    browser.keyboard.press("Escape")
+    expect(browser.locator(".node.dimmed")).to_have_count(0)
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("width", [360, 390, 700])
+def test_everything_below_the_network_is_on_the_screen(browser, service, width):  # noqa: F811
+    samples.create(service)
+    browser.set_viewport_size({"width": width, "height": 800})
+    browser.goto("/network")
+    wait_until_still(browser)
+    alone = browser.locator("#network-alone")
+    alone.locator("summary").click()
+    parts = (*("#network-add-me", "#network-alone > summary", ".zoom"), "#network-alone > div")
+    boxes = [browser.locator(p).bounding_box() for p in parts]
+    assert all(b["x"] >= 0 and b["x"] + b["width"] <= width and b["y"] >= 0 for b in boxes)
+    for n, a in enumerate(boxes[:3]):
+        for b in boxes[n + 1 : 3]:
+            apart_x = a["x"] + a["width"] <= b["x"] or b["x"] + b["width"] <= a["x"]
+            assert apart_x or a["y"] + a["height"] <= b["y"] or b["y"] + b["height"] <= a["y"]

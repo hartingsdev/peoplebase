@@ -21,7 +21,7 @@
 {% macro value_row(kind, text, type, z, list="labels") %}
 <div class="row" data-row>
   {{ type_field(kind, z.label, list) }}
-  <label class="value">{{ text }} <input name="{{ kind }}_value" type="{{ type }}" value="{{ z.value }}" autocomplete="off"></label>
+  <label class="value">{{ text }} <input name="{{ kind }}_value" {% if type == "email" %}type="text" inputmode="email" spellcheck="false" autocapitalize="off"{% else %}type="{{ type }}"{% endif %} value="{{ z.value }}" autocomplete="off"></label>
   {{ remove_button(text) }}
 </div>
 {% endmacro %}

@@ -195,6 +195,7 @@ def test_a_database_from_before_still_works(service, store, people):
     with sqlite3.connect(store.file) as db:
         db.execute("ALTER TABLE entry DROP COLUMN people")
         db.execute("ALTER TABLE entry DROP COLUMN place")
+        db.execute("PRAGMA user_version = 0")
         db.execute(
             "UPDATE history SET after = json_remove(after, '$.people', '$.place') WHERE kind = 'entry'"
         )
@@ -272,6 +273,10 @@ def contact(phones=(), methods=()):
         ([("Mobile", "+49 171 1")], [("Signal", "+49 171 2345")], "https://signal.me/#p/+491712345"),
         ([("Mobile", "+49 171 1")], [("WhatsApp", "0049 171 2345")], "https://wa.me/491712345"),
         ([], [("Telegram", "@anna_m")], "https://t.me/anna_m"),
+        ([], [("Telegram", "0049 171 2345")], "https://t.me/+491712345"),
+        ([], [("Telegram", "+49 (0) 171 2345")], "https://t.me/+491712345"),
+        ([("Mobile", "0171 1")], [("Telegram", "0171 2345")], "sms:01711"),
+        ([], [("Telegram", "01712345")], None),
         ([], [("Threema", "abcd1234")], "https://threema.id/ABCD1234"),
         ([], [("Signal", "https://signal.me/#eu/x")], "https://signal.me/#eu/x"),
         # Without the country code nobody can tell the number. Then the text message is the better way.

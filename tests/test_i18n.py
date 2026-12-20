@@ -128,6 +128,7 @@ def test_every_message_of_the_walkthrough_really_occurs(me, service, store):
     """Otherwise the two tests above would only ever check the same error page."""
     status = {n: a.status_code for n, a in walkthrough(me, service, store).items()}
     assert status["conflict"] == status["field_conflict"] == status["entry_conflict2"] == 409
+    assert (status["erase_existing"], status["erased"]) == (400, 200)
     assert status["control_chars"] == status["date"] == status["relationship_self"] == 400
     assert status["unknown"] == status["entry_gone"] == status["history_gone"] == 404
     assert (status["too_big"], status["foreign_page"], status["deleted"]) == (413, 403, 200)
@@ -345,7 +346,7 @@ def test_calendar_in_another_language_is_translated_at_start(tmp_path, store, pc
     service.set_language("de")
     pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "BDAY:1990-05-06"), new=True)
     with store.db() as db:
-        db.execute("DROP TABLE setting")  # as if no language had ever been set
+        db.execute("DELETE FROM setting")  # as if no language had ever been set
     Dav(tmp_path, Store(tmp_path))
     (event,) = pc.events().values()
     assert field(event, "SUMMARY") == "Birthday: Anna Muster (1990)"

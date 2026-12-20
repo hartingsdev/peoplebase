@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from . import entries as entry_types
 from . import relationships as rel
-from . import vcard
+from . import schema, vcard
 from .dates import parse_date
 from .dav import Conflict, Dav
 from .i18n import CATALOGUES, capitalized, current, in_all_languages, q, t
@@ -399,6 +399,8 @@ class ContactService:
             extras[f] = parse_date(extras[f])
         if extras.get("death_date"):
             extras["deceased"] = True
+        elif "deceased" in extras and not extras["deceased"]:
+            extras["death_date"] = ""
         if extras.get("gender", "") not in ("", "m", "f", "x"):
             raise InvalidInput(t("Gender: only m, f, x or nothing is allowed."))
         for f in {"deceased", "skipped"} & extras.keys():
@@ -464,6 +466,28 @@ class ContactService:
             if card is None:
                 raise NotFound(t("That contact doesn’t exist."))
             self.dav.delete(uid, card[1], actor)
+
+    def deleted_contacts(self) -> list[dict]:
+        """Who can still be restored, or erased for good. The last one deleted comes first."""
+        existing = self.dav.cards()
+        return [
+            {"uid": d["uid"], "name": vcard.as_dict_safe(d["before"], d["uid"])["name"], "time": d["time"]}
+            for d in self.store.deleted()
+            if d["uid"] not in existing
+        ]
+
+    def erase(self, uid: str) -> None:
+        """Removes a deleted contact for good, from the history too. Not offered to an AI."""
+        with self.dav.lock:
+            if uid in self.dav.cards():
+                raise InvalidInput(t("Only a deleted contact can be erased for good."))
+            if uid not in {d["uid"] for d in self.store.deleted()}:
+                raise NotFound(t("That contact doesn’t exist."))
+            self.dav.forget_deleted()
+            # Made by an update, it still contains everyone.
+            for copy in schema.copies(self.store.file):
+                copy.unlink()
+            self.store.erase(uid)
 
     def set_relationship(
         self,
@@ -557,11 +581,11 @@ class ContactService:
 
     def restore(self, number: int, actor: str) -> None:
         """Brings back how things were before this change. That shows up in the history too."""
-        e = self.store.history_entry(number)
-        if e is None:
-            raise NotFound(t("That entry doesn’t exist."))
-        uid = e["uid"]
         with self.dav.lock:
+            e = self.store.history_entry(number)
+            if e is None:
+                raise NotFound(t("That entry doesn’t exist."))
+            uid = e["uid"]
             if e["kind"] == "extras":
                 self.store.set_extras(uid, {**NO_EXTRAS, **json.loads(e["before"])}, actor)
             elif e["kind"] == "entry":

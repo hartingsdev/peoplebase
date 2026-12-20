@@ -47,6 +47,8 @@ One Python service, one data folder.
 | `dav.py` | Checks app passwords, records every change, keeps the birthday calendar in sync. |
 | `vcard.py` | Reads and changes vCards without touching unknown fields. |
 | `store.py` (SQLite) | Relationships, extras, history, keys. |
+| `schema.py` | The tables, and the numbered steps that bring an older database up to date. |
+| `photo_archive.py` | Keeps every photo in the history only once. |
 | `relationships.py` | Kinds of relationships, their labels, their period, and which ones can't be true together. |
 | `entries.py`, `dates.py` | Kinds of entries described in one place, imprecise dates. |
 | `forms.py`, `photos.py` | Edit form and shrinking uploaded photos. |
@@ -58,12 +60,12 @@ One Python service, one data folder.
 Rules:
 
 - A new kind of entry needs only one line in `entries.py`. Form, history, search, export and AI then know it.
-- A moment is one entry for everyone in it. It is stored once (`entry.people` holds the others) and looks the same from every participant's page. Changing or removing it concerns all of them, and the history shows it for all of them.
+- A moment is one entry for everyone in it. It is stored once (`entry.people` holds the others) and looks the same from every participant's page. Changing or removing it concerns all of them, and the history shows it for all of them. Participants the form doesn't offer (deleted people, the owner) stay in it.
 - The message button opens the first messenger among the contact methods (Signal, WhatsApp, Telegram, Threema), otherwise a text message, preferably to the mobile number.
-- App passwords and API keys can have an end (30 days, 90 days, 1 year, or none). Expired access is refused but stays listed until it is renewed or revoked. Renewing gives the same access a new secret, the old one stops working at once. The menu shows a number when something has expired or will within 14 days.
+- App passwords and API keys can have an end (30 days, 90 days, 1 year, or none). Expired access is refused but stays listed until it is renewed or revoked. Renewing gives the same access a new secret, the old one stops working at once. The menu shows a number when something has expired or will within 14 days. A new secret is shown once, on the page after the redirect. Until then it waits in memory, the cookie only holds a ticket for it.
 - One contact can be the owner (setting `me`). They are arranged and shown at the centre of the network, come first in the list and when adding a relationship, and are left out where they make no sense: "To complete", the faces on the start page, the participants of a moment.
 - The selected person stays selected when changing between People and Network. The browser tab remembers it (`rememberPerson` in `app.js`), the tab one is already in leads back to everyone.
-- The form shows what is used often first. Work, other ways to get in touch, food and deceased are folded unless there is something in them. The website of the company is a contact method with the label "Work".
+- The form shows what is used often first. Work, other ways to get in touch, food and deceased are folded unless there is something in them. The website of the company is a contact method with the label "Work". Only fields that were changed are saved (`changes` in `forms.py`), because not everything from a device survives the way through a form.
 - The start page never lists everyone, that is what People is for. `ContactService.home` works out what it shows, and an AI gets the same with `overview`. Anniversaries of the day you met count after 1, 5, 10, 15 … years. "It's been a while" means three months without a moment, and whoever never had one isn't listed, because nothing is known about them. No reminders, no scores.
 - There is one language for the whole installation. Texts are translated only when shown: the common labels are types of the vCard, the history stores only values. So switching changes no data, only the titles in the birthday calendar are computed again. What the user entered is never translated.
 - Tools and field names of the MCP endpoint are the same in every language, their descriptions are in English.
@@ -76,6 +78,8 @@ Rules:
   - ex together with spouse or partner, unless one can have ended before the other began;
   - a parent who is less than 12 years older than the child, if both full birthdays are known.
 - Contradictions that already exist can be changed and removed, and restoring from the history is never refused.
+- The database knows its version (`PRAGMA user_version`, the number of steps in `schema.py`). To change the format, append a function to `STEPS` and never change an older one. Each step runs in one transaction, before the first one a copy of the file is kept, and a database from a newer app stops the start.
+- The history stores whole vCards, so that undoing gives back exactly the same card. Only embedded photos are cut out and stored once (`photo`), and `history_photo` says where they belong. The text itself contains no reference, so no card can be mistaken for one. A device that writes the same photo in another notation costs one more copy, not one per change.
 - Contact methods are in the vCard (`URL`, `IMPP`) and go to the devices. Entries, food and date of death stay in the app.
 - Circles (family, friends, work, custom ones) are categories of the vCard, so they go to the devices too.
 - "To complete" lists everyone who has neither an answer to "How do you know each other?" nor a relationship, is not deceased and was not skipped.
@@ -87,6 +91,10 @@ Rules:
 - Overwriting without a matching version (`If-Match`) is rejected.
 - The address book as a whole can't be deleted or replaced by an app.
 - Relationships of deleted contacts are kept, hidden, and are back after restoring.
+- Erasing for good (`ContactService.erase`) is a second step, only for contacts that are already deleted, on the page "History". It removes all versions, extras, entries, relationships and photos, and takes the person out of the moments of others, out of "introduced by" and out of `me`, also inside the history, so that undoing brings nothing back. A change that was only about them disappears. The database is written anew, and the copy from the last update is deleted, because it contains everyone.
+- Erasing also clears what Radicale remembers about deleted files. The devices then compare all contacts once, nothing is lost.
+- What you wrote about someone in texts of others stays, and so do the cards of others, for example a group card from a device that lists its members.
+- Erasing is deliberately not offered to an AI over MCP: it can't be undone, so a person has to do it.
 
 ## Order
 

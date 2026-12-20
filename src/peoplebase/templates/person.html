@@ -57,18 +57,20 @@
       {% if k.met_place %}<span>{{ t("Place: {place}", place=k.met_place) }}</span>{% endif %}
       {% if k.met_through_name %}<span>{{ t("Through") }} <a data-person href="/contacts/{{ k.met_through|slug }}">{{ k.met_through_name }}</a></span>{% endif %}
       <a class="add-link" href="{{ path }}/edit#how-met">{{ t("Change") }}</a>{% else %}<a class="add-link" href="{{ path }}/edit#how-met">{{ t("Add date, place and who introduced you") }}</a>{% endif %}</p></div></section>
+  {% endif %}
 
   {% set moments, kind = k.entries.moment, entry_kinds.moment %}
+  {% if moments or not k.me %}
   <section class="moments" aria-labelledby="moments">
     <h2 id="moments">{{ t("Moments") }}</h2>
     {{ place_list("places", places) }}
-    <details name="add"><summary>{{ ic("plus") }}{{ t("Add a moment") }}</summary><div class="field-box">{{ entry_form(path, "moment", kind, None, companions) }}</div></details>
+    {% if not k.me %}<details name="add"><summary>{{ ic("plus") }}{{ t("Add a moment") }}</summary><div class="field-box">{{ entry_form(path, "moment", kind, None, companions) }}</div></details>{% endif %}
     {% if moments %}<ul class="entries">{% for e in moments[:5] %}{{ entry_row(path, "moment", kind, e, companions) }}{% endfor %}</ul>{% endif %}
     {% if moments|length > 5 %}<details class="older"><summary>{{ t("Show {n} older", n=moments|length - 5) }}</summary>
       <ul class="entries">{% for e in moments[5:] %}{{ entry_row(path, "moment", kind, e, companions) }}{% endfor %}</ul></details>{% endif %}
   </section>
-
   {% endif %}
+
   <div class="columns">
     <section>
       <h2>{{ t("Contact") }}</h2>
