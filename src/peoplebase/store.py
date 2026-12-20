@@ -9,59 +9,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import i18n
+from . import i18n, schema
+from .entries import participants, without
+from .photo_archive import SIDES, remove_unused, store_photos, with_photos
 
 TIMEZONE = ZoneInfo("Europe/Berlin")
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS access_key (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('dav', 'api', 'api-read')),
-    hash TEXT NOT NULL UNIQUE,
-    created TEXT NOT NULL,
-    last_used TEXT,
-    revoked TEXT,
-    expires TEXT, -- empty: no end
-    valid_days INTEGER
-);
-CREATE TABLE IF NOT EXISTS history (
-    id INTEGER PRIMARY KEY,
-    time TEXT NOT NULL,
-    actor TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    uid TEXT NOT NULL,
-    before TEXT,
-    after TEXT
-);
-CREATE INDEX IF NOT EXISTS history_uid ON history (uid);
-CREATE TABLE IF NOT EXISTS session (
-    hash TEXT PRIMARY KEY,
-    sub TEXT NOT NULL,
-    expires TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS extras (uid TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS entry (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    uid TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    title TEXT NOT NULL,
-    date TEXT NOT NULL,
-    value TEXT NOT NULL,
-    text TEXT NOT NULL,
-    done INTEGER NOT NULL,
-    people TEXT NOT NULL DEFAULT '[]' -- who else it belongs to, as JSON
-);
-CREATE INDEX IF NOT EXISTS entry_uid ON entry (uid);
-CREATE TABLE IF NOT EXISTS relationship (
-    id INTEGER PRIMARY KEY,
-    a TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    b TEXT NOT NULL,
-    UNIQUE (a, kind, b),
-    CHECK (a <> b)
-);
-"""
 
 # Who changed something, for the history, if it was neither a device nor a key.
 # Translated only when shown.
@@ -86,7 +38,7 @@ def _hash(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-# Single details about a person. Each one has a column, new ones are added at start.
+# Single details about a person. Each one has a column, a new one needs a step in schema.py.
 NO_EXTRAS = {
     "how_met": "",
     "met_on": "",
@@ -108,23 +60,8 @@ class Store:
     def __init__(self, folder: Path):
         folder.mkdir(parents=True, exist_ok=True)
         self.file = folder / "peoplebase.sqlite"
+        schema.upgrade(self.file)
         with self.db() as db:
-            db.executescript(SCHEMA)
-            existing = {z["name"] for z in db.execute("PRAGMA table_info(extras)")}
-            for column, default in NO_EXTRAS.items():
-                if column not in existing:
-                    column_type = (
-                        "INTEGER NOT NULL DEFAULT 0"
-                        if isinstance(default, bool)
-                        else "TEXT NOT NULL DEFAULT ''"
-                    )
-                    db.execute(f"ALTER TABLE extras ADD COLUMN {column} {column_type}")
-            keys = {z["name"] for z in db.execute("PRAGMA table_info(access_key)")}
-            for column, column_type in (("expires", "TEXT"), ("valid_days", "INTEGER")):
-                if column not in keys:
-                    db.execute(f"ALTER TABLE access_key ADD COLUMN {column} {column_type}")
-            if "people" not in {z["name"] for z in db.execute("PRAGMA table_info(entry)")}:
-                db.execute("ALTER TABLE entry ADD COLUMN people TEXT NOT NULL DEFAULT '[]'")
             saved = db.execute("SELECT value FROM setting WHERE name = 'language'").fetchone()
         i18n.select_language(saved["value"] if saved else i18n.DEFAULT)
 
@@ -133,6 +70,8 @@ class Store:
         db = sqlite3.connect(self.file, timeout=10)
         db.row_factory = sqlite3.Row
         try:
+            # What is deleted is overwritten too, instead of staying readable in the file.
+            db.execute("PRAGMA secure_delete = ON")
             with db:
                 yield db
         finally:
@@ -312,10 +251,12 @@ class Store:
 
     @staticmethod
     def _record(db, actor: str, kind: str, uid: str, before: str | None, after: str | None) -> None:
-        db.execute(
-            "INSERT INTO history (time, actor, kind, uid, before, after) VALUES (?, ?, ?, ?, ?, ?)",
-            (now(), actor, kind, uid, before, after),
-        )
+        number = db.execute(
+            "INSERT INTO history (time, actor, kind, uid) VALUES (?, ?, ?, ?)", (now(), actor, kind, uid)
+        ).lastrowid
+        if kind == "contact":
+            before, after = (store_photos(db, number, *x) for x in zip(SIDES, (before, after), strict=True))
+        db.execute("UPDATE history SET before = ?, after = ? WHERE id = ?", (before, after, number))
 
     def record(self, actor: str, kind: str, uid: str, before: str | None, after: str | None) -> None:
         with self.db() as db:
@@ -333,12 +274,8 @@ class Store:
             )
             values = [uid] * 5
         with self.db() as db:
-            return [
-                dict(z)
-                for z in db.execute(
-                    f"SELECT * FROM history {where} ORDER BY id DESC LIMIT ?", [*values, limit]
-                )
-            ]
+            rows = db.execute(f"SELECT * FROM history {where} ORDER BY id DESC LIMIT ?", [*values, limit])
+            return with_photos(db, rows.fetchall())
 
     def created(self) -> dict[str, dict]:
         """When and by whom each contact was last created."""
@@ -346,11 +283,71 @@ class Store:
             return {
                 z["uid"]: {"since": z["time"], "by": z["actor"], "number": z["id"]}
                 for z in db.execute(
-                    "SELECT * FROM history WHERE kind = 'contact' AND before IS NULL ORDER BY id"
+                    "SELECT id, uid, time, actor FROM history WHERE kind = 'contact' AND before IS NULL ORDER BY id"
                 )
             }
 
+    def deleted(self) -> list[dict]:
+        """The last change of every contact that was deleted, the newest first. Without photos."""
+        with self.db() as db:
+            rows = db.execute(
+                "SELECT id, uid, time, before FROM history WHERE after IS NULL AND id IN"
+                " (SELECT max(id) FROM history WHERE kind = 'contact' GROUP BY uid) ORDER BY id DESC"
+            )
+            return [dict(z) for z in rows]
+
+    def erase(self, uid: str) -> None:
+        """Removes every trace of a person. What belongs to others too stays, without them."""
+        with self.db() as db:
+            db.execute("DELETE FROM extras WHERE uid = ?", (uid,))
+            db.execute("UPDATE extras SET met_through = '' WHERE met_through = ?", (uid,))
+            db.execute("DELETE FROM relationship WHERE ? IN (a, b)", (uid,))
+            db.execute("DELETE FROM setting WHERE name = 'me' AND value = ?", (uid,))
+            for e in map(self._entry, db.execute("SELECT * FROM entry").fetchall()):
+                if uid not in participants(e):
+                    continue
+                if rest := without(e, uid):
+                    values = (rest["uid"], to_json(rest["people"]), e["id"])
+                    db.execute("UPDATE entry SET uid = ?, people = ? WHERE id = ?", values)
+                else:
+                    db.execute("DELETE FROM entry WHERE id = ?", (e["id"],))
+            self._erase_from_history(db, uid)
+        with self.db() as db:
+            db.execute("VACUUM")  # Pages that were reorganised earlier can still hold old content.
+
+    @staticmethod
+    def _erase_from_history(db, uid: str) -> None:
+        db.execute("DELETE FROM history WHERE uid = ? AND kind <> 'entry'", (uid,))
+        db.execute(
+            "DELETE FROM history WHERE kind = 'relationship'"
+            " AND json_extract(coalesce(before, after), '$.b') = ?",
+            (uid,),
+        )
+        for row in db.execute("SELECT * FROM history WHERE kind IN ('entry', 'extras')").fetchall():
+            sides = [json.loads(row[side]) if row[side] else None for side in SIDES]
+            if row["kind"] == "entry":
+                if not any(uid in participants(e) for e in sides if e):
+                    continue
+                before, after = (e and without(e, uid) for e in sides)
+                owner = (after or before or {}).get("uid")
+            else:
+                if not any(e.get("met_through") == uid for e in sides):
+                    continue
+                before, after = (
+                    {**e, "met_through": ""} if e.get("met_through") == uid else e for e in sides
+                )
+                owner = row["uid"]
+            if before == after:  # The change was only about them.
+                db.execute("DELETE FROM history WHERE id = ?", (row["id"],))
+            else:
+                texts = (e and to_json(e) for e in (before, after))
+                db.execute(
+                    "UPDATE history SET uid = ?, before = ?, after = ? WHERE id = ?",
+                    (owner, *texts, row["id"]),
+                )
+        remove_unused(db)
+
     def history_entry(self, number: int) -> dict | None:
         with self.db() as db:
-            row = db.execute("SELECT * FROM history WHERE id = ?", (number,)).fetchone()
-            return dict(row) if row else None
+            rows = db.execute("SELECT * FROM history WHERE id = ?", (number,)).fetchall()
+            return next(iter(with_photos(db, rows)), None)

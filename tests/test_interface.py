@@ -46,7 +46,8 @@ def test_history_only_links_existing_contacts(me, service):
     here, gone = (service.create({"first_name": n}, "Test") for n in ("Here", "Gone"))
     service.delete(gone, "Test")
     page = me.get("/history").text
-    assert "Today" in page and f"/contacts/{here}" in page and f"/contacts/{gone}" not in page
+    assert "Today" in page and f'href="/contacts/{here}"' in page
+    assert f'href="/contacts/{gone}"' not in page
 
 
 @pytest.fixture
