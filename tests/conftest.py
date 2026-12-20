@@ -1,3 +1,4 @@
+import re
 import socket
 import sys
 import threading
@@ -8,11 +9,48 @@ from pathlib import Path
 import httpx
 import pytest
 import uvicorn
+from playwright.sync_api import Error
 
 sys.path.insert(0, str(Path(__file__).parent))
 
 from helpers import Device
 from identity_provider import IdentityProvider
+
+
+def pytest_addoption(parser):
+    parser.addoption("--part", help="run only a share of the tests, for example 2/4 for the second of four")
+
+
+def share(names: list[str], part: str) -> set[str]:
+    """Every fourth test for "2/4", starting with the second. This spreads the slow browser tests evenly, and
+    new tests belong to a part by themselves. Sorted, because all parts have to count in the same order."""
+    number, parts = map(int, part.split("/"))
+    if not 1 <= number <= parts:
+        raise pytest.UsageError(f"There is no part {part}.")
+    return set(sorted(names)[number - 1 :: parts])
+
+
+def pytest_collection_modifyitems(config, items):
+    if part := config.getoption("part"):
+        mine = share([i.nodeid for i in items], part)
+        config.hook.pytest_deselected(items=[i for i in items if i.nodeid not in mine])
+        items[:] = [i for i in items if i.nodeid in mine]
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """When a browser test fails, test-results/ shows what was on the page."""
+    report = yield
+    if report.when == "call" and report.failed and (page := item.funcargs.get("browser")):
+        folder = item.config.rootpath / "test-results"
+        folder.mkdir(exist_ok=True)
+        name = re.sub(r"[^\w-]+", "_", item.nodeid.removeprefix("tests/"))[:150]
+        try:
+            page.screenshot(path=folder / f"{name}.png", full_page=True)
+            (folder / f"{name}.html").write_text(page.content())
+        except Error as error:  # the browser itself may be what failed, the report is more important
+            report.sections.append(("No picture of the page", str(error)))
+    return report
 
 
 @pytest.fixture
@@ -101,6 +139,7 @@ def settings(tmp_path, identity_provider):
         oidc_client_id=identity_provider.client_id,
         oidc_client_secret=identity_provider.client_secret,
         oidc_subject=identity_provider.sub,
+        version="1.2.3",
     )
 
 

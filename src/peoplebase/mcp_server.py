@@ -122,10 +122,11 @@ class ContactFields(TypedDict, total=False):
 
 
 def create_mcp_server(
-    service: ContactService, verifier: TokenVerifier, origin: str, issuer: str
+    service: ContactService, verifier: TokenVerifier, origin: str, issuer: str, version: str
 ) -> MCPServer:
     mcp = MCPServer(
         "Peoplebase",
+        version=version,
         instructions=INSTRUCTIONS,
         token_verifier=verifier,
         auth=AuthSettings(

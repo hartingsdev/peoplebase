@@ -173,12 +173,20 @@ def test_photo_is_shrunk_and_arrives_on_the_devices(me, anna, pc, service):
     assert base64.b64decode(line) == content
 
 
-def test_photo_is_the_right_way_up(me, anna, service):
+@pytest.mark.parametrize("taken, stored", [((400, 200), (200, 400)), ((2880, 1440), (360, 720))])
+def test_photo_is_the_right_way_up(me, anna, service, taken, stored):
     exif = Image.Exif()
     exif[0x0112] = 6  # taken rotated by 90 degrees
-    me.post(anna + "/photo", files={"photo": ("a.jpg", image(400, 200, exif=exif), "image/jpeg")})
+    me.post(anna + "/photo", files={"photo": ("a.jpg", image(*taken, exif=exif), "image/jpeg")})
     with Image.open(io.BytesIO(service.photo("a1"))) as b:
-        assert b.size == (200, 400)
+        assert b.size == stored
+
+
+def test_a_small_file_with_a_huge_picture_is_rejected(me, anna, service):
+    """PNG and WebP are in memory at full size, and the container has only so much of it."""
+    response = me.post(anna + "/photo", files={"photo": ("a.png", image(8000, 7000, "PNG"), "image/png")})
+    assert response.status_code == 400 and "too many pixels" in response.text
+    assert service.photo("a1") is None
 
 
 def test_removing_a_photo(me, anna, service, pc):

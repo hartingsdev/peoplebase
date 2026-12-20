@@ -385,6 +385,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 /* Settings: what it is about on the left, what there is to do on the right */
 .settings .page.narrow { width: min(1000px, 100% - 64px); }
 .settings .narrow section { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 14px 44px; align-items: start; margin: 0; padding: 30px 0; border-top: 1px solid var(--line); }
+.settings .version { margin-top: 8px; color: var(--text-2); font-size: 13px; }
 .settings section h2 { font-size: 16px; font-weight: 640; letter-spacing: -.01em; }
 .settings section > div:first-child p { margin-top: 5px; color: var(--text-2); font-size: 13.5px; }
 .settings .page-header { margin-bottom: 26px; }

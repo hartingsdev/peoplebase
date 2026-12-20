@@ -2,14 +2,19 @@
 
 import argparse
 import os
+import signal
+import sys
 from pathlib import Path
 
 import uvicorn
 
 from .app import Settings, create_app
 from .dav import Dav
+from .schema import STEPS
 from .service import ContactService
 from .store import Store
+
+STOP_WITHIN = 3  # seconds that open requests get to finish
 
 
 def _service() -> ContactService:
@@ -29,6 +34,10 @@ def main(arguments: list[str] | None = None) -> None:
     a = p.parse_args(arguments)
 
     if a.command == "serve":
-        uvicorn.run(create_app(Settings.from_env()), host=a.host, port=a.port)
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # uvicorn calls this once it has finished
+        settings = Settings.from_env()
+        app = create_app(settings)
+        print(f"Peoplebase {settings.version}, database version {len(STEPS)}", flush=True)
+        uvicorn.run(app, host=a.host, port=a.port, timeout_graceful_shutdown=STOP_WITHIN)
     else:
         a.target.write_bytes(_service().export())

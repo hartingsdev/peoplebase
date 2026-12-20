@@ -276,3 +276,10 @@ def test_long_names_fit_on_a_phone(browser, store, name):  # noqa: F811
         expect(button).to_be_visible()
         card, box = browser.locator(".card:has(.rows)").bounding_box(), button.bounding_box()
         assert box["x"] + box["width"] <= card["x"] + card["width"]
+
+
+def test_the_version_is_at_the_bottom_but_not_public(me, guest):
+    assert "Version 1.2.3" in me.get("/settings").text
+    me.post("/logout")
+    for address in ("/", "/healthz"):
+        assert "1.2.3" not in guest.get(address, follow_redirects=False).text

@@ -1,0 +1,93 @@
+# Builds the image of the current commit and starts it as a trial. Afterwards it is on this machine as
+# `$IMAGE:<version>`; nothing is uploaded here.
+name: Image
+description: Builds the image and starts it as a trial
+
+inputs:
+  version:
+    description: Version the app shows and the image is tagged with
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Build
+      shell: bash
+      env:
+        TAG: ${{ inputs.version }}
+      run: |
+        echo "TAG=$TAG" >> "$GITHUB_ENV"
+        echo "IMAGE=ghcr.io/$GITHUB_REPOSITORY" >> "$GITHUB_ENV"
+        docker build --pull \
+          --build-arg "APP_VERSION=$TAG" \
+          --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+          --tag "ghcr.io/$GITHUB_REPOSITORY:$TAG" .
+
+    # Starts exactly the image that is uploaded afterwards, with an empty volume and placeholders.
+    - name: Try out
+      shell: bash
+      run: |
+        set -x  # the last line then says which check failed
+        docker run --detach --name probe --memory 1g --cap-drop ALL --security-opt no-new-privileges \
+          --publish 127.0.0.1:8000:8000 \
+          --volume probe-data:/data \
+          --env ORIGIN=https://contacts.example.org \
+          --env OIDC_ISSUER=https://id.example.org/ \
+          --env OIDC_CLIENT_ID=probe \
+          --env OIDC_CLIENT_SECRET=probe \
+          --env OIDC_SUBJECT=probe \
+          "$IMAGE:$TAG"
+        healthy() {
+          for _ in $(seq 45); do
+            state="$(docker inspect --format '{{.State.Health.Status}}' probe)"
+            if [ "$state" = healthy ]; then return 0; fi
+            sleep 2
+          done
+          echo "State after 90 seconds: $state"
+          return 1
+        }
+        # answers <status> <path> [more for curl]
+        answers() {
+          status="$(curl --silent --show-error --output answer.txt --write-out '%{http_code}' "${@:3}" "http://127.0.0.1:8000$2")"
+          echo "$2 answers $status"
+          if [ "$status" != "$1" ]; then echo "Expected: $1"; cat answer.txt; return 1; fi
+        }
+        starts() {
+          test "$(docker logs probe 2>&1 | grep --count --extended-regexp "^Peoplebase ${TAG//./\\.}, database version [0-9]+$")" = "$1"
+        }
+        stops() {
+          docker stop -t 10 probe
+          test "$(docker inspect --format '{{.State.ExitCode}}' probe)" = 0
+        }
+
+        healthy
+        starts 1
+        test "$(docker exec probe id -u)" = 10001
+        docker exec probe test -s /data/peoplebase.sqlite
+        docker exec probe test -w /data
+        docker exec probe test ! -w /app
+        test -z "$(docker exec probe find /app -writable ! -type l)"
+
+        answers 200 /healthz
+        # The identity provider does not exist. The page has to say so instead of failing.
+        answers 303 /
+        answers 502 /login
+        grep --quiet "sign-in service" answer.txt
+        answers 200 /static/style.css
+        answers 401 /dav/me/ --request PROPFIND
+        answers 401 /mcp --request POST --header 'Content-Type: application/json' --data '{}'
+        rm answer.txt
+        stops
+
+        # Second start on the existing data.
+        docker start probe
+        healthy
+        starts 2
+        answers 200 /healthz
+        rm answer.txt
+        stops
+    - name: Container log
+      if: always()
+      shell: bash
+      run: docker logs probe || true
