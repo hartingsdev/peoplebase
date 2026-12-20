@@ -200,6 +200,7 @@ class Verwaltung:
             {
                 "a": b["a"],
                 "b": b["b"],
+                "art": b["art"],
                 "a_ist": bez.bezeichnung(b["art"], alle[b["a"]]["geschlecht"]),
                 "b_ist": bez.bezeichnung(bez.gegenrichtung(b["art"]), alle[b["b"]]["geschlecht"]),
             }

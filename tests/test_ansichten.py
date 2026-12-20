@@ -127,7 +127,7 @@ def test_netz_enthaelt_verbundene_personen_und_beide_bezeichnungen(verwaltung):
     verwaltung.beziehung_setzen(ben, "kind", anna, WER)
     netz = verwaltung.netz()
     assert {p["uid"] for p in netz["personen"]} == {anna, ben}
-    assert netz["kanten"] == [{"a": anna, "b": ben, "a_ist": "Mutter", "b_ist": "Sohn"}]
+    assert netz["kanten"] == [{"a": anna, "b": ben, "art": "elternteil", "a_ist": "Mutter", "b_ist": "Sohn"}]
     assert [p["uid"] for p in netz["allein"]] == [allein]
 
 

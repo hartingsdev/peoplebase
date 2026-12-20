@@ -167,10 +167,10 @@ def test_netz_auswaehlen(browser, verwaltung, anna):
     browser.goto("/netz")
     browser.locator(".knoten", has_text="Anna").click()
     browser.locator("#netzperson h1", has_text="Anna").wait_for()
-    assert browser.locator(".rolle").all_text_contents() == ["Sohn"]
+    expect(browser.locator(".rolle", has_text="Sohn")).to_have_count(1)
     browser.locator("#netzperson a[data-person]", has_text="Ben").click()
     browser.locator("#netzperson h1", has_text="Ben").wait_for()
-    assert browser.locator(".rolle").all_text_contents() == ["Elternteil"]
+    expect(browser.locator(".rolle", has_text="Elternteil")).to_have_count(1)
     browser.reload()
     browser.locator("#netzperson h1", has_text="Ben").wait_for()
 

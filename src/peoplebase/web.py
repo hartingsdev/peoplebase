@@ -3,6 +3,7 @@
 import base64
 import re
 import zlib
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from itertools import groupby
 from pathlib import Path
@@ -44,6 +45,39 @@ KREISE = (
     ("Liebe", ("date", "liebhaber", "verliebt_in", "geliebt_von", "ex")),
     ("Arbeit", ("vorgesetzt", "mentor", "kollege", "unterstellt", "mentee")),
 )
+# Ganze Sätze für das Netz. Was hier fehlt, heißt „Ben ist Sohn von Anna“.
+SATZ = "{a} ist {art} von {b}"
+SAETZE = {
+    "geschwister": "{a} und {b} sind Geschwister",
+    "verheiratet": "{a} ist mit {b} verheiratet",
+    "partner": "{a} ist mit {b} zusammen",
+    "freund": "{a} ist mit {b} befreundet",
+    "bester_freund": "{a} ist mit {b} eng befreundet",
+    "date": "{a} und {b} haben ein Date",
+    "liebhaber": "{a} und {b} haben eine Liebschaft",
+    "verliebt_in": "{a} ist in {b} verliebt",
+    "geliebt_von": "{b} ist in {a} verliebt",
+    "ex": "{a} und {b} waren ein Paar",
+    "kollege": "{a} und {b} arbeiten zusammen",
+    "vorgesetzt": "{a} ist {b} vorgesetzt",
+    "unterstellt": "{a} ist {b} unterstellt",
+}
+# Alle Texte, die netz.js selbst einsetzt. Die übrigen stehen in netz.html.
+NETZTEXTE = {
+    "verbinden": "Verbinden",
+    "waehlen": "Wer gehört zu {name}?",
+    "nicht_verbunden": "Noch keine Verbindung.",
+    "direkt": "Direkt verbunden.",
+    "ueber": "Verbunden über {namen}.",
+    "kreis": "Kreis",
+    "familie": "Familie {name}",
+    "und": "{a} und {b}",
+    "nichts_gefunden": "Niemand gefunden",
+    "verbindungen": "{name}, Verbindungen: {zahl}",
+    "keine_leitung": "Keine Verbindung zum Server. Bitte versuche es noch einmal.",
+    "mehr": "Mehr zeigen",
+    "weniger": "Weniger zeigen",
+}
 KOPF = {
     "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none';"
     " form-action 'self'; frame-ancestors 'none'",
@@ -139,6 +173,17 @@ def anfang(name: str) -> str:
 def initialen(k: dict) -> str:
     teile = [k["vorname"], k["nachname"]] if k["vorname"] or k["nachname"] else [k["name"]]
     return "".join(next((z for z in teil if z.isalnum()), "") for teil in teile).upper()
+
+
+def rufnamen(personen: list[dict]) -> dict[str, str]:
+    """Kurze Namen für das Netz. Heißen zwei gleich, hilft der Anfang des Nachnamens."""
+    zahl = Counter(p["vorname"] for p in personen)
+    return {
+        p["uid"]: (p["vorname"] or p["name"])
+        + (f" {p['nachname'][0]}." if p["vorname"] and p["nachname"] and zahl[p["vorname"]] > 1 else "")
+        + (" †" if p["verstorben"] else "")
+        for p in personen
+    }
 
 
 def register(kontakte: list[dict]) -> list[tuple[str, list[dict]]]:
@@ -418,26 +463,53 @@ def routen(
 
     def netz(request, _):
         daten = verwaltung.netz()
-        platz = {p["uid"]: n for n, p in enumerate(daten["personen"])}
+        personen = daten["personen"] + daten["allein"]
+        platz = {p["uid"]: n for n, p in enumerate(personen)}
         bekannt = uid_aus(request.query_params.get("person", ""))
         gewaehlt = bekannt if bekannt in platz else None
+        kurz = rufnamen(personen)
         knoten = [
             {
                 "name": p["name"],
-                "kurz": p["vorname"] or p["name"],
+                "kurz": kurz[p["uid"]],
+                "nachname": p["nachname"],
                 "initialen": initialen(p),
                 "farbe": farbe(p),
+                "geschlecht": p["geschlecht"],
+                "kreise": p["kreise"],
                 "foto": p["foto"],
                 "pfad": f"/kontakt/{kennung(p['uid'])}",
                 "kennung": kennung(p["uid"]),
+                "uid": p["uid"],
             }
-            for p in daten["personen"]
+            for p in personen
         ]
-        kanten = [{**k, "a": platz[k["a"]], "b": platz[k["b"]]} for k in daten["kanten"]]
+        umgebung = {p["uid"]: [] for p in daten["personen"]}
+        for k in daten["kanten"]:
+            umgebung[k["a"]].append((k["b_ist"], personen[platz[k["b"]]]))
+            umgebung[k["b"]].append((k["a_ist"], personen[platz[k["a"]]]))
+        gruppen = [(titel, arten) for titel, arten in (("Familie", FAMILIE), *KREISE)]
+        vorhanden = {k["art"] for k in daten["kanten"]}
         return ansicht(
             "netz.html",
             "netz",
-            netz={"knoten": knoten, "kanten": kanten, "gewaehlt": platz.get(gewaehlt)},
+            netz={
+                "knoten": knoten,
+                "kanten": [{**k, "a": platz[k["a"]], "b": platz[k["b"]]} for k in daten["kanten"]],
+                "gewaehlt": platz.get(gewaehlt),
+                "arten": {
+                    art: {
+                        "gegen": bez.gegenrichtung(art),
+                        "satz": SAETZE.get(art, SATZ),
+                        "namen": {g: bez.bezeichnung(art, g) for g in ("", "m", "w")},
+                    }
+                    for art in bez.ARTEN
+                },
+                "gruppen": [{"titel": titel, "arten": arten} for titel, arten in gruppen],
+                "texte": NETZTEXTE,
+            },
+            filter=[(n, titel) for n, (titel, arten) in enumerate(gruppen) if vorhanden & set(arten)],
+            liste=[(p, umgebung[p["uid"]]) for p in daten["personen"]],
             allein=daten["allein"],
             hinweis=None,
             **(personendaten(gewaehlt) if gewaehlt else {"k": None}),

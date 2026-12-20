@@ -2,25 +2,73 @@
 {% from "teile.html" import ic, bild %}
 {% block titel %}Netz · Peoplebase{% endblock %}
 {% block art %}imnetz{% if k %} mit-person{% endif %}{% endblock %}
-{% block skripte %}{% if netz.knoten %}<script src="/statisch/netz.js" defer></script>{% endif %}{% endblock %}
+{% block skripte %}{% if netz.knoten %}<script src="/statisch/netz.js" type="module"></script>{% endif %}{% endblock %}
 {% block inhalt %}
-<div class="karte-netz">
+<div class="karte-netz" id="buehne">
   <h1 class="nur-vorlesen">Netz</h1>
   {% if netz.knoten %}
-  <svg id="netz" role="group" aria-label="Wer zu wem gehört"><g></g></svg>
+  <svg id="netz" role="group" aria-label="Wer zu wem gehört. Mit den Pfeiltasten von Person zu Person, mit der Eingabetaste öffnen."></svg>
   <script type="application/json" id="netzdaten">{{ netz|tojson }}</script>
-  <form class="suche glas" role="search" action="/menschen" id="netzsuche">{{ ic("suche") }}<input type="search" name="suche" placeholder="Im Netz finden" aria-label="Im Netz finden" autocomplete="off"><kbd aria-hidden="true">/</kbd></form>
-  <div class="zoom glas"><button type="button" data-zoom="1.3" aria-label="Vergrößern">{{ ic("plus") }}</button><button type="button" data-zoom="0.77" aria-label="Verkleinern">{{ ic("minus") }}</button><button type="button" data-zoom="0" aria-label="Alles zeigen">{{ ic("ganz") }}</button></div>
-  <noscript><p class="leerstand">Das Netz braucht JavaScript. Beziehungen findest du auch bei jeder Person unter <a href="/menschen">Menschen</a>.</p></noscript>
+  <p class="nur-vorlesen" id="netzansage" role="status"></p>
+  <noscript><p class="leerstand">Das gezeichnete Netz braucht JavaScript. Hier steht es als Liste.</p></noscript>
+
+  <div class="netzkopf">
+    <form class="suche" role="search" action="/menschen" id="netzsuche">{{ ic("suche") }}<input type="search" name="suche" placeholder="Person oder Kreis finden" aria-label="Person oder Kreis finden" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="netztreffer" aria-autocomplete="list"><kbd aria-hidden="true">/</kbd>
+      <ul class="glas" id="netztreffer" role="listbox" aria-label="Treffer" hidden></ul>
+    </form>
+    <button type="button" class="netzknopf" id="netzganz" hidden>{{ ic("links") }}Ganzes Netz</button>
+    <p class="netzfrage" id="netzfrage" hidden><span></span><button type="button">Abbrechen</button></p>
+    <div class="netzfilter" id="netzfilter" role="group" aria-label="Hervorheben">
+      {% if filter|length > 1 %}{% for nummer, titel in filter %}<button type="button" aria-pressed="false" data-gruppe="{{ nummer }}"><i class="strich g{{ nummer }}"></i>{{ titel }}</button>{% endfor %}{% endif %}
+      <button type="button" aria-pressed="true" data-kreis hidden><span></span>{{ ic("x") }}</button>
+    </div>
+  </div>
+
+  {% if not netz.kanten %}<div class="leerstand netzleer" id="netzleer">{{ ic("netz") }}<p>Noch ist niemand verbunden. Wähle eine Person und sag, wer zu ihr gehört.</p></div>{% endif %}
+
+  <section class="netzliste" id="netzliste" aria-label="Das Netz als Liste">
+    <ul>
+      {% for p, andere in liste %}
+      <li><a data-person href="/kontakt/{{ p.uid|kennung }}">{{ bild(p, "s") }}<strong>{{ p.name }}</strong></a>
+        <ul>{% for wie, a in andere %}<li><span>{{ wie }}</span> {{ a.name }}</li>{% endfor %}</ul></li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <div class="netzfuss" id="netzfuss">
+    <div class="zoom glas" role="group" aria-label="Ansicht">
+      <button type="button" data-zoom="1.3" aria-label="Vergrößern" title="Vergrößern">{{ ic("plus") }}</button>
+      <button type="button" data-zoom="0.77" aria-label="Verkleinern" title="Verkleinern">{{ ic("minus") }}</button>
+      <button type="button" data-zoom="0" aria-label="Alles zeigen" title="Alles zeigen">{{ ic("ganz") }}</button>
+      <button type="button" id="alsliste" aria-pressed="false" aria-controls="netzliste" aria-label="Als Liste" title="Als Liste"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></svg></button>
+    </div>
+    {% if allein %}
+    <section class="allein glas" id="netzallein" aria-labelledby="alleintitel">
+      <h2 id="alleintitel">{{ allein|length }} ohne Verbindung</h2>
+      <ul>{% for p in allein %}<li><a data-person href="/kontakt/{{ p.uid|kennung }}" title="{{ p.name }}">{{ bild(p) }}<span>{{ p.vorname or p.name }}</span></a></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="netzperson glas" id="netzperson"{% if not k %} hidden{% endif %}>
+    <button type="button" class="griff" id="netzgriff" aria-expanded="false"><span class="nur-vorlesen">Mehr zeigen</span></button>
+    <button type="button" class="rund zu" aria-label="Schließen">{{ ic("x") }}</button>
+    <div id="netzinhalt">{% if k %}{% include "person.html" %}{% endif %}</div>
+    <div class="netzpaar" id="netzpaar" hidden>
+      <h2 tabindex="-1"></h2>
+      <p class="wie"></p>
+      <ol></ol>
+      <form method="post">
+        <h3>Beziehung hinzufügen</h3>
+        <input type="hidden" name="person">
+        <label>Wie gehören die beiden zusammen?<select name="art" required><option value="">Bitte wählen</option></select></label>
+        <p class="umgekehrt" aria-live="polite"></p>
+        <button class="knopf">Hinzufügen</button>
+      </form>
+    </div>
+  </aside>
   {% else %}
-  <div class="leerstand mittig">{{ ic("netz") }}<p>Sobald du zwei Menschen miteinander verbindest, entsteht hier dein Netz.</p><a class="knopf" href="/menschen">Person öffnen</a></div>
+  <div class="leerstand mittig">{{ ic("netz") }}<p>Sobald du zwei Menschen miteinander verbindest, entsteht hier dein Netz.</p><a class="knopf" href="/neu">Ersten Kontakt anlegen</a></div>
   {% endif %}
-  {% if allein and netz.knoten %}
-  <details class="allein glas">
-    <summary>{{ allein|length }} noch ohne Verbindung</summary>
-    <ul>{% for p in allein %}<li><a href="/kontakt/{{ p.uid|kennung }}#beziehungen">{{ bild(p, "s") }}{{ p.name }}</a></li>{% endfor %}</ul>
-  </details>
-  {% endif %}
-  <aside class="netzperson glas" id="netzperson"{% if not k %} hidden{% endif %}><button type="button" class="rund zu" aria-label="Schließen">{{ ic("x") }}</button><div id="netzinhalt">{% if k %}{% include "person.html" %}{% endif %}</div></aside>
 </div>
 {% endblock %}

@@ -333,39 +333,116 @@ section:not(.breit) > .eintraege > .eintragszeile:first-child { border-top: 0; p
 /* Netz: immer dunkel, wie eine Bühne */
 .imnetz main { overflow: hidden; }
 .karte-netz { position: relative; height: 100%; overflow: hidden; color-scheme: dark; color: var(--t); background: radial-gradient(1000px 700px at 45% 45%, #1a2230, #0c0f15 72%); --karte: #1d212a; --ueber: #ffffff12; --feld: #ffffff14; --l: #ffffff17; --l2: #ffffff2b; --akz: #7cf0c8; --akz-f: #7cf0c817; --akz-l: #7cf0c82e; --grund: #14181f; }
-#netz { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.karte-netz { --g0: #f3bd6c; --g1: #86b8ff; --g2: #ff93b4; --g3: #bda4ff; }
+.g0 { --g: var(--g0); } .g1 { --g: var(--g1); } .g2 { --g: var(--g2); } .g3 { --g: var(--g3); }
+#netz { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 #netz:active { cursor: grabbing; }
-#netz line { stroke: #93a3bf; stroke-opacity: .24; stroke-width: 1.5; }
-#netz line.an { stroke: var(--akz); stroke-opacity: .85; stroke-width: 2; }
-#netz text { text-anchor: middle; font-weight: 570; font-size: 13px; fill: #eef1f6; pointer-events: none; }
-#netz .name { paint-order: stroke; stroke: #11151d; stroke-width: 4px; }
+#netz text { text-anchor: middle; pointer-events: none; }
+.grund, .grund > * { transition: opacity .3s; }
+.grund.fern { opacity: 0; transition-duration: .12s; }
+.gebiet { opacity: .1; fill: var(--g); stroke: var(--g); stroke-width: 124px; stroke-linejoin: round; stroke-linecap: round; }
+.gebiet path { fill: none; } .gebiet circle { stroke: none; }
+.linie { fill: none; stroke: var(--g); stroke-width: 1.75; stroke-linecap: round; opacity: .62; }
+.linie.paar { stroke-width: 3; }
+.linie.faden { opacity: .5; }
+.grund.leise .linie, .grund[data-nur="0"] .linie:not(.g0), .grund[data-nur="1"] .linie:not(.g1), .grund[data-nur="2"] .linie:not(.g2), .grund[data-nur="3"] .linie:not(.g3) { opacity: .16; }
+.grund:is([data-nur="1"], [data-nur="2"], [data-nur="3"]) .familienname { opacity: .55; }
+.familienname { fill: var(--g0); font-weight: 620; }
+.speichen path { fill: none; stroke: var(--akz); stroke-width: 2; stroke-opacity: .85; stroke-linecap: round; }
+.speichen .offen { stroke: #93a3bf; stroke-opacity: .5; stroke-dasharray: 2 7; }
+#netz .name { font-weight: 570; font-size: 13px; fill: #eef1f6; paint-order: stroke; stroke: #131822; stroke-width: 4.5px; stroke-linejoin: round; }
+#netz .rolle { font-weight: 600; font-size: 12px; fill: var(--akz); paint-order: stroke; stroke: #131822; stroke-width: 5px; stroke-linejoin: round; }
 #netz .initialen { font-weight: 660; font-size: 15px; dominant-baseline: central; fill: hsl(var(--h) 50% 17%); }
 #netz .scheibe { fill: hsl(var(--h) 54% 74%); }
+#netz .flaeche { fill: transparent; }
 #netz image { clip-path: circle(27px at 27px 27px); }
 #netz .ring { fill: none; stroke: transparent; stroke-width: 2.5; }
-#netz .knoten { cursor: pointer; outline: 0; }
-#netz .knoten:hover .ring, #netz .knoten:focus-visible .ring { stroke: #fff; }
+#netz :is(.knoten, .plus) { cursor: pointer; outline: 0; -webkit-tap-highlight-color: transparent; }
+#netz :is(.knoten, .plus):hover .ring { stroke: #ffffff80; }
 #netz .knoten.an .ring { stroke: var(--akz); }
-#netz .blass .scheibe { fill: #232a37; }
-#netz .blass text { fill: #7f8aa0; }
-#netz .blass image { opacity: .25; }
-#netz .rolle { fill: var(--akz); font-size: 12px; font-weight: 620; paint-order: stroke; stroke: #131923; stroke-width: 5px; }
-.glas { position: absolute; background: #171c26e6; border: 1px solid var(--l); backdrop-filter: blur(16px); box-shadow: 0 16px 50px #0007; }
-.karte-netz .suche { top: 18px; left: 18px; width: min(330px, 100% - 36px); height: 44px; border-radius: 14px; background: #171c26e6; }
-.zoom { left: 18px; bottom: 18px; display: grid; border-radius: 13px; overflow: hidden; }
-.zoom button { display: grid; place-items: center; width: 42px; height: 42px; }
-.zoom button:hover { background: var(--ueber); }
-.zoom button + button { border-top: 1px solid var(--l); }
-.allein { left: 74px; bottom: 18px; max-width: 290px; border-radius: 14px; }
-.allein summary { padding: 11px 16px; font-weight: 570; }
-.allein ul { max-height: 260px; overflow: auto; padding: 0 8px 8px; }
-.allein li a { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 5px 8px; border-radius: 10px; text-decoration: none; }
+#netz :is(.knoten, .plus):focus-visible .ring { stroke: #fff; stroke-width: 3.5; }
+#netz .weg { display: none; }
+#netz .blass .scheibe { fill: hsl(var(--h) 22% 22%); }
+#netz .blass text { fill: #a9b3c6; }
+#netz .blass image { opacity: .35; } #netz .blass:has(image) .initialen { display: none; }
+#netz .perle :is(text, .ring) { display: none; }
+#netz .perle:hover .scheibe { stroke: #fff; stroke-width: 12px; }
+#netz .plus .scheibe { fill: #1a212d; stroke: #93a3bf; stroke-width: 1.5; stroke-dasharray: 3 5; stroke-linecap: round; }
+#netz .plus path { stroke: var(--akz); stroke-width: 2.2; stroke-linecap: round; }
+#netz .plus:hover .scheibe { fill: #232c3a; }
+.glas { background: #171c26; border: 1px solid var(--l); box-shadow: 0 16px 50px #0007; }
+
+.netzkopf { position: absolute; z-index: 3; top: 18px; left: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: calc(100% - 36px); pointer-events: none; }
+.netzkopf > * { pointer-events: auto; }
+.karte-netz .suche { width: 290px; height: 44px; border: 1px solid var(--l); border-radius: 14px; background: #1b212c; }
+#netztreffer { position: absolute; top: calc(100% + 8px); left: 0; right: 0; padding: 6px; border-radius: 16px; background: #1b212c; color: var(--t); }
+#netztreffer li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; border-radius: 10px; cursor: pointer; }
+#netztreffer li:is([aria-selected=true], :hover) { background: var(--ueber); }
+#netztreffer strong { font-weight: 570; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#netztreffer small { margin-left: auto; color: var(--t2); }
+#netztreffer .nichts { color: var(--t2); cursor: default; background: none; }
+#netztreffer .kreis { border: 2px solid var(--akz); background: none; }
+.netzknopf, .netzfrage, .netzfilter button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 15px; border: 1px solid var(--l); border-radius: 14px; background: #1b212c; font-weight: 570; white-space: nowrap; }
+.netzknopf { padding-left: 10px; }
+.netzfrage { padding-right: 6px; border-color: var(--akz); color: var(--akz); }
+.netzfrage button { min-height: 34px; padding: 0 11px; border-radius: 9px; background: var(--feld); color: var(--t); font-weight: 500; }
+.netzfilter { display: flex; gap: 6px; }
+.netzfilter button[aria-pressed=true][aria-pressed] { border-color: var(--g, var(--akz)); background: color-mix(in srgb, var(--g, var(--akz)) 16%, #1b212c); }
+.netzfilter button:has(.g0) { --g: var(--g0); } .netzfilter button:has(.g1) { --g: var(--g1); } .netzfilter button:has(.g2) { --g: var(--g2); } .netzfilter button:has(.g3) { --g: var(--g3); }
+.strich { width: 16px; height: 3px; border-radius: 2px; background: var(--g); }
+.karte-netz :is(.netzknopf, .netzfilter button, .netzfrage button, .zoom button, .allein a, .griff, .zu):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.netzfuss { position: absolute; z-index: 3; left: 18px; right: 18px; bottom: 18px; display: flex; align-items: flex-end; gap: 12px; pointer-events: none; }
+.netzfuss > * { pointer-events: auto; }
+.mit-person .netzfuss { right: 428px; } .mit-person .allein { display: none; }
+.zoom { display: flex; flex: none; border-radius: 14px; overflow: hidden; }
+.zoom button { display: grid; place-items: center; width: 44px; height: 44px; }
+.zoom button[aria-pressed=true] { background: var(--ueber); }
+@media (hover: hover) { .zoom button:hover { background: var(--ueber); } .netzknopf:hover, .netzfilter button:hover { background: #252d3a; } }
+.zoom button[aria-pressed=true] { color: var(--akz); }
+.zoom button + button { border-left: 1px solid var(--l); }
+.allein { min-width: 0; padding: 10px 6px 4px; border-radius: 18px; }
+.allein h2 { padding: 0 12px 6px; font-size: 12.5px; font-weight: 570; color: var(--t2); }
+.allein ul { display: flex; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #ffffff30 transparent; }
+.allein li a { display: grid; justify-items: center; gap: 5px; width: 68px; padding: 4px 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500; text-align: center; text-decoration: none; }
 .allein li a:hover { background: var(--ueber); }
-.netzperson { top: 18px; right: 18px; bottom: 18px; width: 390px; padding: 0 22px 24px; border-radius: 22px; overflow: auto; }
+.allein li span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.allein li a.blass .bild { opacity: .5; } .allein li a.blass { color: #97a2b7; }
+.netzleer { position: absolute; inset: 0; align-content: center; pointer-events: none; }
+.netzleer p { max-width: 320px; }
+
+.netzperson { position: absolute; z-index: 4; top: 18px; right: 18px; bottom: 18px; width: 390px; padding: 0 22px 24px; border-radius: 22px; overflow: auto; }
 .netzperson > .zu { position: sticky; z-index: 12; top: 14px; display: grid; margin: 14px -8px -50px auto; }
+.griff { display: none; }
 #netzinhalt { container-type: inline-size; }
 .karte-netz .insnetz, .karte-netz .zurueck { display: none; }
 .karte-netz .knopf { background: var(--akz); color: #0b2019; }
+.netzperson.paar { bottom: auto; max-height: calc(100% - 36px); }
+.netzpaar h2 { margin: 22px 44px 4px 0; font-size: 21px; font-weight: 660; letter-spacing: -.02em; line-height: 1.3; outline: 0; overflow-wrap: anywhere; }
+.netzpaar .wie { color: var(--t2); }
+.netzpaar ol { display: grid; gap: 0; margin: 14px 0 0; padding: 0; list-style: none; }
+.netzpaar ol li { position: relative; padding: 7px 0 7px 22px; overflow-wrap: anywhere; }
+.netzpaar ol li::before { content: ""; position: absolute; left: 4px; top: 15px; width: 7px; height: 7px; border-radius: 50%; background: var(--akz); }
+.netzpaar ol li + li::after { content: ""; position: absolute; left: 6.5px; bottom: calc(100% - 13px); height: calc(100% - 11px); width: 2px; background: var(--akz); opacity: .45; }
+.netzpaar form { display: grid; gap: 12px; margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--l); }
+.netzpaar h3 { margin: 0; font-size: 14px; font-weight: 620; }
+.netzpaar label { display: grid; gap: 7px; color: var(--t2); }
+.netzpaar select { color: var(--t); }
+.netzpaar .umgekehrt { color: var(--akz); } .netzpaar .umgekehrt:empty { display: none; }
+.netzpaar .fehler { color: var(--rot); }
+
+.netzliste { display: none; }
+.karte-netz:not(.bereit) { overflow: auto; } .karte-netz:not(.bereit) :is(#netz, .netzkopf, .netzfuss) { display: none; }
+.karte-netz:is(.alsliste, :not(.bereit)) .netzliste { display: block; }
+.alsliste .netzliste { position: absolute; z-index: 2; inset: 80px 0 0; overflow: auto; padding: 4px 18px 160px; }
+.mit-person .alsliste .netzliste { right: 420px; }
+.alsliste #netz { visibility: hidden; } .alsliste [data-zoom] { display: none !important; }
+.netzliste > ul { columns: 260px; column-gap: 28px; max-width: 1000px; margin: 0 auto; }
+.netzliste > ul > li { break-inside: avoid; padding-bottom: 20px; }
+.netzliste li a { display: flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; }
+.netzliste li a:hover strong { text-decoration: underline; }
+.netzliste li ul { margin-left: 38px; display: grid; gap: 3px; }
+.netzliste li li { overflow-wrap: anywhere; } .netzliste li li span { color: var(--t2); } .netzliste li li span::after { content: ":"; }
 
 @container (max-width: 560px) {
   .spalten { grid-template-columns: minmax(0, 1fr); gap: 28px; }
@@ -424,9 +501,24 @@ section:not(.breit) > .eintraege > .eintragszeile:first-child { border-top: 0; p
   .speichern { bottom: calc(76px + env(safe-area-inset-bottom)); }
   .imnetz main { padding: 0; }
   .karte-netz { height: calc(100dvh - 61px - env(safe-area-inset-bottom)); }
-  .netzperson { inset: auto 10px 10px; width: auto; height: 50%; padding: 0 16px 16px; }
-  .karte-netz.karte-netz .suche { top: 12px; left: 12px; width: calc(100% - 24px); }
-  .imnetz.mit-person .allein { display: none; }
+  .netzkopf { top: 12px; left: 12px; right: 12px; max-width: none; gap: 8px; }
+  .karte-netz .suche { width: 100%; }
+  .netzfilter { width: 100%; margin: 0 -12px; padding: 0 12px; box-sizing: content-box; overflow-x: auto; scrollbar-width: none; }
+  .netzfilter button { padding: 0 13px; }
+  .netzfrage { width: 100%; justify-content: space-between; } .netzfrage button { min-height: 44px; margin: -5px 0; }
+  .netzfuss { inset: auto 12px 12px; flex-direction: column-reverse; align-items: stretch; gap: 10px; }
+  .zoom { align-self: flex-end; }
+  .alsliste .netzliste, .mit-person .alsliste .netzliste { inset: 116px 0 0; } .alsliste .allein { display: none; }
+  .mit-person .netzfuss { display: none; }
+  .allein { padding-top: 8px; }
+  /* Die Person liegt als Blatt am unteren Rand, erst klein, mit dem Griff groß. */
+  .netzperson, .netzperson.paar { inset: auto 8px 8px; width: auto; height: 196px; padding: 0 16px 16px; overflow: hidden; transition: height .28s cubic-bezier(.2, .8, .2, 1); }
+  .netzperson.offen { height: calc(100% - 68px); overflow: auto; }
+  .netzperson.paar { height: auto; max-height: 62%; overflow: auto; }
+  .griff { position: sticky; z-index: 13; top: 0; display: block; width: 100px; height: 26px; margin: 0 auto -14px; }
+  .griff::before { content: ""; position: absolute; left: 30px; top: 9px; width: 40px; height: 5px; border-radius: 3px; background: #ffffff59; }
+  .griff::after { content: ""; position: absolute; inset: 0 -60px -18px; }
+  .netzperson.paar .griff { display: none; }
 }
 @media (max-width: 560px) {
   .insnetz { font-size: 0; gap: 0; } .insnetz .ic { width: 20px; height: 20px; }
@@ -441,8 +533,7 @@ section:not(.breit) > .eintraege > .eintragszeile:first-child { border-top: 0; p
 @media (max-width: 900px) { .zeilen a.name { min-height: 44px; display: flex; align-items: center; } .seite section > header > a:not(.knopf), .loeschen summary { min-height: 44px; display: inline-flex; align-items: center; } }
 @media (max-width: 900px) {
   .person .wert { min-height: 44px; padding-top: 11px; padding-bottom: 11px; }
-  .klappe .zeile, .klappe input[type=file], .zoom button, .allein summary, .allein li a { min-height: 44px; }
-  .zoom button { width: 44px; }
+  .klappe .zeile, .klappe input[type=file], .allein li a { min-height: 44px; }
   .formular .adresse details summary { min-height: 44px; display: flex; align-items: center; }
 }
 @container (max-width: 560px) { .eintragsform { grid-template-columns: minmax(0, 1fr); } }
