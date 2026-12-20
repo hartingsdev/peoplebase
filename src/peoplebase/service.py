@@ -197,11 +197,6 @@ class ContactService:
         ]
         return sorted(incomplete, key=lambda k: -k["number"])
 
-    def how_met_suggestions(self, limit: int) -> list[str]:
-        """The most frequent answers to "How do you know each other?" so far, as suggestions."""
-        first_lines = (k["how_met"].split("\n")[0] for k in self._everyone().values())
-        return [value for value, _ in Counter(e for e in first_lines if e).most_common(limit)]
-
     def place_suggestions(self) -> list[str]:
         """Where moments have been so far, the most frequent places first, then the latest."""
         places = Counter(e["place"] for e in reversed(self.store.entries()) if e["place"])

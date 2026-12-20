@@ -24,7 +24,7 @@
       <h3><a data-person href="/contacts/{{ p.uid|slug }}">{{ p.name }}</a></h3>
       <p>{{ p.since|since }}{% if p.by %}, {{ p.by }}{% endif %}{% if p.phones %}, {{ p.phones[0].value }}{% endif %}</p>
       <div class="answer"><input name="how_met" placeholder="{{ t("How do you know {name}?", name=p.first_name or p.name) }}" aria-label="{{ t("How do you know {name}?", name=p.first_name or p.name) }}" autocomplete="off"><button class="button">{{ t("Save|answer") }}</button></div>
-      <p class="chips">{% for v in suggestions %}<button name="how_met" value="{{ v }}">{{ v }}</button>{% endfor %}<button class="muted" name="skip" value="yes">{{ t("Skip") }}</button></p>
+      <p class="chips"><button class="muted" name="skip" value="yes">{{ t("Skip") }}</button></p>
     </div>
   </form>
   {% endfor %}

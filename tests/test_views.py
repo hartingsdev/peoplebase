@@ -71,10 +71,12 @@ def test_to_complete_are_those_without_how_met_and_relationship(service, pc):
     assert names(service) == []
 
 
-def test_suggestions_are_the_most_frequent_answers_so_far(service):
-    for how_met in ("Choir", "Choir", "Work\nsince 2020", "", "Choir", "Work"):
-        add_person(service, "X", how_met=how_met)
-    assert service.how_met_suggestions(4) == ["Choir", "Work"]
+def test_new_people_are_asked_without_ready_made_answers(me, service):
+    """Answers that others gave are no help for this one person."""
+    service.create({"first_name": "Anna", "how_met": "Choir"}, "Test")
+    service.create({"first_name": "Ben"}, "Test")
+    page = me.get("/").text
+    assert "How do you know Ben?" in page and 'name="how_met" value=' not in page
 
 
 def test_completing_on_the_start_page(me, service):

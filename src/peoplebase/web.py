@@ -524,7 +524,6 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             moment_kind=ENTRY_KINDS["moment"],
             companions=[k for k in everyone.values() if not k["me"]],
             incomplete=service.contacts_to_complete()[:3],
-            suggestions=service.how_met_suggestions(4),
             places=service.place_suggestions(),
             notice=notice(request),
         )
