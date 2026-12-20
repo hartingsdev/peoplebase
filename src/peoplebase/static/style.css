@@ -604,7 +604,8 @@ body:is(.today, .standalone, .message-page), .today main, .standalone main { bac
   .network-filter { width: 100%; margin: 0 -12px; padding: 0 12px; box-sizing: content-box; overflow-x: auto; scrollbar-width: none; }
   .network-filter button { padding: 0 13px; }
   .network-question { width: 100%; justify-content: space-between; } .network-question button { min-height: 44px; margin: -5px 0; }
-  .network-footer { inset: auto 12px 12px; flex-direction: row-reverse; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .network-footer { inset: auto 12px 12px; flex-wrap: wrap-reverse; align-items: flex-start; gap: 8px 10px; }
+  .network-footer .alone { order: -1; } .network-footer .zoom { margin-left: auto; }
   .as-list .network-list, .with-person .as-list .network-list { inset: 116px 0 0; } .as-list .alone { display: none; }
   .with-person .network-footer { display: none; }
   /* The person is a sheet at the bottom edge, small at first and large with the grip. */
