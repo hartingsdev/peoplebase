@@ -1,0 +1,75 @@
+# Operations
+
+One container, one data folder (`/data`), port 8000, behind a reverse proxy with HTTPS. The app protects all its routes itself. An additional sign-in at the proxy would lock out sync and AI.
+
+| Variable | Meaning |
+|---|---|
+| `ORIGIN` | Public address, for example `https://peoplebase.example.org` |
+| `OIDC_ISSUER` | Issuer, exactly as in the discovery document, including the trailing slash |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Confidential client at the identity provider |
+| `OIDC_SUBJECT` | ID (`sub`) of the one account with access. If it is missing, nobody gets in. |
+| `DATA_DIR` | Data folder, `/data` in the container |
+
+To find out your own ID, start without `OIDC_SUBJECT` and sign in. The page turns you away and tells you the ID.
+
+In the identity provider (Authentik) the client needs:
+
+- the redirect URIs `<ORIGIN>/login/callback` and, for Claude, `https://claude.ai/api/mcp/auth_callback`
+- an RSA key for signing and the scopes `openid`, `profile`, `offline_access`
+
+## Access
+
+| Who | Address | Sign-in |
+|---|---|---|
+| Browser | `<ORIGIN>` | OAuth |
+| eM Client, DAVx5 | `<ORIGIN>/dav/` | User `me`, app password from "Settings" |
+| Claude | `<ORIGIN>/mcp` | OAuth with client ID and secret |
+| Other AI programs | `<ORIGIN>/mcp` | API key as a bearer token |
+| Scripts | `<ORIGIN>/export` | API key as a bearer token |
+
+## Backup
+
+Everything is in the data folder: the vCards under `radicale/`, the rest in `peoplebase.sqlite`. Stop the service briefly for a file backup. An export contains all contacts, extras and relationships, but neither history nor access keys.
+
+Someone you erase for good on the page "History" is gone from the data folder at once, but stays in backups and exports made before, until those are deleted. Restoring such a backup brings them back.
+
+## The image
+
+Every version has an image of its own, `ghcr.io/<owner>/<repository>:<version>`. GitHub builds it from a release branch, after all tests and a trial start (see [CONTRIBUTING.md](../CONTRIBUTING.md#releases)). The release on GitHub names it with its digest, in the form that belongs in the Compose file:
+
+```yaml
+    image: ghcr.io/<owner>/<repository>:1.0.0@sha256:<digest>
+```
+
+A version is never replaced, and there are no moving tags such as `1.0` or `latest`: which version runs is decided on the server. The repository is private, so the image is too. The server needs `docker login ghcr.io` once, with a token that may only read packages (`read:packages`).
+
+The first release is still to come, until then there is no image.
+
+## Versions
+
+Which version is running is in the log at startup (`Peoplebase 1.0.0, database version 6`), at the bottom of the page "Settings", in what the MCP server says about itself and in the label `org.opencontainers.image.version` of the image. `/healthz` doesn't name it, because it is public. An app that was not built as a release shows date and commit, or `development`.
+
+| What changes | What it means | Way back |
+|---|---|---|
+| `1.0.0` to `1.0.1` | Only fixes, the database stays as it is | Start the previous version again |
+| `1.0.1` to `1.1.0` | Something new, perhaps another format of the database | Needs the backup from before if the format changed |
+| `1.1.0` to `2.0.0` | You have to do something, for example set a new variable | As above, and undo what you did |
+
+## Updating
+
+1. Read the notes of all versions in between, under "Releases" on GitHub. They say what to do and whether the database changes.
+2. Choose the **newest** version of the line you want. An older one can lack a fix that you already have.
+3. Stop the service and back up the whole data folder.
+4. Enter the line from the release and start. If the database needs another format, the app converts it now.
+5. Check the version in the log or under "Settings", and sync a device.
+
+The app also keeps one copy of the database from before the conversion next to it, for example `peoplebase.sqlite.v1`. The next conversion replaces that copy. It doesn't replace a backup: it is on the same disk and doesn't contain the vCards.
+
+## Going back
+
+Enter the line of the previous version.
+
+- **The database version is the same** (always, if only the last number differs): just start it.
+- **The database version is different:** the older app refuses to start and says so. Stop the service and restore the backup from before the update, then start the older version. What was changed since then is missing.
+
+Without a backup, you can put the copy in the place of `peoplebase.sqlite`. Then the contacts themselves are up to date, because the vCards have no version, but relationships, entries and everything else that was changed in the app since the update are missing.
