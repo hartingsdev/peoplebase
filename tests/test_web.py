@@ -91,7 +91,7 @@ def test_liste_und_suche(ich, verwaltung):
     verwaltung.anlegen({"vorname": "Anna", "nachname": "Muster"}, "Test")
     verwaltung.anlegen({"vorname": "Ben"}, "Test")
     assert "Anna Muster" in ich.get("/").text and "Ben" in ich.get("/").text
-    gefunden = ich.get("/", params={"suche": "muster"}).text
+    gefunden = ich.get("/menschen", params={"suche": "muster"}).text
     assert "Anna Muster" in gefunden and ">Ben<" not in gefunden
 
 

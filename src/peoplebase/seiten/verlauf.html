@@ -1,22 +1,22 @@
 {% extends "rahmen.html" %}
 {% from "teile.html" import erfolg %}
-{% set bereich = "verlauf" %}
+{% block art %}einzeln{% endblock %}
 {% block titel %}Verlauf · Peoplebase{% endblock %}
 {% block inhalt %}
-<div class="kopf">
+<div class="seite schmal">
+<header class="seitenkopf">
   {{ erfolg(hinweis) }}
   <h1>Verlauf</h1>
   <p>Die letzten 100 Änderungen. „Zurücknehmen“ stellt den Stand vor der Änderung wieder her, auch das steht danach hier.</p>
-</div>
-<div class="blatt schmal">
+</header>
   {% for tag, eintraege in tage %}
   <section>
     <h2>{{ tag }}</h2>
-    <ul class="zeilen">
+    <ul class="karte zeilen">
       {% for v in eintraege %}
       <li><span>{% if v.uid in vorhanden %}<a class="name" href="/kontakt/{{ v.uid|kennung }}">{{ v.name }}</a>{% else %}<span class="name">{{ v.name }}</span>{% endif %}
         {{ v.text }} <small>{{ v.zeit|uhrzeit }}, {{ v.wer }}</small></span>
-        <form method="post" action="/verlauf/{{ v.id }}/wiederherstellen"><button class="leise" aria-label="Zurücknehmen: {{ v.name }}, {{ v.text }}">Zurücknehmen</button></form></li>
+        <form method="post" action="/verlauf/{{ v.id }}/wiederherstellen"><button class="zweit" aria-label="Zurücknehmen: {{ v.name }}, {{ v.text }}">Zurücknehmen</button></form></li>
       {% endfor %}
     </ul>
   </section>

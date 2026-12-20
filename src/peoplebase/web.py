@@ -2,9 +2,11 @@
 
 import base64
 import re
+import zlib
 from datetime import UTC, date, datetime, timedelta
 from itertools import groupby
 from pathlib import Path
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -29,10 +31,12 @@ WER = "Weboberfläche"
 GROESSTES_FOTO = 20_000_000
 ZEITZONE = ZoneInfo("Europe/Berlin")
 MONATE = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
-# Wo eine Person im Bild der Beziehungen steht: ältere Generationen oben, jüngere unten.
-OBEN = (("grosselternteil",), ("elternteil", "stiefelternteil", "onkel_tante", "pate"))
-NEBEN = ("verheiratet", "partner", "geschwister", "cousin")
-UNTEN = (("kind", "stiefkind", "neffe_nichte", "patenkind"), ("enkelkind",))
+# Nach Generationen, die älteste zuerst.
+FAMILIE = (
+    *("grosselternteil", "elternteil", "stiefelternteil", "onkel_tante", "pate"),
+    *("verheiratet", "partner", "geschwister", "cousin"),
+    *("kind", "stiefkind", "neffe_nichte", "patenkind", "enkelkind"),
+)
 KREISE = (
     ("Freundschaft", ("bester_freund", "freund")),
     ("Liebe", ("date", "liebhaber", "verliebt_in", "geliebt_von", "ex")),
@@ -148,30 +152,51 @@ def nach_tagen(verlauf: list[dict]) -> list[tuple[str, list[dict]]]:
     return [(namen.get(t) or datum(t.isoformat()), list(g)) for t, g in groupby(verlauf, tag)]
 
 
+def farbe(k: dict) -> str:
+    """Jede Person behält ihre Farbe, auf jeder Seite und nach jedem Neustart."""
+    return f"f{zlib.crc32(k['uid'].encode()) % 12}"
+
+
+def seit(wert: str | None) -> str:
+    if not wert:
+        return "Schon länger da"
+    heute = datetime.now(UTC).astimezone(ZEITZONE).date()
+    tag = datetime.fromisoformat(wert).astimezone(ZEITZONE).date()
+    tage = (heute - tag).days
+    return {0: "Heute", 1: "Gestern"}.get(tage) or (
+        f"Vor {tage} Tagen" if tage < 14 else datum(tag.isoformat())
+    )
+
+
+def unterzeile(k: dict) -> str:
+    """Woran man jemanden in einer Liste wiedererkennt."""
+    orte = [a["ort"] for a in k["adressen"] if a["ort"]]
+    return (
+        k["kennengelernt"].split("\n")[0]
+        or ", ".join(t for t in (k["beruf"], k["firma"]) if t)
+        or (orte or [""])[0]
+    )
+
+
 def uhrzeit(wert: str) -> str:
     return f"{datetime.fromisoformat(wert).astimezone(ZEITZONE):%H:%M}"
 
 
-def umfeld(beziehungen: list[dict], kontakte: dict[str, dict]) -> dict:
-    """Ordnet Beziehungen für die Anzeige: Familie nach Generationen, alles andere in Gruppen."""
+def umfeld(beziehungen: list[dict], kontakte: dict[str, dict]) -> list[tuple[str, list[dict]]]:
+    """Ordnet Beziehungen in Gruppen. Die Familie beginnt mit der ältesten Generation."""
     personen = [{**kontakte[b["uid"]], **b} for b in beziehungen if b["uid"] in kontakte]
-
-    def mit(arten):
-        return [p for art in arten for p in personen if p["art"] == art]
-
-    return {
-        "oben": [g for arten in OBEN if (g := mit(arten))],
-        "neben": mit(NEBEN),
-        "unten": [g for arten in UNTEN if (g := mit(arten))],
-        "kreise": [(name, g) for name, arten in KREISE if (g := mit(arten))],
-    }
+    gruppen = (("Familie", FAMILIE), *KREISE)
+    return [
+        (name, gruppe)
+        for name, arten in gruppen
+        if (gruppe := [p for art in arten for p in personen if p["art"] == art])
+    ]
 
 
 def artengruppen() -> list[tuple[str, list[tuple[str, str]]]]:
     """Alle Arten von Beziehungen für die Auswahl, gruppiert wie in der Anzeige."""
-    anderswo = {art for _, arten in KREISE for art in arten}
-    familie = ("Familie", [art for art in bez.ARTEN if art not in anderswo])
-    return [(name, [(art, bez.bezeichnung(art)) for art in arten]) for name, arten in (familie, *KREISE)]
+    gruppen = (("Familie", FAMILIE), *KREISE)
+    return [(name, [(art, bez.bezeichnung(art)) for art in arten]) for name, arten in gruppen]
 
 
 def routen(
@@ -188,10 +213,23 @@ def routen(
         "alter": alter,
         "initialen": initialen,
         "uhrzeit": uhrzeit,
+        "farbe": farbe,
+        "seit": seit,
+        "unterzeile": unterzeile,
     }
 
     def seite(name: str, status: int = 200, **werte) -> HTMLResponse:
         return HTMLResponse(vorlagen.get_template(name).render(**werte), status)
+
+    def ansicht(name: str, bereich: str, status: int = 200, **werte) -> HTMLResponse:
+        """Eine Seite mit Navigation und den Zahlen, die darin stehen."""
+        leiste = {
+            "alle": len(verwaltung.liste()),
+            "offen": len(verwaltung.zu_ergaenzen()),
+            "geburtstage": len(verwaltung.geburtstage(30)),
+            "kreise": verwaltung.kreise(),
+        }
+        return seite(name, status, bereich=bereich, leiste=leiste, **werte)
 
     def meldung(text: str, status: int, **werte) -> HTMLResponse:
         return seite("meldung.html", status, text=text, **werte)
@@ -268,36 +306,129 @@ def routen(
 
     # --- Kontakte ---
 
+    def auswahl(request) -> dict:
+        """Wer in der Liste steht: nach Suche, Kreis oder einer der festen Ansichten."""
+        q = request.query_params
+        suche, kreis, art = q.get("suche", "").strip(), q.get("kreis", ""), q.get("ansicht", "")
+        if art == "ergaenzen":
+            titel, kontakte = "Zu ergänzen", verwaltung.zu_ergaenzen()
+        elif art == "geburtstage":
+            titel, kontakte = "Geburtstage", mit_kontakt(verwaltung.geburtstage(366))
+        else:
+            art, titel, kontakte = "", kreis or "Alle Menschen", verwaltung.liste(suche)
+        if kreis:
+            kontakte = [k for k in kontakte if kreis in k["kreise"]]
+        if suche and art:
+            gefunden = {k["uid"] for k in verwaltung.liste(suche)}
+            kontakte = [k for k in kontakte if k["uid"] in gefunden]
+        gruppen = [("", kontakte)] if art else register(kontakte)
+        anhang = urlencode([(n, w) for n, w in (("ansicht", art), ("kreis", kreis), ("suche", suche)) if w])
+        return {
+            "suche": suche,
+            "kreis": kreis,
+            "art": art,
+            "titel": titel,
+            "gruppen": gruppen,
+            "anzahl": len(kontakte),
+            "anhang": f"?{anhang}" if anhang else "",
+        }
+
+    def mit_kontakt(geburtstage: list[dict]) -> list[dict]:
+        alle = {k["uid"]: k for k in verwaltung.liste()}
+        return [{**alle[g["uid"]], **g} for g in geburtstage]
+
     def start(request, _):
-        suche = request.query_params.get("suche", "").strip()
-        kontakte = verwaltung.liste(suche)
-        return seite(
-            "liste.html",
-            anzahl=len(kontakte),
-            register=register(kontakte),
-            suche=suche,
-            geburtstage=[] if suche else verwaltung.geburtstage(30),
+        kreis = request.query_params.get("kreis", "")
+        offen = verwaltung.zu_ergaenzen()
+        return ansicht(
+            "heute.html",
+            "heute",
+            offen=offen[:2],
+            mehr_offen=len(offen) > 2,
+            vorschlaege=verwaltung.herkunft(4),
+            geburtstage=mit_kontakt(verwaltung.geburtstage(60))[:5],
+            kontakte=[k for k in verwaltung.liste() if not kreis or kreis in k["kreise"]],
+            kreis=kreis,
             hinweis=hinweis(request),
         )
 
-    def kontakt(request, _):
-        uid = uid_aus(request.path_params["uid"])
+    def menschen(request, _):
+        return ansicht("menschen.html", "menschen", k=None, w=auswahl(request), hinweis=hinweis(request))
+
+    def personendaten(uid: str) -> dict:
         k = verwaltung.kontakt(uid)
         andere = [a for a in verwaltung.liste() if a["uid"] != uid]
-        return seite(
-            "kontakt.html",
-            k=k,
-            andere=andere,
-            umfeld=umfeld(k["beziehungen"], {a["uid"]: a for a in andere}),
-            artengruppen=artengruppen(),
-            verlauf=verwaltung.verlauf(uid, 10),
-            hinweis=hinweis(request),
+        return {
+            "k": k,
+            "andere": andere,
+            "umfeld": umfeld(k["beziehungen"], {a["uid"]: a for a in andere}),
+            "artengruppen": artengruppen(),
+            "verlauf": verwaltung.verlauf(uid, 10),
+        }
+
+    def kontakt(request, _):
+        werte = personendaten(uid_aus(request.path_params["uid"]))
+        if request.headers.get("x-teil") == "person":
+            return seite("person.html", hinweis=None, **werte)
+        return ansicht("menschen.html", "menschen", w=auswahl(request), hinweis=hinweis(request), **werte)
+
+    def feld(request, f):
+        """Ein Wert, der direkt auf der Seite geändert wurde. Antwortet mit der neuen Personenansicht."""
+        uid = uid_aus(request.path_params["uid"])
+        neu = formular.einzeln(verwaltung.kontakt(uid), f.get("feld", ""), f.get("nr", ""), f.get("wert", ""))
+        try:
+            verwaltung.aendern(uid, neu, f["stand"], WER)
+        except (Ungueltig, Konflikt) as fehler:
+            return PlainTextResponse(str(fehler), 409 if isinstance(fehler, Konflikt) else 400)
+        return seite("person.html", hinweis=None, **personendaten(uid))
+
+    def ergaenzen(request, f):
+        uid = uid_aus(request.path_params["uid"])
+        name = verwaltung.kontakt(uid)["name"]
+        woher = next((w for w in map(str.strip, f.getlist("kennengelernt")) if w), "")
+        if f.get("ueberspringen") == "ja":
+            verwaltung.aendern(uid, {"uebersprungen": True}, f["stand"], WER)
+            request.session["hinweis"] = f"{name} wird nicht mehr zum Ergänzen vorgeschlagen."
+        elif woher:
+            verwaltung.aendern(uid, {"kennengelernt": woher}, f["stand"], WER)
+            request.session["hinweis"] = f"Gemerkt: {name}, {woher}."
+        return zurueck("/")
+
+    def netz(request, _):
+        daten = verwaltung.netz()
+        platz = {p["uid"]: n for n, p in enumerate(daten["personen"])}
+        bekannt = uid_aus(request.query_params.get("person", ""))
+        gewaehlt = bekannt if bekannt in platz else None
+        knoten = [
+            {
+                "name": p["name"],
+                "kurz": p["vorname"] or p["name"],
+                "initialen": initialen(p),
+                "farbe": farbe(p),
+                "foto": p["foto"],
+                "pfad": f"/kontakt/{kennung(p['uid'])}",
+                "kennung": kennung(p["uid"]),
+            }
+            for p in daten["personen"]
+        ]
+        kanten = [{**k, "a": platz[k["a"]], "b": platz[k["b"]]} for k in daten["kanten"]]
+        return ansicht(
+            "netz.html",
+            "netz",
+            netz={"knoten": knoten, "kanten": kanten, "gewaehlt": platz.get(gewaehlt)},
+            allein=daten["allein"],
+            hinweis=None,
+            **(personendaten(gewaehlt) if gewaehlt else {"k": None}),
         )
 
     def formularseite(k: dict | None, eingabe: dict, status: int = 200, fehler: str = "", anders=()):
-        return seite(
+        gewaehlt = eingabe["kreise"]
+        kreise = [name for name, _ in verwaltung.kreise()]
+        return ansicht(
             "bearbeiten.html",
+            "menschen",
             status,
+            kreise=kreise + [k for k in gewaehlt if k not in kreise],
             k=k,
             e=eingabe,
             fehler=fehler,
@@ -341,7 +472,7 @@ def routen(
         name = verwaltung.kontakt(uid)["name"]
         verwaltung.loeschen(uid, WER)
         request.session["hinweis"] = f"{name} ist gelöscht."
-        return zurueck("/")
+        return zurueck("/menschen")
 
     def foto_setzen(request, f):
         uid = uid_aus(request.path_params["uid"])
@@ -371,8 +502,9 @@ def routen(
     # --- Verlauf, Zugänge, Export ---
 
     def verlauf(request, _):
-        return seite(
+        return ansicht(
             "verlauf.html",
+            "verlauf",
             tage=nach_tagen(verwaltung.verlauf()),
             vorhanden={k["uid"] for k in verwaltung.liste()},
             hinweis=hinweis(request),
@@ -384,8 +516,9 @@ def routen(
         return zurueck("/verlauf")
 
     def zugangsseite(request, neu: dict | None = None):
-        return seite(
+        return ansicht(
             "zugaenge.html",
+            "zugaenge",
             zugaenge=store.schluessel(),
             neu=neu,
             origin=origin,
@@ -428,7 +561,11 @@ def routen(
         Route("/abmelden", abmelden, methods=["POST"]),
         Route("/", geschuetzt(start)),
         Route("/neu", geschuetzt(neu), methods=["GET", "POST"]),
+        Route("/menschen", geschuetzt(menschen)),
+        Route("/netz", geschuetzt(netz)),
         Route(uid, geschuetzt(kontakt)),
+        Route(uid + "/feld", geschuetzt(feld), methods=["POST"]),
+        Route(uid + "/ergaenzen", geschuetzt(ergaenzen), methods=["POST"]),
         Route(uid + "/bearbeiten", geschuetzt(bearbeiten), methods=["GET", "POST"]),
         Route(uid + "/loeschen", geschuetzt(loeschen), methods=["POST"]),
         Route(uid + "/foto", geschuetzt(foto)),

@@ -1,0 +1,36 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="basis.css"><script src="daten.js"></script>
+<title>Entwurf C · Netz</title>
+<style>
+:root{--akz:#7cf0c8;--t:#eef1f6;--t2:#98a1b3;--l:#ffffff14;--bg:#0c0f15}
+body{background:radial-gradient(1000px 700px at 40% 45%,#18202d,#0c0f15 70%);color:var(--t);height:100dvh;overflow:hidden}
+svg.netz{position:fixed;inset:0;width:100%;height:100%}.kante{stroke:#8fa0bd;stroke-opacity:.2;stroke-width:1.5;transition:.2s}.kante.an{stroke:var(--akz);stroke-opacity:.85;stroke-width:2}.kl{fill:var(--akz);font-size:11.500px;font-weight:600;text-anchor:middle;paint-order:stroke;stroke:#121823;stroke-width:5px}
+.kn{cursor:pointer;transition:opacity .2s}.kn circle{transition:.2s}.kn text{text-anchor:middle;fill:var(--t);font-weight:550;font-size:13px}.kn .in{font-weight:650;font-size:15px;dominant-baseline:central}.blass{opacity:.22}.kn.an .ring{stroke:var(--akz);stroke-width:2.500}.ring{fill:none;stroke:transparent}.kn:hover .ring{stroke:#fff8}
+.hof{fill:#fff;fill-opacity:.018;stroke:#fff;stroke-opacity:.06}.hl{fill:#7f8aa0;font-size:13px;font-weight:600;text-anchor:middle}
+.glas{background:#171c26d9;border:1px solid var(--l);backdrop-filter:blur(18px);box-shadow:0 16px 50px #0007}
+.oben{position:fixed;top:18px;left:18px;display:flex;align-items:center;gap:16px;border-radius:16px;padding:7px 8px 7px 18px;width:min(520px,calc(100vw - 36px))}.oben strong{letter-spacing:-.02em;font-size:15px}.oben label{flex:1;display:flex;gap:9px;align-items:center;background:#ffffff0f;border-radius:11px;height:40px;padding:0 13px;color:var(--t2)}.oben input{border:0;outline:0;background:none;flex:1;min-width:0;color:var(--t)}.oben label:focus-within{box-shadow:0 0 0 2px var(--akz)}
+.neu{position:fixed;left:18px;bottom:78px;border-radius:16px;padding:15px 17px;width:290px}.neu h2{font-size:14px;font-weight:620;margin-bottom:9px}.neu button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:6px;margin:0 -6px;border-radius:10px}.neu button:hover{background:#ffffff0d}.neu small{color:var(--t2);display:block}
+.pan{position:fixed;top:18px;right:18px;bottom:18px;width:370px;border-radius:22px;padding:26px;overflow:auto}.pan header{display:flex;gap:16px;align-items:center}h1{font-size:23px;letter-spacing:-.03em;line-height:1.2;font-weight:640}.pan p,.pan small{color:var(--t2)}
+.woh{margin:20px 0 4px;padding:13px 15px;border-radius:13px;background:#7cf0c814;color:#baf7e2;font-weight:500}.pan h2{font-size:13px;color:var(--t2);font-weight:600;margin:24px 0 6px}.pan dl{margin:0}.pan dl div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--l)}.pan dt{color:var(--t2)}.pan dd{margin:0;text-align:right;font-weight:500}
+.be{display:flex;gap:11px;align-items:center;width:calc(100% + 16px);margin:0 -8px;padding:7px 8px;border-radius:11px;text-align:left}.be:hover{background:#ffffff0d}.be span:last-child{margin-left:auto;color:var(--t2);font-size:13px}.be strong{font-weight:550}
+.ak{display:flex;gap:8px;margin-top:18px}.ak button{flex:1;display:flex;justify-content:center;gap:7px;align-items:center;height:40px;border-radius:11px;background:#ffffff12;font-weight:550}.ak button:hover{background:#ffffff20}.ak .h{background:var(--akz);color:#0b2019}
+.ak .h:hover{background:#a0f6da}
+@media(max-width:820px){.neu{display:none}.pan{top:auto;left:10px;right:10px;bottom:70px;width:auto;max-height:46dvh;padding:18px}}
+.oben label{min-width:0}.pan p.woh{color:#baf7e2}.blass{opacity:1}.blass circle:first-child{fill:#222936!important}.blass text{fill:#667085!important}.kn.blass:hover text{fill:var(--t)!important}
+</style>
+<svg class="netz" id="s" role="group" aria-label="Netz der Beziehungen"></svg>
+<header class="oben glas"><strong>Peoplebase</strong><label><script>document.write(ic("suche"))</script><input id="q" placeholder="Wen suchst du?" aria-label="Suchen"></label></header>
+<section class="neu glas" id="neu"></section><aside class="pan glas" id="pan"></aside>
+<script>
+const $=i=>document.getElementById(i);let sel="anna";
+const pos={anna:[.42,.45],david:[.25,.42],gisela:[.36,.2],jonas:[.54,.23],ben:[.2,.66],clara:[.35,.71],cem:[.66,.5],greta:[.52,.72],fatima:[.83,.36],oskar:[.68,.76],marek:[.8,.62],oezlem:[.91,.76],lena:[.06,.3],tom:[.06,.46]};
+function netz(){const schmal=innerWidth<820,B=schmal?innerWidth-20:innerWidth-410,H=schmal?innerHeight*.52:innerHeight-110,X=i=>10+pos[i][0]*B,Y=i=>schmal?60+pos[i][1]*H*.95:70+pos[i][1]*H*.97,q=$("q").value.trim(),n=new Set([sel,...rel(sel).map(r=>r.p.id)]);
+const hell=p=>q?such(p,q):n.has(p.id);
+$("s").innerHTML=R.map(([a,b])=>`<line class="kante ${!q&&(a===sel||b===sel)?"an":""}" x1="${X(a)}" y1="${Y(a)}" x2="${X(b)}" y2="${Y(b)}"/>`).join("")+P.filter(p=>!p.neu||!schmal).filter(p=>!p.neu).map(p=>{const r=p.id===sel?36:27;return`<g class="kn ${p.id===sel?"an":""} ${hell(p)?"":"blass"}" data-p="${p.id}" tabindex="0" role="button" aria-label="${name(p)}" transform="translate(${X(p.id)} ${Y(p.id)})"><circle r="${r}" style="fill:hsl(${p.h} 52% 72%)"/><circle class="ring" r="${r+5}"/><text class="in" style="fill:hsl(${p.h} 50% 18%)">${ini(p)}</text><text y="${r+21}">${p.v}</text></g>`}).join("")
++(q||schmal?"":R.filter(([a,b])=>a===sel||b===sel).map(([a,b,x,y])=>`<text class="kl" x="${(X(a)+X(b))/2}" y="${(Y(a)+Y(b))/2+4}">${a===sel?x:y}</text>`).join(""))}
+function pan(){const p=von(sel),r=rel(sel);$("pan").innerHTML=`<header>${av(p,"l")}<div><h1>${name(p)}</h1><p>${[p.b,p.f].filter(Boolean).join(", ")||p.neu||""}</p></div></header><p class="woh">${p.w||`Woher kennst du ${p.v}?`}</p><div class="ak"><button class="h">${ic("telefon")}Anrufen</button><button>${ic("stift")}Bearbeiten</button></div>
+${r.length?`<h2>Beziehungen</h2>${r.map(x=>`<button class="be" data-p="${x.p.id}">${av(x.p,"s")}<strong>${name(x.p)}</strong><span>${x.als}</span></button>`).join("")}`:""}<h2>Kontakt</h2><dl>${[...p.tel,["E-Mail",p.mail],["Adresse",p.adr],["Geburtstag",p.g]].filter(x=>x[1]).map(x=>`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join("")}</dl>${p.notiz?`<h2>Notiz</h2><p style="color:var(--t)">${p.notiz}</p>`:""}`;$("pan").scrollTo(0,0)}
+$("neu").innerHTML=`<h2>Noch nicht im Netz</h2>`+P.filter(p=>p.neu).map(p=>`<button data-p="${p.id}">${av(p)}<span>${name(p)}<small>${p.neu}</small></span></button>`).join("");
+const w=e=>{const p=e.target.closest("[data-p]");if(p){sel=p.dataset.p;$("q").value="";netz();pan()}};document.addEventListener("click",w);document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches(".kn"))w(e)});
+$("q").oninput=netz;addEventListener("resize",netz);netz();pan();
+</script>
+<nav class="wahl" aria-label="Entwürfe"><a href="a.html">A Arbeitsplatz</a><a href="b.html">B Heute</a><a href="c.html">C Netz</a></nav><script>document.querySelector(`.wahl a[href="${location.pathname.split("/").pop()}"]`).setAttribute("aria-current","page")</script>

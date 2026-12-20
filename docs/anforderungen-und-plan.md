@@ -13,6 +13,7 @@ Kontakte entstehen dort, wo man gerade ist, oft am Handy. Am Desktop pflegt man 
 - Technik nach Eignung, nicht nach anderen Projekten. Selbst bauen ist erlaubt, wo es besser passt als Zurechtbiegen.
 - Keine Übernahme aus Monica als Teil der Software (Entscheidung vom 19.12.2026; vorher eine Muss-Anforderung).
 - Alles an einem Kontakt lässt sich auch im Browser bearbeiten (19.12.2026).
+- Drei Ansichten (20.12.2026): **Heute** als Startseite, **Menschen** als Arbeitsplatz und Grundlage, **Netz** für die Beziehungen. Entwürfe dazu in `docs/entwuerfe`.
 - KI-Zugriff ist Teil des Kerns. Anmeldung mit OAuth, dazu App-Passwörter und API-Schlüssel.
 - Testgetriebene Entwicklung.
 
@@ -49,6 +50,9 @@ Ein Python-Dienst, ein Datenordner.
 
 Regeln:
 
+- Kreise (Familie, Freunde, Arbeit, eigene) sind Kategorien der vCard und gehen deshalb an die Geräte mit.
+- „Zu ergänzen“ ist, wer weder „Woher“ noch eine Beziehung hat, nicht verstorben ist und nicht übersprungen wurde.
+- Dieselbe Personenansicht (`person.html`) steht in allen drei Ansichten. Ohne JavaScript bleiben Links und Formulare benutzbar, nur das Netz braucht es.
 - Die Notiz steht in der vCard und ist überall dieselbe. „Woher“, Geschlecht, verstorben und Beziehungen gibt es nur in der Anwendung.
 - Der Geburtstagskalender wird nach jeder Änderung und beim Start vollständig aus den Kontakten berechnet. Geschrieben wird nur, was abweicht.
 - Radicales eigene Geburtstagsansicht wird nicht benutzt: Sie übergeht Geburtstage in der Form `--0506` und bietet keine Abgleichmarke.

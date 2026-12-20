@@ -1,4 +1,6 @@
 {% extends "rahmen.html" %}
+{% from "teile.html" import ic %}
+{% block art %}einzeln{% endblock %}
 {% set ueberschrift = k.name ~ " bearbeiten" if k else "Neuer Kontakt" %}
 {% block titel %}{{ ueberschrift }} · Peoplebase{% endblock %}
 
@@ -10,7 +12,7 @@
 
 {% macro art_und_weg(art, label, was) %}
   <label class="art">Art <input name="{{ art }}_label" list="labels" value="{{ label }}" autocomplete="off"></label>
-  <button type="button" class="leise weg" data-weg aria-label="{{ was }} entfernen">Entfernen</button>
+  <button type="button" class="weg" data-weg aria-label="{{ was }} entfernen" title="Entfernen">{{ ic("x") }}</button>
 {% endmacro %}
 
 {% macro wertzeile(art, text, typ, z) %}
@@ -47,8 +49,9 @@
 {% set leere_adresse = {"strasse": "", "plz": "", "ort": "", "land": "", "zusatz": "", "postfach": "", "region": "", "label": ""} %}
 
 {% block inhalt %}
-<div class="kopf">
-  <h1{% if ueberschrift|length > 28 %} class="lang"{% endif %}>{{ ueberschrift }}</h1>
+<div class="seite schmal">
+<header class="seitenkopf">
+  <h1>{{ ueberschrift }}</h1>
   {% if not k %}<p>Ein Name oder eine Firma genügt, alles andere kann warten.</p>{% endif %}
   {% if fehler %}<p class="warnung" role="alert">{{ fehler }} Es ist noch nichts gespeichert.</p>{% endif %}
   {% if anders %}
@@ -57,9 +60,9 @@
     <dl>{% for name, wert in anders %}<div><dt>{{ name }}</dt><dd>{{ wert }}</dd></div>{% endfor %}</dl>
   </div>
   {% endif %}
-</div>
+</header>
 
-<form id="kontaktformular" class="blatt formular" method="post">
+<form id="kontaktformular" class="formular" method="post">
   {% if k %}<input type="hidden" name="stand" value="{{ k.stand }}">{% endif %}
 
   <fieldset>
@@ -72,6 +75,12 @@
     </div>
   </fieldset>
 
+  <fieldset id="kreise">
+    <legend>Kreise</legend>
+    <div class="auswahl">{% for name in kreise %}<label><input type="checkbox" name="kreise" value="{{ name }}"{% if name in e.kreise %} checked{% endif %}><span>{{ name }}</span></label>{% endfor %}</div>
+    <label>Neuer Kreis <input name="kreis_neu" maxlength="40" placeholder="zum Beispiel Nachbarn" autocomplete="off"></label>
+  </fieldset>
+
   <fieldset id="woher">
     <legend>Woher</legend>
     <label>Woher kennt ihr euch? <textarea name="kennengelernt" rows="2">
@@ -82,19 +91,19 @@
   <fieldset>
     <legend>{{ titel }}</legend>
     <div id="zeilen-{{ art }}">{% for z in liste or [leere_zeile] %}{{ wertzeile(art, text, typ, z) }}{% endfor %}</div>
-    <button type="button" class="mehr" data-mehr="{{ art }}">{{ titel }} hinzufügen</button>
+    <button type="button" class="zweit" data-mehr="{{ art }}">{{ ic("plus") }}{{ titel }} hinzufügen</button>
     <template id="vorlage-{{ art }}">{{ wertzeile(art, text, typ, leere_zeile) }}</template>
   </fieldset>
   {% endfor %}
 
-  <fieldset>
+  <fieldset id="adresse">
     <legend>Adresse</legend>
     <div id="zeilen-adresse">{% for a in e.adressen or [leere_adresse] %}{{ adresszeile(a) }}{% endfor %}</div>
-    <button type="button" class="mehr" data-mehr="adresse">Adresse hinzufügen</button>
+    <button type="button" class="zweit" data-mehr="adresse">{{ ic("plus") }}Adresse hinzufügen</button>
     <template id="vorlage-adresse">{{ adresszeile(leere_adresse) }}</template>
   </fieldset>
 
-  <fieldset>
+  <fieldset id="geburtstag">
     <legend>Geburtstag</legend>
     <div class="zeile geburtstag">
       <label>Tag <input name="tag" inputmode="numeric" maxlength="2" value="{{ e.tag }}" autocomplete="off"></label>
@@ -126,9 +135,10 @@
 
   <p class="wo">{% if k %}Foto und Beziehungen änderst du auf der Seite von {{ k.vorname or k.name }}.{% else %}Foto und Beziehungen kannst du nach dem Speichern ergänzen.{% endif %}</p>
   <datalist id="labels">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>
-  <div class="leiste">
-    <button type="submit">Speichern</button>
-    <a href="{% if k %}/kontakt/{{ k.uid|kennung }}{% else %}/{% endif %}">Abbrechen</a>
+  <div class="speichern">
+    <button type="submit" class="knopf">Speichern</button>
+    <a class="zweit" href="{% if k %}/kontakt/{{ k.uid|kennung }}{% else %}/menschen{% endif %}">Abbrechen</a>
   </div>
 </form>
+</div>
 {% endblock %}

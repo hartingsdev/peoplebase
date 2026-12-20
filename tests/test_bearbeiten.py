@@ -149,9 +149,9 @@ def test_neuen_kontakt_anlegen(ich, verwaltung, pc):
 
 def test_loeschen_und_hinweis_auf_den_verlauf(ich, anna, verwaltung):
     antwort = ich.post(anna + "/loeschen")
-    assert antwort.url.path == "/" and "Anna Muster" in antwort.text and "/verlauf" in antwort.text
+    assert antwort.url.path == "/menschen" and "Anna Muster" in antwort.text and "/verlauf" in antwort.text
     assert verwaltung.liste() == []
-    assert "Anna Muster" not in ich.get("/").text  # der Hinweis erscheint nur einmal
+    assert "Anna Muster" not in ich.get("/menschen").text  # der Hinweis erscheint nur einmal
 
 
 # --- Foto ---

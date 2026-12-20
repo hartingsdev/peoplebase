@@ -1,0 +1,72 @@
+{% extends "rahmen.html" %}
+{% from "teile.html" import ic, bild, kreuz, erfolg %}
+{% block titel %}Heute · Peoplebase{% endblock %}
+{% block art %}heute{% endblock %}
+{% block inhalt %}
+<div class="seite">
+  {{ erfolg(hinweis) }}
+  <h1>Wen suchst du?</h1>
+  <form class="suche gross" role="search" action="/menschen" data-suche="#treffer" data-sonst="#heute">
+    {{ ic("suche") }}<input type="search" name="suche" placeholder="Name, Ort oder woher ihr euch kennt" aria-label="Menschen suchen" autocomplete="off"><kbd aria-hidden="true">/</kbd>
+    <button class="nur-vorlesen">Suchen</button>
+  </form>
+  <div class="treffer karte" id="treffer" hidden></div>
+
+  <div id="heute">
+    {% if offen or geburtstage %}
+    <div class="zwei{% if not (offen and geburtstage) %} eine{% endif %}">
+      {% if offen %}
+      <section aria-labelledby="offen">
+        <header><h2 id="offen">Zu ergänzen</h2><p>Solange du es noch weißt</p>{% if mehr_offen %}<a href="/menschen?ansicht=ergaenzen">Alle {{ leiste.offen }}</a>{% endif %}</header>
+        <div class="karte">
+          {% for p in offen %}
+          <form class="frage" method="post" action="/kontakt/{{ p.uid|kennung }}/ergaenzen">
+            <input type="hidden" name="stand" value="{{ p.stand }}">
+            {{ bild(p, "l") }}
+            <div>
+              <h3><a data-person href="/kontakt/{{ p.uid|kennung }}">{{ p.name }}</a></h3>
+              <p>{{ p.seit|seit }}{% if p.von %}, {{ p.von }}{% endif %}{% if p.telefone %}, {{ p.telefone[0].wert }}{% endif %}</p>
+              <div class="antwort"><input name="kennengelernt" placeholder="Woher kennst du {{ p.vorname or p.name }}?" aria-label="Woher kennst du {{ p.vorname or p.name }}?" autocomplete="off"><button class="knopf">Merken</button></div>
+              <p class="chips">{% for v in vorschlaege %}<button name="kennengelernt" value="{{ v }}">{{ v }}</button>{% endfor %}<button class="leise" name="ueberspringen" value="ja">Überspringen</button></p>
+            </div>
+          </form>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+      {% if geburtstage %}
+      <section aria-labelledby="bald">
+        <header><h2 id="bald">Bald Geburtstag</h2><a href="/menschen?ansicht=geburtstage">Alle</a></header>
+        <ul class="karte geburtstage">
+          {% for p in geburtstage %}
+          <li><a data-person href="/kontakt/{{ p.uid|kennung }}">{{ bild(p) }}<span><strong>{{ p.name }}</strong><small>{{ ("--" ~ p.datum[5:])|datum }}{% if p.wird %}, wird {{ p.wird }}{% endif %}</small></span><b{% if p.in_tagen < 14 %} class="nah"{% endif %}>{{ p.in_tagen|in_tagen }}</b></a></li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <section id="galerie" aria-labelledby="deine">
+      <header><h2 id="deine">Deine Menschen</h2>
+        <nav class="filter" aria-label="Kreise">
+          <a href="/" data-ersetze="#galerie"{% if not kreis %} aria-current="true"{% endif %}>Alle</a>
+          {% for name, zahl in leiste.kreise if zahl %}<a href="/?{{ {"kreis": name}|urlencode }}" data-ersetze="#galerie"{% if kreis == name %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}
+        </nav>
+        <a class="knopf" href="/neu">{{ ic("plus") }}Neu</a></header>
+      {% if kontakte %}
+      <ul class="galerie">
+        {% for p in kontakte %}
+        <li><a class="karte" data-person href="/kontakt/{{ p.uid|kennung }}">{{ bild(p, "g") }}<strong>{{ p.name }}{{ kreuz(p) }}</strong><small>{{ p|unterzeile }}</small></a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="leerstand karte"><p>Hier erscheinen die Menschen, die du kennst.</p><a class="knopf" href="/neu">Ersten Kontakt anlegen</a><a href="/zugaenge">Handy oder eM Client verbinden</a></div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block ende %}
+<dialog id="blatt" aria-label="Person"><button type="button" class="rund zu" aria-label="Schließen">{{ ic("x") }}</button><div id="blattinhalt"></div></dialog>
+{% endblock %}

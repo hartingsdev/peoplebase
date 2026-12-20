@@ -1,9 +1,10 @@
 {% extends "rahmen.html" %}
+{% block art %}allein{% endblock %}
 {% block navigation %}{% endblock %}
-{% block fuss %}{% endblock %}
 {% block inhalt %}
-<div class="kopf">
-  <h1 class="meldung">{{ text }}</h1>
-  <p>{% if anmelden is defined %}<a class="knopf" href="/anmelden">Anmelden</a>{% else %}<a class="knopf" href="/">Zu den Kontakten</a>{% endif %}</p>
+<div class="meldung">
+  <img src="/statisch/zeichen.svg" alt="Peoplebase" width="52" height="52">
+  <h1>{{ text }}</h1>
+  {% if anmelden is defined %}<a class="knopf" href="/anmelden">Anmelden</a>{% else %}<a class="knopf" href="/">Zur Startseite</a>{% endif %}
 </div>
 {% endblock %}

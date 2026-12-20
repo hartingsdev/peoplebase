@@ -60,6 +60,9 @@ class Felder(TypedDict, total=False):
     telefone: list[Eintrag]
     emails: list[Eintrag]
     adressen: list[Adresse]
+    kreise: Annotated[
+        list[str], Field(description="Zum Beispiel Familie, Freunde, Arbeit. Ersetzt alle bisherigen")
+    ]
     kennengelernt: Annotated[str, Field(description="Woher und seit wann man sich kennt")]
     notiz: str
     geschlecht: Annotated[
@@ -119,6 +122,11 @@ def ki_server(verwaltung: Verwaltung, pruefer: Pruefer, origin: str, issuer: str
     def geburtstage(tage: Annotated[int, Field(ge=0, le=366)] = 60) -> list[dict[str, Any]]:
         """Die nächsten Geburtstage, mit Datum und Alter."""
         return verwaltung.geburtstage(tage)
+
+    @werkzeug()
+    def zu_ergaenzen() -> list[dict[str, Any]]:
+        """Kontakte, bei denen noch fehlt, woher man sich kennt. Gut geeignet, um gezielt nachzufragen."""
+        return verwaltung.zu_ergaenzen()
 
     @werkzeug()
     def verlauf(uid: str = "", anzahl: Annotated[int, Field(ge=1, le=500)] = 50) -> list[dict[str, Any]]:

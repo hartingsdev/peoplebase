@@ -1,9 +1,7 @@
 """Was die Oberfläche zeigt und wie sie sich im Browser verhält."""
 
-import re
-
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from peoplebase.web import anfang, artengruppen, initialen, umfeld
 
@@ -26,17 +24,15 @@ def test_jede_beziehung_hat_genau_einen_platz_in_auswahl_und_anzeige():
 
     auswahl = [art for _, arten in artengruppen() for art, _ in arten]
     assert sorted(auswahl) == sorted(ARTEN)
-    u = umfeld([{"uid": "x", "art": a} for a in ARTEN], {"x": {"name": "X"}})
-    gezeigt = [*u["oben"], u["neben"], *u["unten"], *(g for _, g in u["kreise"])]
-    assert sorted(p["art"] for gruppe in gezeigt for p in gruppe) == sorted(ARTEN)
+    gezeigt = umfeld([{"uid": "x", "art": a} for a in ARTEN], {"x": {"name": "X"}})
+    assert sorted(p["art"] for _, gruppe in gezeigt for p in gruppe) == sorted(ARTEN)
 
 
-def test_familie_steht_nach_generationen(ich, verwaltung):
-    uid = {n: verwaltung.anlegen({"vorname": n}, "Test") for n in ("Anna", "Kind", "Oma", "Mutter")}
-    for name, art in (("Kind", "kind"), ("Oma", "grosselternteil"), ("Mutter", "elternteil")):
-        verwaltung.beziehung_setzen(uid[name], art, uid["Anna"], "Test")
-    baum = ich.get(f"/kontakt/{uid['Anna']}").text.split('class="stammbaum"')[1].split("</ol>")[0]
-    assert re.findall(r'class="name">(\w+)<', baum) == ["Oma", "Mutter", "Anna", "Kind"]
+def test_familie_steht_nach_generationen():
+    arten = ("kind", "elternteil", "verheiratet", "grosselternteil")
+    ((name, gruppe),) = umfeld([{"uid": "x", "art": a} for a in arten], {"x": {"name": "X"}})
+    assert name == "Familie"
+    assert [p["art"] for p in gruppe] == ["grosselternteil", "elternteil", "verheiratet", "kind"]
 
 
 def test_rueckmeldung_erscheint_genau_einmal(ich):
@@ -53,22 +49,102 @@ def test_verlauf_verlinkt_nur_vorhandene_kontakte(ich, verwaltung):
     assert "Heute" in seite and f"/kontakt/{da}" in seite and f"/kontakt/{weg}" not in seite
 
 
-def test_suche_beim_tippen(server, verwaltung):
-    for name in ("Anna", "Ben"):
-        verwaltung.anlegen({"vorname": name}, "Test")
+@pytest.fixture
+def browser(server):
+    """Ein angemeldeter Browser. Jede Fehlermeldung der Seite lässt den Test scheitern."""
     with sync_playwright() as p:
-        browser = p.chromium.launch()
-        seite = browser.new_page()
+        chromium = p.chromium.launch()
+        seite = chromium.new_page(viewport={"width": 1280, "height": 850}, base_url=server)
         fehler = []
         seite.on("console", lambda m: fehler.append(m.text) if m.type == "error" else None)
-        seite.goto(server + "/anmelden")
-        seite.locator("[name=suche]").press_sequentially("ann")
-        seite.get_by_text("1 gefunden").wait_for()
-        assert seite.locator("#ergebnis li").count() == 1 and seite.url.endswith("?suche=ann")
-        seite.locator("[name=suche]").fill("")
-        seite.get_by_text("2 Kontakte").wait_for()
-        browser.close()
+        seite.on("pageerror", lambda e: fehler.append(str(e)))
+        seite.goto("/anmelden")
+        yield seite
+        chromium.close()
     assert fehler == []
+
+
+@pytest.fixture
+def anna(verwaltung):
+    telefone = [{"wert": "+49 111", "label": "Mobil"}]
+    return verwaltung.anlegen({"vorname": "Anna", "kennengelernt": "Chor", "telefone": telefone}, "Test")
+
+
+def test_suche_beim_tippen_in_beiden_ansichten(browser, verwaltung, anna):
+    verwaltung.anlegen({"vorname": "Ben"}, "Test")
+    for pfad in ("/", "/menschen"):
+        browser.goto(pfad)
+        browser.keyboard.press("/")
+        browser.keyboard.type("cho")
+        expect(browser.locator("#treffer a")).to_have_count(1)
+        assert "Anna" in browser.locator("#treffer").inner_text()
+    browser.keyboard.press("Enter")
+    browser.wait_for_url(f"**/kontakt/{anna}*")
+    assert browser.locator("#person h1").inner_text() == "Anna"
+
+
+def test_person_oeffnet_sich_ohne_seitenwechsel(browser, verwaltung, anna):
+    ben = verwaltung.anlegen({"vorname": "Ben"}, "Test")
+    browser.goto("/menschen")
+    browser.evaluate("window.dieselbeSeite = true")
+    for uid, name in ((anna, "Anna"), (ben, "Ben")):
+        browser.locator(".eintrag", has_text=name).click()
+        browser.wait_for_url(f"**/kontakt/{uid}")
+        assert browser.locator("#person h1").inner_text() == name
+        assert browser.locator(".eintrag[aria-current]").count() == 1
+    assert browser.evaluate("window.dieselbeSeite")
+    browser.go_back()
+    browser.locator("#person h1", has_text="Anna").wait_for()
+
+
+def test_wert_anklicken_und_aendern(browser, verwaltung, anna):
+    browser.goto(f"/kontakt/{anna}")
+    browser.locator("[data-feld=telefone]").first.click()
+    browser.keyboard.press("Control+A")
+    browser.keyboard.type("+49 222")
+    browser.keyboard.press("Enter")
+    browser.locator("[data-feld=telefone]", has_text="+49 222").wait_for()
+    assert verwaltung.kontakt(anna)["telefone"] == [{"wert": "+49 222", "label": "Mobil"}]
+
+    browser.locator("[data-feld=kennengelernt]").click()
+    browser.keyboard.type("XX")
+    browser.keyboard.press("Escape")
+    assert browser.locator("[data-feld=kennengelernt]").inner_text() == "Chor"
+
+    browser.locator("[data-feld=notiz]").click()
+    browser.keyboard.type("eins")
+    browser.keyboard.press("Enter")
+    browser.keyboard.type("zwei")
+    browser.locator("#person h1").click()  # Verlassen speichert
+    browser.locator("[data-feld=notiz]", has_text="zwei").wait_for()
+    k = verwaltung.kontakt(anna)
+    assert (k["kennengelernt"], k["notiz"]) == ("Chor", "eins\nzwei")
+
+
+def test_startseite_merkt_woher_und_zeigt_person_als_blatt(browser, verwaltung, anna):
+    lena = verwaltung.anlegen({"vorname": "Lena"}, "Handy")
+    browser.goto("/")
+    browser.locator(".frage .chips button", has_text="Chor").click()
+    browser.locator(".erfolg", has_text="Gemerkt: Lena, Chor.").wait_for()
+    assert verwaltung.kontakt(lena)["kennengelernt"] == "Chor"
+    browser.locator(".galerie a", has_text="Anna").click()
+    browser.locator("#blatt #person h1", has_text="Anna").wait_for()
+    browser.keyboard.press("Escape")
+    assert not browser.locator("#blatt").is_visible()
+
+
+def test_netz_auswaehlen(browser, verwaltung, anna):
+    ben = verwaltung.anlegen({"vorname": "Ben", "geschlecht": "m"}, "Test")
+    verwaltung.beziehung_setzen(ben, "kind", anna, "Test")
+    browser.goto("/netz")
+    browser.locator(".knoten", has_text="Anna").click()
+    browser.locator("#netzperson h1", has_text="Anna").wait_for()
+    assert browser.locator(".rolle").all_text_contents() == ["Sohn"]
+    browser.locator("#netzperson a[data-person]", has_text="Ben").click()
+    browser.locator("#netzperson h1", has_text="Ben").wait_for()
+    assert browser.locator(".rolle").all_text_contents() == ["Elternteil"]
+    browser.reload()
+    browser.locator("#netzperson h1", has_text="Ben").wait_for()
 
 
 def test_besondere_buchstaben_im_register():

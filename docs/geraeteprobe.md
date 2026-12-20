@@ -17,3 +17,4 @@ Mit erfundenen Kontakten, vor dem Umzug. Beide Geräte sind mit eigenem App-Pass
 | 11 | Geburtstag ohne Jahr am Handy | Erscheint ohne Jahr. Was zeigt eM Client beim Kontakt an? | | |
 | 12 | Termin im Geburtstagskalender ändern | Wird abgelehnt oder zurückgesetzt | | |
 | 13 | Foto in eM Client setzen | Erscheint am Handy und im Browser | | |
+| 14 | Im Browser einen Kreis vergeben, in eM Client die Kategorie ändern | Kategorie erscheint und ändert sich auf beiden Seiten | | |

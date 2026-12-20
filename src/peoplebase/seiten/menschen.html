@@ -1,0 +1,44 @@
+{% extends "rahmen.html" %}
+{% from "teile.html" import ic, bild, kreuz, erfolg %}
+{% block titel %}{{ k.name if k else w.titel }} · Peoplebase{% endblock %}
+{% block art %}menschen{% if k %} mit-person{% endif %}{% endblock %}
+{% block inhalt %}
+<section class="liste" aria-label="{{ w.titel }}">
+  <div class="listenkopf">
+    <div class="titel"><h1>{{ w.titel }}</h1><a class="rund" href="/neu" aria-label="Neuer Kontakt" title="Neuer Kontakt">{{ ic("plus") }}</a></div>
+    <form class="suche" role="search" action="/menschen" data-suche="#treffer">
+      {% if w.kreis %}<input type="hidden" name="kreis" value="{{ w.kreis }}">{% endif %}{% if w.art %}<input type="hidden" name="ansicht" value="{{ w.art }}">{% endif %}
+      {{ ic("suche") }}<input type="search" name="suche" value="{{ w.suche }}" placeholder="Suchen" aria-label="Menschen suchen" autocomplete="off"><kbd aria-hidden="true">/</kbd>
+      <button class="nur-vorlesen">Suchen</button>
+    </form>
+  </div>
+  <div class="treffer" id="treffer">
+    <p class="nur-vorlesen" role="status">{{ w.anzahl }} gefunden</p>
+    {% for buchstabe, gruppe in w.gruppen %}
+    {% if buchstabe %}<h2>{{ buchstabe }}</h2>{% endif %}
+    <ul>
+      {% for p in gruppe %}
+      <li><a class="eintrag" data-person href="/kontakt/{{ p.uid|kennung }}{{ w.anhang }}"{% if k and k.uid == p.uid %} aria-current="true"{% endif %}>{{ bild(p) }}<span><strong>{{ p.name }}{{ kreuz(p) }}</strong>
+        {% if w.art == "ergaenzen" %}<small>{{ p.seit|seit }}{% if p.von %}, {{ p.von }}{% endif %}</small>
+        {% elif w.art == "geburtstage" %}<small>{{ ("--" ~ p.datum[5:])|datum }}{% if p.wird %}, wird {{ p.wird }}{% endif %}</small>
+        {% elif p|unterzeile %}<small>{{ p|unterzeile }}</small>{% endif %}</span></a></li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+    {% if not w.anzahl %}
+    <div class="leerstand">
+      {% if w.suche %}<p>Niemand passt zu „{{ w.suche }}“.</p><a href="/menschen">Alle zeigen</a>
+      {% elif w.art == "ergaenzen" %}<p>Alles ergänzt. Neue Kontakte vom Handy erscheinen hier.</p>
+      {% elif w.art == "geburtstage" %}<p>Noch keine Geburtstage eingetragen.</p>
+      {% elif w.kreis %}<p>In „{{ w.kreis }}“ ist noch niemand. Kreise vergibst du beim Bearbeiten einer Person.</p>
+      {% else %}<p>Noch niemand hier.</p><a class="knopf" href="/neu">Ersten Kontakt anlegen</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+<div class="detail" id="detail">
+  {% if k %}{% include "person.html" %}{% else %}
+  {{ erfolg(hinweis) }}
+  <div class="leerstand mittig">{{ ic("menschen") }}<p>Wähle links eine Person.</p></div>{% endif %}
+</div>
+{% endblock %}

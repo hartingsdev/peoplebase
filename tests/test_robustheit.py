@@ -175,7 +175,8 @@ def test_kontakte_mit_ungewoehnlicher_kennung_lassen_sich_im_browser_pflegen(ser
 
     pc.put("a1.vcf", vcard(uid), neu=True)
     with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as ich:
-        (adresse,) = re.findall(r'href="(/kontakt/[^"]+)"', ich.get("/anmelden").text)
+        ich.get("/anmelden")
+        (adresse,) = re.findall(r'href="(/kontakt/[^"]+)"', ich.get("/menschen").text)
         assert "Anna Muster" in ich.get(adresse).text
         angaben = formular(ich.get(adresse + "/bearbeiten").text) | {"notiz": "x"}
         assert ich.post(adresse + "/bearbeiten", data=angaben).status_code == 200

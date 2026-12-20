@@ -1,0 +1,10 @@
+@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"cv11","ss03"}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0}h1,h2,h3,p{margin:0}
+.ic{width:18px;height:18px;flex:none}
+.av{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;font-weight:600;font-size:13px;letter-spacing:-.01em;color:hsl(var(--h) 45% 28%);background:linear-gradient(145deg,hsl(var(--h) 75% 91%),hsl(var(--h) 60% 80%))}
+.av.s{width:28px;height:28px;font-size:11px}.av.l{width:56px;height:56px;font-size:19px}.av.xl{width:88px;height:88px;font-size:30px}
+:focus-visible{outline:2px solid var(--akz);outline-offset:2px}
+.wahl{position:fixed;z-index:99;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:4px;border-radius:12px;background:#18181bee;box-shadow:0 8px 30px #0004;backdrop-filter:blur(8px)}
+.wahl a{padding:7px 14px;border-radius:9px;color:#d4d4d8;text-decoration:none;font-weight:500;font-size:13px;white-space:nowrap}.wahl a[aria-current]{background:#fff;color:#18181b}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

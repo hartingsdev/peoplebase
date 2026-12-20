@@ -4,6 +4,7 @@
 
 Nur zum Ausprobieren: Der Test-Anmeldedienst lässt jeden hinein, deshalb nur über 127.0.0.1.
 Die Daten liegen in data/vorschau. Den Ordner löschen heißt: von vorn beginnen.
+Mit --beispiele kommen fehlende Beispielpersonen dazu.
 """
 
 import sys
@@ -26,35 +27,66 @@ from peoplebase.store import Store
 WER = "Beispiel"
 
 
+# Vorname, Nachname, Geschlecht, Geburtstag, Beruf, Woher, Kreise
+PERSONEN = (
+    ("Anna", "Muster", "w", "", "Tischlerin", "Chor in Aachen, seit 2014", ["Familie"]),
+    ("Ben", "Muster", "m", "--05-06", "", "Annas Sohn", ["Familie"]),
+    ("Cem", "Beispiel", "m", "2000-02-29", "Ingenieur", "Klettern, seit 2018", ["Freunde"]),
+    ("Dora", "Test", "w", "", "", "Nachbarin", []),
+    ("David", "Okonkwo", "m", "1983-03-03", "Arzt", "Über Anna", ["Familie"]),
+    ("Clara", "Muster", "w", "2019-08-17", "", "Annas Tochter", ["Familie"]),
+    ("Gisela", "Muster-Brandt", "w", "1957-01-11", "", "Annas Mutter", ["Familie"]),
+    ("Jonas", "Brandt", "m", "1988-05-22", "Fotograf", "Annas Bruder", ["Familie"]),
+    ("Greta", "Voss", "w", "1984-06-09", "Lehrerin", "Chor in Aachen", ["Freunde", "Chor"]),
+    ("Fatima", "Haddad", "w", "1986-12-30", "Architektin", "Studium", ["Freunde"]),
+    ("Oskar", "Reuter", "m", "1990-09-14", "", "Brettspielabend", ["Freunde"]),
+    ("Marek", "Novák", "m", "", "Teamleiter", "Arbeit, seit 2021", ["Arbeit"]),
+    ("Özlem", "Aydın", "w", "1992-11-06", "Entwicklerin", "Arbeit, Team Plattform", ["Arbeit"]),
+    ("Lena", "Fischer", "", "", "", "", []),
+    ("Tom", "Engel", "", "", "", "", []),
+)
+# Person, ist, von
+BEZIEHUNGEN = (
+    ("Ben", "kind", "Anna"),
+    ("Clara", "kind", "Anna"),
+    ("Ben", "kind", "David"),
+    ("Clara", "kind", "David"),
+    ("Ben", "geschwister", "Clara"),
+    ("David", "verheiratet", "Anna"),
+    ("Gisela", "elternteil", "Anna"),
+    ("Gisela", "elternteil", "Jonas"),
+    ("Jonas", "geschwister", "Anna"),
+    ("Cem", "bester_freund", "Anna"),
+    ("Greta", "freund", "Anna"),
+    ("Oskar", "freund", "Cem"),
+    ("Fatima", "freund", "Cem"),
+    ("Marek", "vorgesetzt", "Cem"),
+    ("Özlem", "kollege", "Cem"),
+)
+
+
 def beispiele(v: Verwaltung) -> None:
-    bald = date.today() + timedelta(days=9)
-    anna = v.anlegen(
-        {
-            "vorname": "Anna",
-            "nachname": "Muster",
-            "spitzname": "Anni",
-            "beruf": "Tischlerin",
-            "firma": "Beispiel GmbH",
-            "geburtstag": f"1961-{bald:%m-%d}",
-            "telefone": [
-                {"wert": "+49 241 5550101", "label": "Mobil"},
-                {"wert": "+49 241 5550102", "label": "Ferienhaus"},
-            ],
-            "emails": [{"wert": "anna@example.org", "label": "Privat"}],
-            "adressen": [{"strasse": "Musterweg 12", "plz": "52062", "ort": "Aachen", "label": "Privat"}],
-            "kennengelernt": "Chor in Aachen, seit 2014",
-            "notiz": "Mag Tee.",
-            "geschlecht": "w",
-        },
-        WER,
-    )
-    ben = v.anlegen({"vorname": "Ben", "nachname": "Muster", "geburtstag": "--05-06", "geschlecht": "m"}, WER)
-    cem = v.anlegen(
-        {"vorname": "Cem", "nachname": "Beispiel", "geburtstag": "2000-02-29", "geschlecht": "m"}, WER
-    )
-    v.anlegen({"vorname": "Dora", "nachname": "Test", "kennengelernt": "Nachbarin"}, WER)
-    v.beziehung_setzen(ben, "kind", anna, WER)
-    v.beziehung_setzen(cem, "freund", ben, WER)
+    """Legt an, wer noch fehlt. Vorhandene Personen bleiben, wie sie sind."""
+    uid = {k["vorname"]: k["uid"] for k in v.liste()}
+    for nummer, (vorname, nachname, geschlecht, geburtstag, beruf, woher, kreise) in enumerate(PERSONEN):
+        if vorname in uid:
+            continue
+        bald = date.today() + timedelta(days=9)
+        uid[vorname] = v.anlegen(
+            {
+                "vorname": vorname,
+                "nachname": nachname,
+                "geschlecht": geschlecht,
+                "geburtstag": f"1961-{bald:%m-%d}" if vorname == "Anna" else geburtstag,
+                "beruf": beruf,
+                "kennengelernt": woher,
+                "kreise": kreise,
+                "telefone": [{"wert": f"+49 241 55501{nummer:02}", "label": "Mobil"}],
+            },
+            WER,
+        )
+    for person, art, von in BEZIEHUNGEN:
+        v.beziehung_setzen(uid[person], art, uid[von], WER)
 
 
 def main() -> None:
@@ -65,7 +97,7 @@ def main() -> None:
     ordner = WURZEL / "data" / "vorschau"
     store = Store(ordner)
     dav = Dav(ordner, store)
-    if not store.verlauf():
+    if not store.verlauf() or "--beispiele" in sys.argv:
         beispiele(Verwaltung(dav, store))
     e = Einstellungen(
         origin="http://localhost:8000",

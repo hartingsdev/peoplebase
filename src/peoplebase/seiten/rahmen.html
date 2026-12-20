@@ -1,34 +1,48 @@
+{% from "teile.html" import ic, erfolg %}
 <!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f7d9dd" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#43263b" media="(prefers-color-scheme: dark)">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
 <title>{% block titel %}Peoplebase{% endblock %}</title>
 <link rel="icon" href="/statisch/zeichen.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/statisch/zeichen.png">
-<link rel="preload" href="/statisch/schrift/ysabeau-infant-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/statisch/schrift/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/statisch/stil.css">
+<script src="/statisch/app.js" defer></script>
 {% block skripte %}{% endblock %}
 </head>
-<body>
+<body class="{% block art %}{% endblock %}">
 <a class="sprung" href="#inhalt">Zum Inhalt</a>
-<header>
-  <a class="marke" href="/"><svg viewBox="0 0 20 28" width="20" height="28" aria-hidden="true"><path d="M3 2v24"/><circle cx="11" cy="10" r="7"/></svg>Peoplebase</a>
-  {% block navigation %}
-  <nav aria-label="Bereiche">
-    <a href="/verlauf"{% if (bereich|default("")) == "verlauf" %} aria-current="page"{% endif %}>Verlauf</a>
-    <a href="/zugaenge"{% if (bereich|default("")) == "zugaenge" %} aria-current="page"{% endif %}>Zugänge</a>
-  </nav>
-  {% endblock %}
-</header>
-<main id="inhalt">{% block inhalt %}{% endblock %}</main>
-{% block fuss %}
-<footer>
-  <a href="/export">Alle Daten exportieren</a>
-  <form method="post" action="/abmelden"><button class="leise">Abmelden</button></form>
-</footer>
+{% block navigation %}
+{% macro punkt(pfad, symbol, text, an, zahl=0, neu=False) %}
+<a class="punkt" href="{{ pfad }}"{% if an %} aria-current="page"{% endif %}>{{ ic(symbol) }}<span>{{ text }}{% if text == "Geräte" %}<i class="lang"> und KI</i>{% endif %}</span>{% if zahl %}<b{% if neu %} class="neu"{% endif %}>{{ zahl }}</b>{% endif %}</a>
+{% endmacro %}
+{% set art = w.art if w is defined else "" %}{% set kr = w.kreis if w is defined else "" %}
+<nav class="leiste" aria-label="Bereiche">
+  <a class="marke" href="/"><img src="/statisch/zeichen.svg" alt="" width="26" height="26"><span>Peoplebase</span></a>
+  <div class="haupt">
+    {{ punkt("/", "haus", "Heute", bereich == "heute") }}
+    {{ punkt("/menschen", "menschen", "Menschen", bereich == "menschen" and not art and not kr, leiste.alle) }}
+    {{ punkt("/netz", "netz", "Netz", bereich == "netz") }}
+  </div>
+  <div class="neben">
+    {{ punkt("/menschen?ansicht=ergaenzen", "eingang", "Zu ergänzen", art == "ergaenzen", leiste.offen, True) }}
+    {{ punkt("/menschen?ansicht=geburtstage", "kuchen", "Geburtstage", art == "geburtstage", leiste.geburtstage) }}
+    <p class="gruppe">Kreise</p>
+    {% for name, zahl in leiste.kreise %}
+    <a class="punkt" href="/menschen?{{ {"kreis": name}|urlencode }}"{% if kr == name and bereich == "menschen" %} aria-current="page"{% endif %}><i class="tupfer t{{ loop.index0 % 6 }}"></i><span>{{ name }}</span>{% if zahl %}<b>{{ zahl }}</b>{% endif %}</a>
+    {% endfor %}
+  </div>
+  <div class="unten">
+    {{ punkt("/verlauf", "verlauf", "Verlauf", bereich == "verlauf") }}
+    {{ punkt("/zugaenge", "schluessel", "Geräte", bereich == "zugaenge") }}
+  </div>
+</nav>
 {% endblock %}
+<main id="inhalt" tabindex="-1">{% block inhalt %}{% endblock %}</main>
+{% block ende %}{% endblock %}
 </body>
 </html>

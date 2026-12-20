@@ -134,7 +134,7 @@ def test_werkzeuge_sind_als_lesend_oder_aendernd_gekennzeichnet(server, schluess
             return {t.name: t.annotations.read_only_hint for t in (await client.list_tools()).tools}
 
     lesend = {name for name, nur_lesen in asyncio.run(los()).items() if nur_lesen}
-    assert lesend == {"kontakte_suchen", "kontakt_lesen", "geburtstage", "verlauf"}
+    assert lesend == {"kontakte_suchen", "kontakt_lesen", "geburtstage", "verlauf", "zu_ergaenzen"}
 
 
 # --- Anmeldung ---

@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS zusatz (
     uid TEXT PRIMARY KEY,
     kennengelernt TEXT NOT NULL DEFAULT '',
     geschlecht TEXT NOT NULL DEFAULT '' CHECK (geschlecht IN ('', 'm', 'w', 'd')),
-    verstorben INTEGER NOT NULL DEFAULT 0
+    verstorben INTEGER NOT NULL DEFAULT 0,
+    uebersprungen INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS beziehung (
     id INTEGER PRIMARY KEY,
@@ -59,7 +60,7 @@ def _hash(klartext: str) -> str:
     return hashlib.sha256(klartext.encode()).hexdigest()
 
 
-LEER = {"kennengelernt": "", "geschlecht": "", "verstorben": False}
+LEER = {"kennengelernt": "", "geschlecht": "", "verstorben": False, "uebersprungen": False}
 
 
 def als_json(wert) -> str:
@@ -72,6 +73,8 @@ class Store:
         self.datei = ordner / "peoplebase.sqlite"
         with self.db() as db:
             db.executescript(SCHEMA)
+            if "uebersprungen" not in {z["name"] for z in db.execute("PRAGMA table_info(zusatz)")}:
+                db.execute("ALTER TABLE zusatz ADD COLUMN uebersprungen INTEGER NOT NULL DEFAULT 0")
 
     @contextmanager
     def db(self):
@@ -150,7 +153,7 @@ class Store:
     def zusatz(self) -> dict[str, dict]:
         with self.db() as db:
             return {
-                z["uid"]: {f: bool(z[f]) if f == "verstorben" else z[f] for f in LEER}
+                z["uid"]: {f: type(leer)(z[f]) for f, leer in LEER.items()}
                 for z in db.execute("SELECT * FROM zusatz")
             }
 
@@ -160,8 +163,8 @@ class Store:
             return
         with self.db() as db:
             db.execute(
-                "INSERT OR REPLACE INTO zusatz (uid, kennengelernt, geschlecht, verstorben)"
-                " VALUES (:uid, :kennengelernt, :geschlecht, :verstorben)",
+                "INSERT OR REPLACE INTO zusatz (uid, kennengelernt, geschlecht, verstorben, uebersprungen)"
+                " VALUES (:uid, :kennengelernt, :geschlecht, :verstorben, :uebersprungen)",
                 {"uid": uid, **neu},
             )
             self._merken(db, wer, "zusatz", uid, als_json(alt), als_json(neu))
@@ -208,6 +211,16 @@ class Store:
                 dict(z)
                 for z in db.execute(f"SELECT * FROM verlauf {wo} ORDER BY id DESC LIMIT ?", [*werte, anzahl])
             ]
+
+    def angelegt(self) -> dict[str, dict]:
+        """Wann und von wem jeder Kontakt zuletzt angelegt wurde."""
+        with self.db() as db:
+            return {
+                z["uid"]: {"seit": z["zeit"], "von": z["wer"], "nummer": z["id"]}
+                for z in db.execute(
+                    "SELECT * FROM verlauf WHERE art = 'kontakt' AND vorher IS NULL ORDER BY id"
+                )
+            }
 
     def verlaufseintrag(self, nummer: int) -> dict | None:
         with self.db() as db:

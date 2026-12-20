@@ -1,15 +1,16 @@
 {% extends "rahmen.html" %}
 {% from "teile.html" import erfolg %}
-{% set bereich = "zugaenge" %}
-{% block titel %}Zugänge · Peoplebase{% endblock %}
+{% block art %}einzeln{% endblock %}
+{% block titel %}Geräte und KI · Peoplebase{% endblock %}
 {% block skripte %}<script src="/statisch/kopieren.js" defer></script>{% endblock %}
 {% macro wert(name, inhalt) %}
-<div><dt>{{ name }}</dt><dd><code>{{ inhalt }}</code><button type="button" class="leise" data-kopieren hidden>Kopieren</button></dd></div>
+<div><dt>{{ name }}</dt><dd><code>{{ inhalt }}</code><button type="button" class="zweit" data-kopieren hidden>Kopieren</button></dd></div>
 {% endmacro %}
 {% block inhalt %}
-<div class="kopf">
+<div class="seite schmal">
+<header class="seitenkopf">
   {{ erfolg(hinweis) }}
-  <h1>Zugänge</h1>
+  <h1>Geräte und KI</h1>
   <p>Damit gleichen dein Handy, eM Client und andere Programme ihre Daten mit Peoplebase ab. Jedes Gerät bekommt einen eigenen Zugang.</p>
   {% if neu %}
   <div class="schluessel" role="status">
@@ -24,33 +25,32 @@
     </dl>
   </div>
   {% endif %}
-</div>
+</header>
 
-<div class="blatt schmal">
 <section aria-labelledby="aktiv">
   <h2 id="aktiv">Aktive Zugänge</h2>
   {% if zugaenge %}
-  <ul class="zeilen">
+  <ul class="karte zeilen">
     {% for z in zugaenge %}
     <li><span><span class="name">{{ z.name }}</span> {{ {"dav": "App-Passwort", "api": "API-Schlüssel, lesen und ändern", "api-lesen": "API-Schlüssel, nur lesen"}[z.art] }}
       <small>Zuletzt benutzt: {{ z.zuletzt|zeitpunkt }}</small></span>
       <details>
-        <summary aria-label="Widerrufen: {{ z.name }}">Widerrufen</summary>
+        <summary class="zweit" aria-label="Widerrufen: {{ z.name }}">Widerrufen</summary>
         <form class="aufgeklappt" method="post" action="/zugaenge/{{ z.id }}/widerrufen">
           <p>{{ z.name }} kommt dann nicht mehr an deine Daten. Das lässt sich nicht zurücknehmen, du kannst aber jederzeit einen neuen Zugang anlegen.</p>
-          <button class="gefahr">{{ z.name }} widerrufen</button>
+          <button class="knopf rot">{{ z.name }} widerrufen</button>
         </form>
       </details></li>
     {% endfor %}
   </ul>
   {% else %}
-  <p>Noch keine. Lege unten den ersten an, zum Beispiel für dein Handy.</p>
+  <p class="karte leerstand">Noch keine. Lege unten den ersten an, zum Beispiel für dein Handy.</p>
   {% endif %}
 </section>
 
 <section aria-labelledby="neu">
   <h2 id="neu">Neuer Zugang</h2>
-  <form class="felder" method="post">
+  <form class="karte felder" method="post">
     <label>Name <input name="name" required maxlength="60" placeholder="zum Beispiel Handy" autocomplete="off"></label>
     <label>Wofür
       <select name="art">
@@ -58,7 +58,7 @@
         <option value="api">API-Schlüssel, lesen und ändern</option>
         <option value="api-lesen">API-Schlüssel, nur lesen</option>
       </select></label>
-    <button>Zugang anlegen</button>
+    <button class="knopf">Zugang anlegen</button>
   </form>
 </section>
 
@@ -67,5 +67,14 @@
   <p>Claude braucht keinen Schlüssel. Trage dort diese Adresse als Connector ein und melde dich an:</p>
   <dl>{{ wert("Adresse", origin ~ "/mcp") }}</dl>
 </section>
+
+<section aria-labelledby="daten">
+  <h2 id="daten">Deine Daten</h2>
+  <div class="karte reihe">
+    <p>Alle Kontakte, Beziehungen und Notizen als ZIP mit vCard und JSON.</p>
+    <a class="zweit" href="/export">Exportieren</a>
+  </div>
+</section>
+<form method="post" action="/abmelden"><button class="zweit">Abmelden</button></form>
 </div>
 {% endblock %}

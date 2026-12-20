@@ -32,12 +32,13 @@ def aus_kontakt(k: dict) -> dict:
         "telefone": k["telefone"],
         "emails": k["emails"],
         "adressen": k["adressen"],
+        "kreise": k["kreise"],
     }
 
 
 LEER = aus_kontakt(
     {**dict.fromkeys(TEXTE, ""), "geburtstag": "", "verstorben": False}
-    | {"telefone": [], "emails": [], "adressen": []}
+    | {"telefone": [], "emails": [], "adressen": [], "kreise": []}
 )
 
 
@@ -59,6 +60,7 @@ def aus_formular(f) -> dict:
         "telefone": zeilen("telefon", ("wert", "label")),
         "emails": zeilen("email", ("wert", "label")),
         "adressen": adressen,
+        "kreise": [w for w in (*f.getlist("kreise"), f.get("kreis_neu", "").strip()) if w],
     }
 
 
@@ -66,6 +68,17 @@ def felder(eingabe: dict) -> dict:
     """Die Eingabe als Felder für die Verwaltung."""
     rest = {f: w for f, w in eingabe.items() if f not in ("tag", "monat", "jahr")}
     return {**rest, "geburtstag": _geburtstag(eingabe["tag"], eingabe["monat"], eingabe["jahr"])}
+
+
+def einzeln(k: dict, feld: str, nr: str, wert: str) -> dict:
+    """Ein einzelner, direkt auf der Seite geänderter Wert als Feld für die Verwaltung."""
+    if feld in ("kennengelernt", "notiz", "beruf", "firma", "spitzname"):
+        return {feld: wert}
+    if feld not in ("telefone", "emails") or not nr.isdecimal() or int(nr) > len(k[feld]):
+        raise Ungueltig("Dieses Feld lässt sich hier nicht ändern.")
+    liste = [dict(e) for e in k[feld]] + [{"wert": "", "label": ""}]
+    liste[int(nr)]["wert"] = wert.strip()
+    return {feld: [e for e in liste if e["wert"]]}
 
 
 def _geburtstag(tag: str, monat: str, jahr: str) -> str:
