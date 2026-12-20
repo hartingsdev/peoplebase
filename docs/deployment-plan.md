@@ -6,7 +6,7 @@ The pattern is the one of Boardrobe: GitHub Actions builds an image for every ve
 
 ## Decided (20 December 2026)
 
-- **Address:** `contacts.hartings.cloud`, taken over from Monica. Both run on charlie, so it is a change of the route, not of DNS.
+- **Address:** `contacts.hartings.cloud`, taken over from Monica. Both run on charlie. Monica moves to an address of its own, `contacts1.hartings.cloud` (the exact name is still to be confirmed), and keeps running there.
 - **Order:** Boardrobe is live, so the registry, the sign-in and the backup are proven ways.
 - **Existing contacts:** Claude creates all contacts and relationships itself, completely. The user copies nothing. There is still no import in the software.
 
@@ -31,10 +31,10 @@ Still to do:
   - No published port, all capabilities dropped, memory limit 1 GB (measured, see [operations.md](operations.md#the-image)), `./data` owned by 10001.
   - Route without forward auth: devices and Claude sign in to the app itself.
   - Outgoing traffic only for the sign-in through Authentik (`peoplebase_egress`).
-- `app.env` holds `OIDC_CLIENT_SECRET` and `OIDC_SUBJECT`, both from `secrets/peoplebase.sops.json`. The app creates its session secret in the data folder. `MCP_OIDC_ISSUER` and `MCP_OIDC_CLIENT_ID` are not secret.
+- `app.env` holds `OIDC_CLIENT_SECRET` and `OIDC_SUBJECT`, both from `secrets/peoplebase.sops.json`. The ID is read from Authentik before the first start, as soon as the account exists. It stays the same as long as the slug and `sub_mode: hashed_user_id` don't change. The app creates its session secret in the data folder. `MCP_OIDC_ISSUER` and `MCP_OIDC_CLIENT_ID` are not secret.
 - Registry login: the existing `secrets/ghcr.sops.json`. Check that the token may read this package too.
 - Authentik blueprints: `peoplebase.yaml`, confidential client for the browser with `/login/callback`, and `peoplebase-agent.yaml`, public client `peoplebase-agent` with `https://claude.ai/api/mcp/auth_callback`. Both for a group with the user only, with the same signing key, the same subject mode and the scopes `openid`, `profile`, `offline_access`.
-- `peoplebase_domain` becomes `contacts.hartings.cloud`. Monica loses its route in the same change, but its containers, data and backup stay.
+- `peoplebase_domain` becomes `contacts.hartings.cloud`. In the same change Monica gets its new address: a DNS record, its domain and its `APP_URL`. Its containers, data and backup stay.
 - Backup job `peoplebase` with its own restic key. It stops the app for a moment, because the vCards and `peoplebase.sqlite` belong together.
 - Monitoring: the existing check `contacts` moves to `/healthz`, and the backup joins the list of expected jobs.
 
@@ -45,8 +45,8 @@ Each step that changes a server needs its own approval, with a dry run before. R
 1. Authentik on bravo: blueprints and client secret.
 2. Fresh backup of Monica. Claude reads the contacts from it: names, contact methods, addresses, birthdays, notes, how met, photos and relationships. They are stored only in a private folder outside all repositories and deleted after the acceptance.
 3. The user removes the Monica accounts from eM Client and DAVx5. Otherwise they would go on asking the same address with old access.
-4. charlie: Monica's route goes, Peoplebase starts deliberately empty (`peoplebase_empty=true`) at `contacts.hartings.cloud`.
-5. Sign in once without `OIDC_SUBJECT`. The page refuses and shows the ID. Put it into SOPS and deploy again.
+4. charlie: Monica moves to its new address, Peoplebase starts deliberately empty (`peoplebase_empty=true`) at `contacts.hartings.cloud`.
+5. Sign in with the user's account, then with another one or a wrong `OIDC_SUBJECT`: the app has to refuse.
 6. Trial with one made-up contact in eM Client and DAVx5 as in [device-trial.md](device-trial.md), then delete it. Check that Traefik passes `PROPFIND` and `REPORT` and that `/.well-known/carddav` leads to the address book.
 
 ## 4. Claude creates the contacts
@@ -67,4 +67,4 @@ Each step that changes a server needs its own approval, with a dry run before. R
 
 New version: take the line with tag and digest from the release on GitHub, change it in `compose.yml.j2`, back up, deploy. Going back means the previous line, plus the backup if the database version changed. Details are in [operations.md](operations.md#updating).
 
-Back to Monica: give it its route again. Its data is unchanged, but changes made in Peoplebase since then are not in it.
+Back to Monica: it still runs at its new address. To give it back the old one, swap the two addresses again. Its data is unchanged, but changes made in Peoplebase since then are not in it.
