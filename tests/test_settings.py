@@ -127,7 +127,7 @@ def test_one_choice_for_agents_with_or_without_editing(browser, store, may, kind
     browser.get_by_label("Valid for").select_option("until")
     until.fill(in_days(5))
     browser.get_by_role("button", name="Create access").click()
-    expect(browser.locator(".key h2")).to_have_text("Agent is ready")
+    expect(browser.locator(".key h3")).to_have_text("Agent is ready")
     assert [(k["kind"], k["valid_days"]) for k in store.list_keys()] == [(kind, 5)]
 
 
@@ -235,7 +235,7 @@ def test_circles_in_the_menu_can_be_folded(browser, service):  # noqa: F811
 def test_a_new_secret_is_shown_exactly_once_after_a_redirect(me, guest, store):
     for path, data in (("/settings", {"name": "Phone", "kind": "dav"}), ("/settings/access/1/renew", {})):
         response = me.post(path, data=data, follow_redirects=False)
-        assert (response.status_code, response.headers["location"]) == (303, "/settings")
+        assert (response.status_code, response.headers["location"]) == (303, "/settings#access-1")
         page = me.get("/settings").text
         secret = page.split("<code>")[1].split("</code>")[0]
         assert store.check_key(secret, "dav")
@@ -250,7 +250,7 @@ def test_a_new_secret_is_shown_exactly_once_after_a_redirect(me, guest, store):
 def test_reloading_after_renewing_keeps_the_new_secret(browser, store):  # noqa: F811
     store.create_key("Phone", "dav")
     browser.goto("/settings")
-    browser.locator("summary", has_text="Renew").click()
+    browser.locator("summary", has_text="New password").click()
     browser.locator("form[action$=renew] button").click()
     secret = browser.locator(".key code").first.text_content()
     browser.reload()
@@ -287,3 +287,26 @@ def test_the_version_is_at_the_bottom_but_not_public(me, guest):
 
 def test_without_a_client_for_agents_the_page_names_none(me):
     assert "Client ID" not in me.get("/settings").text
+
+
+def test_a_new_secret_appears_where_it_was_asked_for(browser, store):  # noqa: F811
+    for name in ("Phone", "Tablet", "Laptop"):
+        store.create_key(name, "dav")
+    browser.goto("/settings")
+    row = browser.locator(".rows li", has_text="Tablet")
+    row.locator("summary", has_text="New password").click()
+    row.get_by_role("button", name="Create new password").click()
+    expect(row.locator(".key")).to_contain_text("Tablet is ready")
+    expect(row.locator(".key")).to_be_in_viewport()
+    browser.locator(".add-access > summary").click()
+    browser.get_by_label("Name", exact=True).fill("Watch")
+    browser.get_by_role("button", name="Create access").click()
+    expect(browser.locator(".key")).to_have_count(1)
+    expect(browser.locator(".rows li", has_text="Watch").locator(".key")).to_be_in_viewport()
+
+
+def test_the_button_says_what_one_gets(me, store):
+    store.create_key("Phone", "dav")
+    store.create_key("Agent", "api")
+    page = me.get("/settings").text
+    assert "New password: Phone" in page and "New key: Agent" in page and "Renew" not in page

@@ -23,19 +23,6 @@
     <p class="choice"><button class="button" name="merge" value="yes">{{ t("Make one circle of the two") }}</button> <a class="secondary" href="/settings">{{ t("Cancel") }}</a></p>
   </form>
   {% endif %}
-  {% if new %}
-  <div class="key" role="status">
-    <h2>{{ t("{name} is ready", name=new.name) }}</h2>
-    <p>{% if new.kind == "dav" %}{{ t("The password is only shown now. Enter these details on your device straight away.") }}{% else %}{{ t("The key is only shown now. Enter these details in your app straight away.") }}{% endif %}</p>
-    <dl>
-      {% if new.kind == "dav" %}
-      {{ value(t("Password"), new.secret) }}{{ value(t("Address"), origin ~ "/dav/") }}{{ value(t("Username"), username) }}
-      {% else %}
-      {{ value(t("Key"), new.secret) }}{{ value(t("Address for AI apps"), origin ~ "/mcp") }}
-      {% endif %}
-    </dl>
-  </div>
-  {% endif %}
 </header>
 
 <section aria-labelledby="you">
@@ -83,15 +70,16 @@
     {% if devices %}
     <ul class="rows">
       {% for z in devices %}
-      <li><span><span class="name">{{ z.name }}</span> {{ kinds[z.kind] }}
+      {% set renew = t("New password") if z.kind == "dav" else t("New key") %}
+      <li id="access-{{ z.id }}"><span><span class="name">{{ z.name }}</span> {{ kinds[z.kind] }}
         <small>{{ t("Last used: {when}", when=z.last_used|timestamp) }}</small>
         {% if z.expires %}<small{% if z.days_left < 14 %} class="expiring"{% endif %}>{% set day = z.expires|local_day|format_date %}{% if z.expired %}{{ t("Expired on {date}", date=day) }}{% elif z.days_left < 14 %}{{ t("Valid until {date}, expires {when}", date=day, when=z.days_left|in_days) }}{% else %}{{ t("Valid until {date}", date=day) }}{% endif %}</small>{% endif %}</span>
         <details name="access-{{ z.id }}">
-          <summary class="secondary" aria-label="{{ t("Renew") }}: {{ z.name }}">{{ t("Renew") }}</summary>
+          <summary class="secondary" aria-label="{{ renew }}: {{ z.name }}">{{ renew }}</summary>
           <form class="unfolded" method="post" action="/settings/access/{{ z.id }}/renew">
-            <p>{% if z.kind == "dav" %}{{ t("{name} gets a new password. The old one stops working right away.", name=z.name) }}{% else %}{{ t("{name} gets a new key. The old one stops working right away.", name=z.name) }}{% endif %}</p>
+            <p>{% if z.kind == "dav" %}{{ t("If you need to set up {name} again, or somebody else may know the password. The old one stops working right away.", name=z.name) }}{% else %}{{ t("If you need to set up {name} again, or somebody else may know the key. The old one stops working right away.", name=z.name) }}{% endif %}</p>
             {{ validity(z.valid_days) }}
-            <button class="button">{{ t("Renew {name}", name=z.name) }}</button>
+            <button class="button">{% if z.kind == "dav" %}{{ t("Create new password") }}{% else %}{{ t("Create new key") }}{% endif %}</button>
           </form>
         </details>
         <details name="access-{{ z.id }}">
@@ -100,7 +88,20 @@
             <p>{{ t("{name} will no longer be able to reach your data. You can’t undo this, but you can always create new access.", name=z.name) }}</p>
             <button class="button danger">{{ t("Revoke {name}", name=z.name) }}</button>
           </form>
-        </details></li>
+        </details>
+        {% if new and new.id == z.id %}
+        <div class="key" role="status">
+          <h3>{{ t("{name} is ready", name=z.name) }}</h3>
+          <p>{% if z.kind == "dav" %}{{ t("The password is only shown now. Enter these details on your device straight away.") }}{% else %}{{ t("The key is only shown now. Enter these details in your app straight away.") }}{% endif %}</p>
+          <dl>
+            {% if z.kind == "dav" %}
+            {{ value(t("Password"), new.secret) }}{{ value(t("Address"), origin ~ "/dav/") }}{{ value(t("Username"), username) }}
+            {% else %}
+            {{ value(t("Key"), new.secret) }}{{ value(t("Address for AI apps"), origin ~ "/mcp") }}
+            {% endif %}
+          </dl>
+        </div>
+        {% endif %}</li>
       {% endfor %}
     </ul>
     {% endif %}

@@ -921,7 +921,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
                 fresh_secrets.pop(ticket, None)
         ticket = request.session["new_access"] = secrets.token_urlsafe()
         fresh_secrets[ticket] = (time.monotonic() + SECRET_SHOWN_WITHIN, new)
-        return redirect("/settings")
+        return redirect(f"/settings#access-{new['id']}")
 
     def fresh_secret(request) -> dict | None:
         until, new = fresh_secrets.pop(request.session.pop("new_access", ""), (0, None))
@@ -955,9 +955,8 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         if not name or f.get("kind") not in ("dav", "api", "api-read"):
             raise InvalidInput(t("Please enter a name."))
         kind = "api-read" if f["kind"] == "api" and f.get("may") != "edit" else f["kind"]
-        return show_secret(
-            request, {"name": name, "kind": kind, "secret": store.create_key(name, kind, valid_days(f))}
-        )
+        secret = store.create_key(name, kind, valid_days(f))
+        return show_secret(request, {"id": store.list_keys()[-1]["id"], "secret": secret})
 
     def set_circle(request, f):
         old, new = f["circle"], f.get("name", "")
@@ -981,7 +980,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         new = store.renew_key(request.path_params["number"], valid_days(f))
         if new is None:
             raise NotFound(t("That access doesn’t exist any more."))
-        return show_secret(request, new)
+        return show_secret(request, {"id": request.path_params["number"], "secret": new["secret"]})
 
     def revoke(request, _):
         store.revoke_key(request.path_params["number"])

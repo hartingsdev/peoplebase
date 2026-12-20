@@ -462,8 +462,6 @@
   "No end": "Unbegrenzt",
   "Phone or computer": "Handy oder Computer",
   "Please choose one of the offered periods.": "Wähle bitte einen der angebotenen Zeiträume.",
-  "Renew": "Erneuern",
-  "Renew {name}": "{name} erneuern",
   "Settings": "Einstellungen",
   "Signs you out in this browser only. Your devices keep syncing.": "Meldet dich nur in diesem Browser ab. Deine Geräte gleichen weiter ab.",
   "Syncs contacts and birthdays with an app password (CardDAV and CalDAV)": "Gleicht Kontakte und Geburtstage mit einem App-Passwort ab (CardDAV und CalDAV)",
@@ -472,8 +470,6 @@
   "Valid until {date}": "Gültig bis {date}",
   "Valid until {date}, expires {when}": "Gültig bis {date}, läuft {when} ab",
   "You’ll also see this note on your devices.": "Diese Notiz siehst du auch auf deinen Geräten.",
-  "{name} gets a new key. The old one stops working right away.": "{name} bekommt einen neuen Schlüssel. Der alte gilt sofort nicht mehr.",
-  "{name} gets a new password. The old one stops working right away.": "{name} bekommt ein neues Passwort. Das alte gilt sofort nicht mehr.",
   "{name} will also disappear from your devices. You can undo this from the history.": "{name} verschwindet auch von deinen Geräten. Über den Verlauf lässt sich das rückgängig machen.",
   "{n} people who are related or married to each other": "{n} Menschen, die miteinander verwandt oder verheiratet sind",
   "Open someone to connect them.": "Öffne jemanden, um ihn zu verbinden.",
@@ -639,5 +635,11 @@
   "That photo has too many pixels. Save it as a smaller JPEG.": "Dieses Foto hat zu viele Pixel. Speichere es als kleineres JPEG.",
   "If it has a field for a client ID, enter this one. Leave the secret empty.": "Gibt es dort ein Feld für eine Client-ID, trage diese ein. Das Secret bleibt leer.",
   "Client ID": "Client-ID",
-  "Signed in as {name}": "Angemeldet als {name}"
+  "Signed in as {name}": "Angemeldet als {name}",
+  "New password": "Neues Passwort",
+  "New key": "Neuer Schlüssel",
+  "Create new password": "Neues Passwort erzeugen",
+  "Create new key": "Neuen Schlüssel erzeugen",
+  "If you need to set up {name} again, or somebody else may know the password. The old one stops working right away.": "Falls du {name} neu einrichten musst oder jemand das Passwort kennen könnte. Das alte gilt dann sofort nicht mehr.",
+  "If you need to set up {name} again, or somebody else may know the key. The old one stops working right away.": "Falls du {name} neu einrichten musst oder jemand den Schlüssel kennen könnte. Der alte gilt dann sofort nicht mehr."
 }
