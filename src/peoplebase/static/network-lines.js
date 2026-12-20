@@ -8,10 +8,11 @@
 const RADIUS = 27;
 const CELL = 128; // Size of the squares in which people are looked up
 const COST = {
-  through: 1400, near: 30, role: 130, crossing: 110, tree: 130, hugging: 2.5, fan: 7, bend: 0.5, hook: 1.2, wiggle: 1.1, detour: 0.65,
+  through: 1400, near: 30, role: 130, crossing: 110, tree: 130, hugging: 2.5, fan: 12, tight: 30, bend: 0.5, hook: 1.2, wiggle: 1.1, detour: 0.65,
 };
 const CLEAR = 7; // Air between a line and a person it has nothing to do with
 const FAN = 24; // Degrees that lines leaving the same person should keep apart
+const TIGHT = 15; // With less than that they look like one line
 
 const round = (value) => Math.round(value * 10) / 10;
 const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
@@ -62,8 +63,8 @@ class Scene {
 }
 
 /** A heading is in the way like a name, only without a circle. */
-const addSign = (scene, id, { x, y, half }) =>
-  scene.addPerson(id, x, y - 16, { circle: 0, half, nameEnd: 20, roleHalf: 0, roleEnd: 20 }, []);
+const addSign = (scene, id, { x, y, half, label = false }) =>
+  scene.addPerson(id, x, y - 16, { circle: 0, half, nameEnd: 20, roleHalf: 0, roleEnd: 20, label }, []);
 
 /** Polylines as single strokes { x1, y1, x2, y2 }. Overlapping pieces are merged, so that crossing them counts once. */
 function strokesOf(polylines) {
@@ -291,7 +292,10 @@ function fanCost(scene, curve, a, b) {
   let cost = 0;
   for (const [id, end] of [[a, false], [b, true]]) {
     const angle = leavingAngle(curve.points, end);
-    const apart = (other) => { cost += COST.fan * Math.max(0, FAN - turnBetween(angle, other)); };
+    const apart = (other) => {
+      const turn = turnBetween(angle, other);
+      cost += COST.fan * Math.max(0, FAN - turn) + COST.tight * Math.max(0, TIGHT - turn);
+    };
     scene.people.get(id).directions.forEach(apart);
     for (const other of scene.curves) if (other !== curve) {
       if (other.a === id) apart(other.leaves);
@@ -396,8 +400,8 @@ function untangle(scene, edges, curves) {
 
 /**
  * Puts blocks on free places, so that the lines between them can be short and clear.
- * `blocks`: { people: [{ id, x, y, name }], strokes: polylines, sign: heading, family, group, first }, coordinates
- * within the block.
+ * `blocks`: { people: [{ id, x, y, name }], strokes: polylines, signs: headings, generations: { rows, left, right },
+ * family, group, first }, coordinates within the block. Blocks without generations keep off the rows of the others.
  * `edges`: [id, id] of the lines between blocks. `rowHeight`: distance between two generations.
  * `previous(id)`: the place [x, y] in the last picture or undefined. Known blocks stay unless moving pays off clearly.
  * `center`: whose block comes first, so that everyone else gathers around it.
@@ -422,20 +426,55 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
   });
   const total = all.reduce((n, b) => n + b.people.length, 0), large = total > 80, shapes = large ? FEW_SHAPES : MORE_SHAPES;
 
-  const offsets = [], far = Math.ceil(Math.sqrt(total) * 3) + 12;
-  for (let ix = -far; ix <= far; ix++)
-    for (let iy = -far; iy <= far; iy++) offsets.push([ix * stepX, iy * stepY, Math.hypot((ix * stepX) / stretch, iy * stepY)]);
-  offsets.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
+  // Trees move on a grid of half rows. Everyone else may also stand a quarter higher or lower.
+  const far = Math.ceil(Math.sqrt(total) * 3) + 12;
+  const grid = (perRow) => {
+    const offsets = [], step = (stepY * 2) / perRow, high = (far * perRow) / 2;
+    for (let ix = -far; ix <= far; ix++)
+      for (let iy = -high; iy <= high; iy++) offsets.push([ix * stepX, iy * step, Math.hypot((ix * stepX) / stretch, iy * step)]);
+    return offsets.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
+  };
+  const treeOffsets = grid(2), looseOffsets = grid(4);
+
+  // Within the width of a tree only the middle between two rows is clear enough, beside it a quarter off will do.
+  const LEVEL = { within: 0.45 * rowHeight, beside: 0.24 * rowHeight }, WITHIN = tall ? 130 : 95, BESIDE = 300;
+  const isTree = (block) => !!block.generations?.rows, trees = all.filter(isTree), loose = all.filter((b) => !isTree(b));
+  /** How far someone at x, y is from the middle between two generations, from 0 to 1 on a level with one. */
+  function levelness(x, y) {
+    let most = 0;
+    for (const tree of trees) {
+      if (!placed.has(tree) || outside(x - tree.dx, tree.generations.left, tree.generations.right) > BESIDE) continue;
+      for (const row of tree.generations.rows) most = Math.max(most, 1 - (2 * Math.abs(row.y + tree.dy - y)) / rowHeight);
+    }
+    return most;
+  }
+  /** Would someone of `block`, moved by dx, dy, look like part of a generation of `tree`, moved by tx, ty? */
+  const isLevel = (block, dx, dy, tree, tx, ty) => block.people.some((p) => {
+    const x = p.x + block.dx + dx - tree.dx - tx, y = p.y + block.dy + dy - tree.dy - ty, { rows, left, right } = tree.generations;
+    const away = outside(x, left, right), least = away < WITHIN ? LEVEL.within : away < BESIDE ? LEVEL.beside : 0;
+    return rows.some((row) => Math.abs(row.y - y) < least);
+  });
+  /** Does a person stand on the name of a generation, or would they after zooming out, when letters are largest? */
+  const covers = (x, y, label, lx, ly) => Math.abs(x - lx) < label.half + 50 && ly - 8 > y - 50 && ly - 8 < y + 95;
 
   /** May everyone of `group` stand there, moved by dx, dy? */
   function isFree(group, dx, dy) {
-    for (const block of group)
+    for (const block of group) {
+      if (isTree(block)) {
+        for (const other of loose) if (placed.has(other) && isLevel(other, 0, 0, block, dx, dy)) return false;
+      } else for (const tree of trees) if (placed.has(tree) && isLevel(block, dx, dy, tree, 0, 0)) return false;
+      for (const sign of block.signs) {
+        if (!sign.label) continue;
+        const x = sign.x + block.dx + dx, y = sign.y + block.dy + dy;
+        for (const p of scene.people.values()) if (home.has(p.id) && covers(p.x, p.y, sign, x, y)) return false;
+      }
       for (const { x, y, id } of block.people) {
         const px = x + block.dx + dx, py = y + block.dy + dy;
         for (let cx = Math.floor((px - 150) / CELL); cx <= Math.floor((px + 150) / CELL); cx++)
           for (let cy = Math.floor((py - 195) / CELL); cy <= Math.floor((py + 195) / CELL); cy++)
             for (const p of scene.cells.get(cx * 65536 + cy) ?? []) {
               const other = home.get(p.id);
+              if (p.room.label && covers(px, py, p.room, p.x, p.y + 16)) return false;
               if (!other || p.id === id) continue;
               const close = !block.family && !other.family && block.group === other.group;
               // The name of a family stands above it and needs more air.
@@ -445,6 +484,7 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
         for (const s of scene.strokes)
           if (Math.max(s.x1, s.x2) > px - 60 && Math.min(s.x1, s.x2) < px + 60 && Math.max(s.y1, s.y2) > py - 46 && Math.min(s.y1, s.y2) < py + 74) return false;
       }
+    }
     return true;
   }
 
@@ -456,7 +496,7 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
       for (const p of block.people) scene.addPerson(p.id, p.x + block.dx, p.y + block.dy, p.room, p.directions);
       block.laid = block.strokes.map((s) => ({ x1: s.x1 + block.dx, x2: s.x2 + block.dx, y1: s.y1 + block.dy, y2: s.y2 + block.dy }));
       if (block.laid.length) scene.strokes = scene.strokes.concat(block.laid);
-      if (block.sign) addSign(scene, block, { ...block.sign, x: block.sign.x + block.dx, y: block.sign.y + block.dy });
+      for (const sign of block.signs) addSign(scene, sign, { ...sign, x: sign.x + block.dx, y: sign.y + block.dy });
       placed.add(block);
     }
   }
@@ -464,7 +504,7 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
     for (const block of group) {
       for (const p of block.people) scene.removePerson(p.id);
       if (block.laid.length) scene.strokes = scene.strokes.filter((s) => !block.laid.includes(s));
-      if (block.sign) scene.removePerson(block);
+      for (const sign of block.signs) scene.removePerson(sign);
       placed.delete(block);
     }
   }
@@ -547,7 +587,8 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
     const aim = anchors.length
       ? { x: mean(anchors.map(([i, j]) => at(j).x - own.get(i).x)), y: mean(anchors.map(([i, j]) => at(j).y - own.get(i).y)) }
       : { x: -lead.dx, y: -lead.dy };
-    aim.y = Math.round((aim.y + lead.dy) / stepY) * stepY - lead.dy;
+    const tree = isTree(lead), grain = tree ? stepY : stepY / 2;
+    aim.y = Math.round((aim.y + lead.dy) / grain) * grain - lead.dy;
     // Who knows the same person in the same way stands together: all of Jan's colleagues.
     const alike = lead.family ? [] : [...placed].filter((b) => !b.family && b.group === lead.group && !inside.has(b)
       && b.edges.some((e) => anchors.some(([, k]) => k === e.a || k === e.b))).map((b) => ({ x: b.dx, y: b.dy }));
@@ -566,6 +607,9 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
       // The picture should fit on the screen, so it rather grows where there is room.
       cost += tall ? (y < top ? 260 : 0) : 3 * beyond(y, top, bottom);
       if ((tall || lead.family) && people.length) cost += 2 * (sizeWith(x, y) - sizeWith(left - lead.reach.left, top - lead.reach.top));
+      if (!tree) cost += 50 * levelness(x, y);
+      // Several friends in a straight row would look like a generation of their own.
+      if (!tree && trees.length) cost += 25 * loose.filter((b) => placed.has(b) && !inside.has(b) && Math.abs(b.dy - y) < 5 && Math.abs(b.dx - x) < BESIDE).length;
       if (lead.usual) cost += 2 * Math.hypot(x - lead.usual.dx, y - lead.usual.dy);
       if (alike.length) cost += 0.7 * Math.min(400, ...alike.map((p) => Math.hypot(p.x - x, p.y - y)));
       return cost;
@@ -577,7 +621,7 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
     let best = null, tried = 0;
     // Whoever had a place looks around there first.
     const start = lead.usual ? { x: lead.usual.dx - lead.dx, y: lead.usual.dy - lead.dy } : aim;
-    for (const [ox, oy, away] of offsets) {
+    for (const [ox, oy, away] of tree ? treeOffsets : looseOffsets) {
       if (best && (tried > tries || away > best.cost)) break;
       const dx = start.x + ox, dy = start.y + oy;
       if (!isFree(group, dx, dy)) continue;
@@ -604,7 +648,7 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
       block.usual = spot = { dx: there.x + x - ox - me.x, dy: there.y + y - oy - me.y };
       if (!isFree([block], spot.dx, spot.dy)) spot = null;
     }
-    spot ??= search([block], large ? 50 : 140).best;
+    spot ??= search([block], large ? 50 : 280).best;
     put([block], spot.dx, spot.dy);
     draw([block]);
   }
@@ -619,7 +663,7 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
       if (group.every((b) => b.edges.every((e) => group.includes(home.get(e.a)) && group.includes(home.get(e.b))))) continue;
       erase(group);
       lift(group);
-      const { best, worth } = search(group, large ? 30 : 90);
+      const { best, worth } = search(group, large ? 30 : 200);
       const now = worth(0, 0), gain = now - best.cost;
       const move = gain > (block.usual ? 250 : 8);
       put(group, move ? best.dx : 0, move ? best.dy : 0);

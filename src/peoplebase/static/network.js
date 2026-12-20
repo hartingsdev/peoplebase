@@ -39,12 +39,14 @@ const sentence = (a, kind, b, name = "short") =>
   text(data.kinds[kind].sentence, { a: data.nodes[a][name], b: data.nodes[b][name], relationship: labelOf(kind, a) });
 
 // The last picture is remembered so that a new relationship doesn't move everything.
-const storageKey = () => (narrow.matches ? "layout-2-narrow" : "layout-2-wide");
+const storageKey = () => (narrow.matches ? "layout-3-narrow" : "layout-3-wide");
 function savedLayout() {
   try { return JSON.parse(localStorage.getItem(storageKey())) ?? {}; } catch { return {}; }
 }
+// A marriage that is over is drawn like any other bond, not as a couple standing side by side.
+const asDrawn = (k) => (k.ended && (k.kind === "spouse" || k.kind === "partner") ? { ...k, kind: "ex" } : k);
 function layOut() {
-  layout = arrange(data.nodes, data.edges, { tall: narrow.matches, previous: savedLayout(), center: me() });
+  layout = arrange(data.nodes, data.edges.map(asDrawn), { tall: narrow.matches, previous: savedLayout(), center: me() });
   const places = data.nodes.map((k, i) => [k.slug, [layout.positions[i].x, layout.positions[i].y]]).filter((_, i) => isConnected(i));
   try { localStorage.setItem(storageKey(), JSON.stringify(Object.fromEntries(places))); } catch { /* then it isn't remembered */ }
 }
@@ -58,7 +60,7 @@ const layer = el("g"), background = el("g", { class: "background" }), spokeLayer
 layer.append(background, spokeLayer, people);
 canvas.append(layer);
 let spokes = []; // lines that move with the people: { a, b, el, bend }
-let familyNames = [];
+let familyNames = [], generationNames = [];
 
 const measure = document.createElement("canvas").getContext("2d");
 function shorten(name, width, font = "570 13px Inter, sans-serif") {
@@ -80,10 +82,28 @@ function familyName(group) {
   return text(data.texts.family, { name: names.length > 1 ? text(data.texts.and, { a: names[0], b: names[1] }) : names[0] });
 }
 
-/** The calm background of the whole network: family names and lines. */
+/** Every generation of a tree has a faint line. With the owner in the family it also says who stands there. */
+function generationsIn({ rows, left, right, label }) {
+  const lines = [];
+  for (const { y, level } of rows ?? []) {
+    const name = label && data.texts[`generation_${level}`];
+    if (name) {
+      const e = el("text", { class: "generation", x: label.x, y }, name);
+      measure.font = "600 12px Inter, sans-serif";
+      // At any zoom it stays within the room that the layout keeps free for it.
+      generationNames.push({ e, most: label.width / measure.measureText(name).width });
+    }
+    lines.push(el("path", { class: "generation-line", d: `M${left - R - 14} ${y}H${right + R + 14}` }));
+  }
+  return lines;
+}
+
+/** The calm background of the whole network: generations, family names and lines. */
 function drawBackground() {
   background.replaceChildren();
   familyNames = [];
+  generationNames = [];
+  const generationLines = layout.groups.flatMap(generationsIn);
   for (const group of layout.groups) {
     const name = group.family && familyName(group);
     if (!name) continue;
@@ -105,7 +125,7 @@ function drawBackground() {
     label.addEventListener("blur", () => { if (hovered?.group === group) hover(null); });
     familyNames.push(label);
   }
-  background.append(...layout.lines.map((l) => el("path", { d: l.d, class: `line ${l.kind} g${l.group}` })), ...familyNames);
+  background.append(...generationLines, ...generationNames.map((g) => g.e), ...layout.lines.map((l) => el("path", { d: l.d, class: `line ${l.kind} g${l.group}` })), ...familyNames);
 }
 
 function buildNodes() {
@@ -164,6 +184,7 @@ function updateLabels(force = false) {
     role.setAttribute("y", 16);
   }
   for (const f of familyNames) f.setAttribute("font-size", 13 * textScale);
+  for (const { e, most } of generationNames) e.setAttribute("font-size", 12 * Math.min(textScale, most));
   for (const part of plus.querySelectorAll(":scope > :not(.caption)")) part.setAttribute("transform", `scale(${circle})`);
   plus.lastChild.setAttribute("transform", `translate(0 ${R * circle + 6 + 12.5 * textScale}) scale(${textScale})`);
 }
@@ -247,7 +268,8 @@ function fitToView(positions, maxScale, even) {
   const f = freeArea();
   if (!positions.length) return { x: f.x + f.w / 2, y: f.y + f.h / 2, s: 1 };
   const xs = positions.map((o) => o.x), ys = positions.map((o) => o.y);
-  const [l, r] = balanced(Math.min(...xs) - 58, Math.max(...xs) + 58, "x");
+  const labels = whole ? layout.groups.flatMap((g) => (g.label ? [g.label.x - g.label.width] : [])) : [];
+  const [l, r] = balanced(Math.min(...xs.map((x) => x - 58), ...labels), Math.max(...xs) + 58, "x");
   let o, u, s = 1;
   function balanced(from, to, axis) {
     if (!even) return [from, to];

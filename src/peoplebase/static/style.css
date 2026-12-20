@@ -487,10 +487,12 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .line.pair { stroke-width: 3; }
 .line.thread { opacity: .5; }
 .background.muted .line, .background[data-only="0"] .line:not(.g0), .background[data-only="1"] .line:not(.g1), .background[data-only="2"] .line:not(.g2), .background[data-only="3"] .line:not(.g3) { opacity: .16; }
-.background:is([data-only="1"], [data-only="2"], [data-only="3"]) .family-name { opacity: .55; }
+.background:is([data-only="1"], [data-only="2"], [data-only="3"]) :is(.family-name, .generation) { opacity: .55; }
 #network .family-name { fill: var(--g0); font-weight: 620; pointer-events: auto; cursor: default; outline: 0; }
 #network .family-name:is(:hover, :focus-visible) { fill: #fff; }
-.background.away .family-name { visibility: hidden; }
+#network .generation { font-weight: 600; fill: #a9b3c6; text-anchor: end; dominant-baseline: central; }
+.generation-line { fill: none; stroke: #a9b3c6; stroke-width: 1; opacity: .16; vector-effect: non-scaling-stroke; }
+.background.away :is(.family-name, .generation, .generation-line) { visibility: hidden; }
 .spokes path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-opacity: .85; stroke-linecap: round; }
 .spokes .open { stroke: #93a3bf; stroke-opacity: .5; stroke-dasharray: 2 7; }
 #network .name { font-weight: 570; font-size: 13px; fill: #eef1f6; paint-order: stroke; stroke: #131822; stroke-width: 4.5px; stroke-linejoin: round; }

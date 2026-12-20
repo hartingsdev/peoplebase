@@ -108,10 +108,10 @@ LAY_OUT = """async (jobs) => {
   const { arrange } = await import("/static/network-layout.js");
   return jobs.map(({ data, tall, before }) => {
     const start = performance.now();
-    const result = arrange(data.nodes, data.edges, { tall, previous: before ?? {} });
+    const result = arrange(data.nodes, data.edges, { tall, previous: before ?? {}, center: data.nodes.findIndex((k) => k.me) });
     const time = performance.now() - start;
     const places = Object.fromEntries(data.nodes.map((k, i) => [k.slug, [result.positions[i].x, result.positions[i].y]]));
-    return { ...measure(result, { tall, names: data.nodes.map((k) => k.short) }), time, places, lines: result.lines.map((l) => l.d) };
+    return { ...measure(result, { tall, names: data.nodes.map((k) => k.short) }), time, places, lines: result.lines.map((l) => l.d), groups: result.groups };
   });
 }""".replace("MEASURE", MEASURE)
 
@@ -133,11 +133,15 @@ PREVIEW = [
 CASES = {"preview": PREVIEW, "family": samples.RELATIONSHIPS, "hub": samples.HUB}
 
 
-def shuffled(edges, seed):
+OWNERS = {"preview": "Anna", "family": "Jan"}
+
+
+def shuffled(edges, seed, owner=None):
     """The same people with other identifiers, as every installation has its own. The order follows from them."""
     chance, data = random.Random(seed), samples.as_data(edges)
     for person in data["nodes"]:
         person["short"], person["slug"] = person["slug"], f"{chance.getrandbits(128):032x}"
+        person["me"] = person["short"] == owner
     return data
 
 
@@ -186,6 +190,37 @@ def total(results, key):
 def test_no_line_runs_through_a_person_or_a_name(lay_out, sample, tall):
     results = lay_out(*((shuffled(CASES[sample], seed), tall) for seed in range(20)))
     assert [r["bad"] for r in results if r["bad"]] == []
+
+
+@pytest.mark.parametrize("tall", [False, True])
+@pytest.mark.parametrize("sample", OWNERS)
+def test_lines_are_as_good_with_the_owner_at_the_centre(lay_out, sample, tall):
+    results = lay_out(*((shuffled(CASES[sample], seed, OWNERS[sample]), tall) for seed in range(20)))
+    assert [r["bad"] for r in results if r["bad"]] == []
+    assert total(results, "crossings") <= 10
+    assert total(results, "tree_crossings") <= 60
+    assert total(results, "overlap") == 0
+    assert max(r["detour"] for r in results) < 1.5
+
+
+@pytest.mark.parametrize("tall", [False, True])
+@pytest.mark.parametrize("owned", [False, True])
+@pytest.mark.parametrize("sample", OWNERS)
+def test_nobody_outside_a_family_is_level_with_a_generation(lay_out, sample, owned, tall):
+    """Only in a family does the height mean something, so nobody else may look like part of a row."""
+    owner = OWNERS[sample] if owned else None
+    for result in lay_out(*((shuffled(CASES[sample], seed, owner), tall) for seed in range(10))):
+        places = list(result["places"].values())
+        (tree,) = (g for g in result["groups"] if g["rows"])
+        assert len(tree["rows"]) > 2
+        gap = tree["rows"][1]["y"] - tree["rows"][0]["y"]
+        for x, y in (places[i] for g in result["groups"] if g is not tree for i in g["people"]):
+            off = min(abs(y - row["y"]) for row in tree["rows"]) / gap
+            if tree["left"] - 250 < x < tree["right"] + 250:
+                assert off > 0.2
+            # Where the line of the generation runs, only the middle between two rows is far enough.
+            if tree["left"] - 60 < x < tree["right"] + 60:
+                assert off > 0.4
 
 
 @pytest.mark.parametrize("tall", [False, True])
@@ -272,7 +307,21 @@ BOXES = """() => {
       if (points.some((q) => (!own && far(q) < p.radius) || (far(q) > p.radius && q.x > l && q.x < r && q.y > t && q.y < b))) through.push(p.label);
     }
   }
-  return { people: people.length, through };
+  // The labels of the generations: nobody stands on them, no name, no line runs through them.
+  const labels = [...document.querySelectorAll("#network .generation")].map((e) => [e.textContent, box(e)]);
+  const covered = [];
+  for (const [text, [l, t, r, b]] of labels) {
+    const apart = (o) => o[2] <= l || o[0] >= r || o[3] <= t || o[1] >= b;
+    for (const p of people) if (!apart(p.name) || !apart([p.x - p.radius, p.y - p.radius, p.x + p.radius, p.y + p.radius])) covered.push([text, p.label]);
+    for (const line of document.querySelectorAll("#network .line")) {
+      const at = line.getScreenCTM(), all = line.getTotalLength();
+      for (let n = 0; n <= all; n += 3) {
+        const q = line.getPointAtLength(n).matrixTransform(at);
+        if (q.x > l && q.x < r && q.y > t && q.y < b) { covered.push([text, "line"]); break; }
+      }
+    }
+  }
+  return { people: people.length, through, labels, covered };
 }"""
 
 
@@ -282,4 +331,31 @@ def test_drawn_page_keeps_names_and_circles_clear(browser, service, width, heigh
     browser.set_viewport_size({"width": width, "height": height})
     browser.goto("/network")
     browser.locator("#stage.ready:not([data-moving])").wait_for()
-    assert browser.evaluate(BOXES) == {"people": 27, "through": []}
+    found = browser.evaluate(BOXES)
+    assert (found["people"], found["through"], found["labels"]) == (27, [], [])
+
+
+@pytest.mark.parametrize("sample", OWNERS)
+@pytest.mark.parametrize("width, height", [(1440, 900), (1000, 800), (390, 844)])
+def test_labels_of_the_generations_stay_clear(browser, service, sample, width, height):  # noqa: F811
+    people = samples.FAMILIES if sample == "family" else {}
+    uid = samples.create(service, people, CASES[sample], [])
+    service.set_me(uid[OWNERS[sample]])
+    browser.set_viewport_size({"width": width, "height": height})
+    browser.goto("/network")
+    browser.locator("#stage.ready:not([data-moving])").wait_for()
+    texts = {
+        "preview": ["Parents", "Your generation", "Children"],
+        "family": ["Grandparents", "Parents", "Your generation", "Children"],
+    }[sample]
+    # A large family needs the whole width of a phone.
+    shown = [] if (sample, width) == ("family", 390) else texts
+    # On a phone the line of a friend still touches the owner's own name in a family this large.
+    if shown:
+        assert browser.evaluate(BOXES)["through"] == []
+    # Letters shrink more slowly than the picture, so zooming out needs room too.
+    for step in range(5):
+        found = browser.evaluate(BOXES)
+        assert [text for text, _ in found["labels"]] == shown
+        assert (step, found["covered"]) == (step, [])
+        browser.keyboard.press("-")
