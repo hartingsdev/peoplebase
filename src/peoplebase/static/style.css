@@ -397,7 +397,16 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 :is(.steps, .key) dt { font-size: 13px; color: var(--text-2); }
 :is(.steps, .key) dd { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; overflow-wrap: anywhere; }
 .key dt { min-width: 96px; }
-.steps + p { color: var(--text-2); font-size: 13.5px; }
+.card > h3 { font-size: 15px; font-weight: 640; } .card > h3 ~ h3 { margin-top: 26px; }
+.card > h3 + p, .card > h3 + p ~ p, .agents p { color: var(--text-2); font-size: 13.5px; }
+.card > p + .steps { margin-top: 14px; }
+.agents { margin-top: 10px; border: 1px solid var(--line-2); border-radius: 12px; }
+.agents details { padding: 0 14px; } .agents details + details { border-top: 1px solid var(--line); } .agents details[open] { padding-bottom: 14px; }
+.agents summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; font-weight: 550; cursor: pointer; }
+.agents summary::after { content: "+"; color: var(--text-2); } .agents [open] > summary::after { content: "–"; }
+.key dl + p { margin-top: 16px; }
+.command { display: grid; justify-items: start; gap: 10px; margin-top: 8px; }
+.command pre { margin: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .add-access > summary { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 20px; color: var(--accent); font-weight: 570; }
 .rows + .add-access { border-top: 1px solid var(--line); }
 .add-access .fields { padding-top: 6px; }

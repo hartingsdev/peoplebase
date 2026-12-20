@@ -57,7 +57,7 @@ def test_the_browser_and_api_keys_work_as_before(me, server, store):
 def test_the_settings_name_the_client_for_agents(me, identity_provider):
     page = me.get("/settings").text
     assert f"<code>{identity_provider.agent_client_id}</code>" in page
-    assert "Leave the secret empty" in page
+    assert "Leave the secret empty" in page and "isn’t set up" not in page
 
 
 def test_both_settings_are_read():

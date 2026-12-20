@@ -102,7 +102,16 @@ def test_every_shown_text_comes_from_the_catalogue(me, service, store, monkeypat
     invented = {q: f"⟦{q.partition('|')[0]}⟧" for q in all_texts()}
     monkeypatch.setitem(i18n.CATALOGUES, "xx", invented)
     store.set_language("xx")
-    allowed = words(" ".join(OWN_WORDS)) | {"peoplebase", "english", "deutsch", "org", "https"}
+    allowed = words(" ".join(OWN_WORDS)) | {
+        "peoplebase",
+        "english",
+        "deutsch",
+        "org",
+        "https",
+        "claude",
+        "code",
+        "codex",
+    }
     for name, response in walkthrough(me, service, store).items():
         for text in shown_texts(response):
             rest = text
@@ -427,6 +436,7 @@ def test_texts_from_javascript_follow_the_language(server, service, store):
             page.goto(f"/network?person={anna}")
             expect(page.locator(".role:not(:empty)")).to_have_text(role)
             page.goto("/settings")
+            page.locator(".agents summary").first.click()
             button = page.locator("[data-copy]").first
             expect(button).to_have_text(copy)
             button.click()

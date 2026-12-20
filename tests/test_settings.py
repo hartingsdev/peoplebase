@@ -1,6 +1,7 @@
 """Settings: access for devices and agents, how long it is valid, and the menu that folds."""
 
 import base64
+import re
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -285,8 +286,42 @@ def test_the_version_is_at_the_bottom_but_not_public(me, guest):
         assert "1.2.3" not in guest.get(address, follow_redirects=False).text
 
 
-def test_without_a_client_for_agents_the_page_names_none(me):
-    assert "Client ID" not in me.get("/settings").text
+def test_without_a_client_for_agents_the_page_offers_only_keys(me):
+    page = me.get("/settings").text
+    assert "Client ID" not in page and "isn’t set up" in page and "claude mcp add" in page
+
+
+def test_a_new_key_is_ready_to_copy_for_every_agent(browser, server, store):  # noqa: F811
+    browser.goto("/settings")
+    agents = browser.locator("section[aria-labelledby=agents]")
+    agents.locator("summary", has_text="Claude Code").click()
+    expect(agents.locator("code", has_text="claude mcp add")).to_contain_text(
+        f'peoplebase {server}/mcp --header "Authorization: Bearer YOUR_KEY"'
+    )
+    store.create_key("Bot", "api")
+    browser.reload()
+    row = browser.locator(".rows li", has_text="Bot")
+    row.locator("summary", has_text="New key").click()
+    row.get_by_role("button", name="Create new key").click()
+    secret = row.locator(".key dd code").first.text_content()
+    assert store.check_key(secret, "api")
+    for agent, command in (
+        ("Claude Code", "claude mcp add"),
+        ("Codex", "codex mcp add"),
+        ("Others", re.compile("^http")),
+    ):
+        row.locator("summary", has_text=agent).click()
+        text = row.locator("pre code", has_text=command)
+        expect(text).to_be_visible()
+        expect(text).to_contain_text(secret)
+    assert "YOUR_KEY" in agents.inner_html() and secret not in agents.inner_html()
+    browser.reload()
+    assert secret not in browser.content()
+
+
+def test_a_device_gets_no_commands_for_agents(me):
+    page = me.post("/settings", data={"name": "Phone", "kind": "dav"}).text
+    assert page.count("claude mcp add") == 1  # only the one in the section about agents
 
 
 def test_a_new_secret_appears_where_it_was_asked_for(browser, store):  # noqa: F811
