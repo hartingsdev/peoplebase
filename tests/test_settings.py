@@ -346,3 +346,10 @@ def test_the_button_says_what_one_gets(me, store):
     store.create_key("Agent", "api")
     page = me.get("/settings").text
     assert "New password: Phone" in page and "New key: Agent" in page and "Renew" not in page
+
+
+def test_a_new_password_comes_with_the_setting_that_keeps_circles_on_android(me):
+    """With the default of DAVx5 every contact that is edited on the phone loses its circles."""
+    hint = "Groups are per-contact categories"
+    assert hint in me.post("/settings", data={"name": "Phone", "kind": "dav"}).text
+    assert hint not in me.post("/settings", data={"name": "Bot", "kind": "api"}).text
