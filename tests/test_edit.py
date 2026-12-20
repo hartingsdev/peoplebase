@@ -2,10 +2,13 @@
 
 import base64
 import io
+import re
 
 import pytest
 from helpers import ADDRESS_BOOK, field, read_form, vcard
 from PIL import Image
+from playwright.sync_api import expect
+from test_interface import browser  # noqa: F401
 
 FULL = vcard(
     "a1",
@@ -294,3 +297,113 @@ def test_address_fields_stand_in_reading_order(server, width):
         assert rows == sorted(rows)
         assert all(b["width"] >= 60 for b in boxes)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+# --- Saving without a change leaves the card alone ---
+
+ODD = {
+    "order of circles": ["CATEGORIES:Work,Zoo,Family"],
+    "comma in a circle": ["CATEGORIES:Friends\\, old,Work"],
+    "circles on two lines": ["CATEGORIES:Work", "CATEGORIES:Friends"],
+    "capitals in circles": ["CATEGORIES:work,FAMILY"],
+    "empty values": ["TEL;TYPE=CELL:", "EMAIL:", "ADR;TYPE=HOME:;;;;;;"],
+    "line breaks": ["TEL:+49\\n11", "TITLE:a\\nb", "ADR:;;S;Town\\nX;;;"],
+    "email addresses": ["EMAIL:anna@café.example", "EMAIL:Anna <anna@x.example>", "EMAIL:not an email"],
+    "websites": [
+        "URL;TYPE=WORK:https://a.example/x y",
+        "URL;TYPE=WORK:https://b.example",
+        "URL:https://c.example",
+    ],
+    "unreadable birthday": ["BDAY:1985"],
+}
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_saving_odd_cards_unchanged_in_the_browser(browser, pc, service):  # noqa: F811
+    for number, lines in enumerate(ODD.values()):
+        pc.put(f"o{number}.vcf", vcard(f"o{number}", "Odd", "Card", *lines), new=True)
+    before, entries = pc.contacts(), len(service.history())
+    for number in range(len(ODD)):
+        browser.goto(f"/contacts/o{number}/edit")
+        browser.locator(".save button").click()
+        expect(browser.locator("#person")).to_be_visible()
+    assert pc.contacts() == before and len(service.history()) == entries
+
+
+def test_circles_keep_their_order_and_new_ones_come_last(me, pc, service):
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "CATEGORIES:Work,Zoo,Family"), new=True)
+    f = read_form(me.get("/contacts/a1/edit").text)
+    f["circles"] = [c for c in f["circles"] if c != "Zoo"] + ["Friends"]
+    me.post("/contacts/a1/edit", data=f | {"new_circle": "Chess"})
+    assert service.contact("a1")["circles"] == ["Work", "Family", "Friends", "Chess"]
+
+
+def test_a_conflict_lists_only_what_differs(me, pc, service):
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "CATEGORIES:Work,Family", "TEL:"), new=True)
+    f = read_form(me.get("/contacts/a1/edit").text)
+    service.update("a1", {"job": "From Phone"}, None, "Phone")
+    page = me.post("/contacts/a1/edit", data=f | {"last_name": "New"}).text
+    assert re.findall(r"<dt>(.*?)</dt>", page) == ["Last name", "Job"]
+
+
+def test_editing_an_email_right_on_the_page_leaves_it_alone(browser, pc, service):  # noqa: F811
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "EMAIL:anna@café.example"), new=True)
+    before = len(service.history())
+    browser.goto("/contacts/a1")
+    button = browser.locator("[data-field=emails]").first
+    button.click()
+    browser.keyboard.press("Enter")
+    expect(button).to_be_focused()
+    assert len(service.history()) == before
+    button.click()
+    browser.keyboard.press("End")
+    browser.keyboard.type("x")
+    browser.keyboard.press("Enter")
+    expect(browser.locator("[data-field=emails]").first).to_have_text("anna@café.examplex")
+
+
+@pytest.mark.parametrize(
+    "entered, stored",
+    [
+        ("www.firm.example/à propos", "https://www.firm.example/à%20propos"),
+        ("firm.example:8080", "https://firm.example:8080"),
+        ("HTTPS://Firm.example", "https://Firm.example"),
+        ("http://intranet/a", "http://intranet/a"),
+        ("firm.example?a=1", "https://firm.example?a=1"),
+    ],
+)
+def test_web_addresses_of_the_company(me, anna, service, entered, stored):
+    path = anna + "/edit"
+    assert me.post(path, data=read_form(me.get(path).text) | {"work_url": entered}).status_code == 200
+    assert service.contact("a1")["contact_methods"] == [{"value": stored, "label": "Work"}]
+    assert read_form(me.get(path).text)["work_url"] == [stored]
+
+
+@pytest.mark.parametrize(
+    "entered",
+    [
+        "Firm website",
+        "Firm",
+        "info@firm.example",
+        "ftp://firm.example",
+        "https://",
+        "firm.example:x",
+        "http://a b",
+    ],
+)
+def test_what_is_not_a_web_address_is_an_error_at_the_website(me, anna, service, entered):
+    response = me.post(anna + "/edit", data=read_form(me.get(anna + "/edit").text) | {"work_url": entered})
+    assert response.status_code == 400 and "Website of the company:" in response.text
+    assert read_form(response.text)["work_url"] == [entered]
+    assert service.contact("a1")["contact_methods"] == []
+
+
+def test_removing_another_way_to_get_in_touch(browser, service):  # noqa: F811
+    methods = [{"value": "@a", "label": "Signal"}, {"value": "@b", "label": "Matrix"}]
+    uid = service.create({"first_name": "Anna", "contact_methods": methods}, "Test")
+    browser.goto(f"/contacts/{uid}/edit")
+    browser.locator("#contact-methods [data-remove]").first.click()
+    expect(browser.locator("[data-more=contact_method]")).to_be_focused()
+    browser.locator(".save button").click()
+    expect(browser.locator("#person")).to_be_visible()
+    assert service.contact(uid)["contact_methods"] == methods[1:]

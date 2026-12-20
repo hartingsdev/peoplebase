@@ -177,3 +177,46 @@ def test_adding_several_circles_while_creating(browser, service):  # noqa: F811
 
 def test_suggested_circles_are_only_in_the_form(service, me):
     assert "Neighbours" not in me.get("/").text
+
+
+# --- Moments I was in ---
+
+
+def test_i_stay_in_a_moment_that_is_saved_from_another_page(browser, service, people):  # noqa: F811
+    details = {"title": "Barbecue", "people": [people["Ada"], people["Bo"]]}
+    service.set_entry(people["Rob"], "moment", details, ACTOR)
+    service.set_me(people["Rob"])
+    browser.goto(f"/contacts/{people['Bo']}")
+    browser.locator(".moments .entry-row summary").click()
+    form = browser.locator(".moments .entry-row form.entry-form")
+    expect(form.locator(".people-picker")).not_to_contain_text("Rob")
+    form.locator("[name=title]").fill("Picnic")
+    form.locator("label", has_text="Ada X").click()
+    form.locator("button.button").click()
+    expect(browser.locator(".moments strong.title")).to_have_text("Picnic")
+    (moment,) = service.contact(people["Bo"])["entries"]["moment"]
+    assert moment["with"] == ["Rob X"]
+
+
+def test_my_moments_stay_visible(me, service, people):
+    service.set_entry(people["Rob"], "moment", {"title": "Barbecue"}, ACTOR)
+    service.set_me(people["Rob"])
+    page = me.get(f"/contacts/{people['Rob']}").text
+    moments = page.split('class="moments"')[1].split("</section>")[0]
+    assert "Barbecue" in moments and "/entries" in moments and "Add a moment" not in moments
+    assert "How you know each other" not in page
+
+
+def test_after_deleting_me_people_offers_to_add_me_again(me, service, people):
+    service.set_me(people["Rob"])
+    assert "Add yourself" not in me.get("/people").text
+    service.delete(people["Rob"], ACTOR)
+    assert "Add yourself" in me.get("/people").text
+
+
+def test_i_can_be_removed_from_a_moment_by_an_ai(service, people):
+    service.set_entry(people["Bo"], "moment", {"people": [people["Rob"]]}, ACTOR)
+    service.set_me(people["Rob"])
+    (moment,) = service.contact(people["Bo"])["entries"]["moment"]
+    service.set_entry(people["Bo"], "moment", {"people": []}, ACTOR, moment["id"], moment["version"])
+    assert service.contact(people["Rob"])["entries"]["moment"] == []

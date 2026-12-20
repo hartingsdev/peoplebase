@@ -231,3 +231,9 @@ def test_mutual_relationship_reads_right_in_the_history(service, anna, ben):
     service.set_relationship(anna, "friend", ben, ACTOR)
     text = service.history(anna)[0]["text"]
     assert text.startswith("Relationship added: ") and text.endswith(" (friends)") and " and " in text
+
+
+def test_no_longer_deceased_has_no_date_of_death(service):
+    uid = service.create({"first_name": "Anna", "death_date": "2020"}, "Test")
+    k = service.update(uid, {"deceased": False}, None, "Test")
+    assert (k["deceased"], k["death_date"]) == (False, "")

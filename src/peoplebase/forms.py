@@ -1,10 +1,12 @@
 """Translates between a contact and the edit form."""
 
+import re
 from itertools import zip_longest
+from urllib.parse import urlsplit
 
 from .dates import format_date
 from .entries import KINDS
-from .i18n import in_all_languages, t
+from .i18n import in_all_languages, q, t
 from .vcard import InvalidInput
 
 TEXT_FIELDS = (
@@ -22,6 +24,7 @@ TEXT_FIELDS = (
     "gender",
 )
 DATE_FIELDS = ("met_on", "death_date")
+MULTILINE = {"how_met", "food", "note", "street"}
 # The website of the company is one of the contact methods. The form shows it next to the company and
 # remembers its label and place, so that saving without a change changes nothing.
 WORK_URL = ("work_url", "work_url_label", "work_url_position")
@@ -39,7 +42,8 @@ def from_contact(k: dict) -> dict:
     return {
         **dict(zip(WORK_URL, (url["value"], url["label"], "" if work is None else str(work)), strict=True)),
         **{f: k[f] for f in TEXT_FIELDS},
-        **{f: format_date(k[f]) for f in DATE_FIELDS},
+        "met_on": format_date(k["met_on"]),
+        "death_date": format_date(k["death_date"]) if k["deceased"] else "",  # not shown otherwise
         "day": day.lstrip("0"),
         "month": month.lstrip("0"),
         "year": year,
@@ -89,16 +93,66 @@ def from_form(f) -> dict:
     }
 
 
-def fields(entered: dict) -> dict:
-    """The input as fields for the service."""
+def fields(entered: dict, stored_url: str = "") -> dict:
+    """The input as fields for the service. `stored_url` is the website of the company so far, it may be
+    something the form wouldn't accept."""
     rest = {f: w for f, w in entered.items() if f not in ("day", "month", "year", *WORK_URL)}
     if entered["work_url"]:
+        url = entered["work_url"] if entered["work_url"] == stored_url else _web_address(entered["work_url"])
         position = entered["work_url_position"]
         methods = list(entered["contact_methods"])
         at = int(position) if position.isdecimal() else len(methods)
-        methods.insert(at, {"value": entered["work_url"], "label": entered["work_url_label"] or t("Work")})
+        methods.insert(at, {"value": url, "label": entered["work_url_label"] or t("Work")})
         rest["contact_methods"] = methods
     return {**rest, "birthday": _birthday(entered["day"], entered["month"], entered["year"])}
+
+
+def changes(entered: dict, k: dict) -> dict:
+    """Only the fields that differ from what the form for `k` shows.
+
+    Not everything survives the way through a form: the order of the circles, empty values, line breaks
+    in a field with a single line. Whoever didn't change such a field must not change the contact."""
+    shown = from_contact(k)
+    new, old = fields(entered, shown["work_url"]), fields(shown, shown["work_url"])
+    changed = {f: w for f, w in new.items() if _as_submitted(f, w) != _as_submitted(f, old[f])}
+    if "circles" in changed:  # The ones that stay keep their order, new ones come last.
+        chosen = {_as_submitted("circle", c): c for c in new["circles"]}
+        kept = [c for c in k["circles"] if chosen.pop(_as_submitted("circle", c), None)]
+        changed["circles"] = kept + list(chosen.values())
+    return changed
+
+
+def _as_submitted(field: str, value):
+    """What a browser makes of a value, for comparing."""
+    if field == "circles":
+        return {_as_submitted("circle", c) for c in value}
+    if isinstance(value, list):
+        rows = [{part: _as_submitted(part, w) for part, w in row.items()} for row in value]
+        return [row for row in rows if any(w for part, w in row.items() if part != "label")]
+    if isinstance(value, str):
+        return re.sub(r"\r\n?|\n", "\n" if field in MULTILINE else "", value).strip()
+    return value
+
+
+def _web_address(text: str) -> str:
+    """`firm.example/about us` becomes `https://firm.example/about%20us`."""
+    given = re.match(r"(https?)://", text, re.IGNORECASE)
+    address = f"{given[1].lower() if given else 'https'}://{text[given.end() if given else 0 :]}"
+    try:
+        parts = urlsplit(address)
+        host, _ = parts.hostname or "", parts.port  # an impossible port is an error
+    except ValueError:
+        host = ""
+    # Without https:// it has to look like a domain, otherwise any word would be an address.
+    domain = given or ("@" not in parts.netloc and re.search(r"[^.]\.[^\W\d_][^.]+$", host)) if host else None
+    if not domain or re.search(r"\s", parts.netloc):
+        raise InvalidInput(
+            t(
+                "{field}: please enter a web address, for example https://example.org.",
+                field=t(q("Website of the company")),
+            )
+        )
+    return re.sub(r"\s", "%20", address)
 
 
 def entry(f) -> tuple[str, dict, int | None]:

@@ -426,8 +426,8 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .rows .name { display: block; font-weight: 600; text-decoration: none; }
 .rows a.name:hover { text-decoration: underline; }
 .rows small { display: block; color: var(--text-2); }
-.rows details[open] { flex-basis: 100%; order: 1; }
-.rows .unfolded { display: grid; justify-items: start; gap: 12px; margin-top: 12px; color: var(--text-2); }
+.rows details[open] { flex-basis: 100%; min-width: 0; order: 1; }
+.rows .unfolded { display: grid; justify-items: start; gap: 12px; margin-top: 12px; color: var(--text-2); overflow-wrap: anywhere; } .rows .unfolded .button { max-width: 100%; padding-block: 8px; white-space: normal; }
 .fields { display: grid; gap: 16px; padding: 20px; justify-items: start; }
 .fields label, .form label { display: grid; gap: 6px; width: 100%; font-weight: 550; align-content: start; }
 .key { margin-top: 20px; padding: 18px 20px; border: 1px solid var(--accent-line); border-radius: 16px; background: var(--accent-fill); }
@@ -648,7 +648,8 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
   .network-filter { width: 100%; margin: 0 -12px; padding: 0 12px; box-sizing: content-box; overflow-x: auto; scrollbar-width: none; }
   .network-filter button { padding: 0 13px; }
   .network-question { width: 100%; justify-content: space-between; } .network-question button { min-height: 44px; margin: -5px 0; }
-  .network-footer { inset: auto 12px 12px; flex-direction: row-reverse; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .network-footer { inset: auto 12px 12px; flex-wrap: wrap-reverse; align-items: flex-start; gap: 8px 10px; }
+  .network-footer .alone { order: -1; } .network-footer .zoom { margin-left: auto; }
   .as-list .network-list, .with-person .as-list .network-list { inset: 116px 0 0; } .as-list .alone { display: none; }
   .with-person .network-footer { display: none; }
   /* The person is a sheet at the bottom edge, small at first and large with the grip. */
