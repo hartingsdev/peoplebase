@@ -20,7 +20,13 @@ Die Tests starten die ganze Anwendung samt Anmeldedienst auf diesem Rechner und 
 uv run python scripts/vorschau.py
 ```
 
-Startet <http://localhost:8000> mit erfundenen Kontakten und einem Test-Anmeldedienst, der jeden hineinlässt. Nur auf diesem Rechner erreichbar.
+Startet <http://localhost:8000> mit erfundenen Kontakten und einem Test-Anmeldedienst, der jeden hineinlässt. Nur auf diesem Rechner erreichbar. `--sprache de` stellt die Vorschau auf Deutsch um, `--sprache en` auf Englisch.
+
+### Sprachen
+
+Es gibt eine Sprache für die ganze Installation. Vorgabe ist Englisch, umgestellt wird sie auf der Seite „Geräte und KI“. Die englischen Texte stehen im Code und in den Vorlagen als `t("…")` oder `q("…")`, jede weitere Sprache ist eine Datei in `src/peoplebase/sprachen`.
+
+Eine neue Sprache: `de.json` kopieren, zum Beispiel als `fr.json`, und die rechten Seiten übersetzen. Unter `English` steht, wie die Sprache sich selbst nennt. Mehr ist nicht nötig, der Umschalter zeigt sie dann an. `uv run pytest tests/test_sprache.py` meldet fehlende, überflüssige und falsch übersetzte Platzhalter.
 
 ## Betreiben
 
@@ -46,7 +52,7 @@ Im Anmeldedienst (Authentik) braucht der Client:
 | Wer | Adresse | Anmeldung |
 |---|---|---|
 | Browser | `<ORIGIN>` | OAuth |
-| eM Client, DAVx5 | `<ORIGIN>/dav/` | Benutzer `ich`, App-Passwort aus „Zugänge“ |
+| eM Client, DAVx5 | `<ORIGIN>/dav/` | Benutzer `ich`, App-Passwort aus „Geräte und KI“ |
 | Claude | `<ORIGIN>/mcp` | OAuth mit Client-ID und Geheimnis |
 | Andere KI-Programme | `<ORIGIN>/mcp` | API-Schlüssel als Bearer-Token |
 | Skripte | `<ORIGIN>/export` | API-Schlüssel als Bearer-Token |

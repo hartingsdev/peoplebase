@@ -282,3 +282,12 @@ def test_neue_angaben_im_formular(ich, verwaltung, anna):
         data=f | {"stand": verwaltung.kontakt(anna)["stand"], "todestag": "bald"},
     )
     assert antwort.status_code == 400 and formular(antwort.text)["todestag"] == ["bald"]
+
+
+def test_konflikt_nennt_den_namen_statt_der_kennung(ich, verwaltung, anna):
+    ben = verwaltung.anlegen({"vorname": "Ben"}, WER)
+    f = formular(ich.get(f"/kontakt/{anna}/bearbeiten").text)
+    verwaltung.aendern(anna, {"kennengelernt_ueber": ben}, None, "Handy")
+    antwort = ich.post(f"/kontakt/{anna}/bearbeiten", data=f)
+    warnung = antwort.text.split('role="alert"')[1].split("</dl>")[0]
+    assert antwort.status_code == 409 and "Ben" in warnung and ben not in warnung

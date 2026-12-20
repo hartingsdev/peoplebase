@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from . import sprache
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schluessel (
     id INTEGER PRIMARY KEY,
@@ -33,6 +35,7 @@ CREATE TABLE IF NOT EXISTS sitzung (
     sub TEXT NOT NULL,
     bis TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS einstellung (name TEXT PRIMARY KEY, wert TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS zusatz (uid TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS eintrag (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,6 +57,11 @@ CREATE TABLE IF NOT EXISTS beziehung (
     CHECK (a <> b)
 );
 """
+
+# So steht im Verlauf, wer etwas geändert hat, wenn es kein Gerät und kein Schlüssel war.
+# Übersetzt wird erst bei der Anzeige, vorhandene Einträge behalten diese Namen.
+WEBOBERFLAECHE = "Weboberfläche"
+KI = "KI (OAuth)"
 
 
 def jetzt() -> str:
@@ -96,6 +104,8 @@ class Store:
                         "INTEGER NOT NULL DEFAULT 0" if isinstance(leer, bool) else "TEXT NOT NULL DEFAULT ''"
                     )
                     db.execute(f"ALTER TABLE zusatz ADD COLUMN {spalte} {typ}")
+            gemerkt = db.execute("SELECT wert FROM einstellung WHERE name = 'sprache'").fetchone()
+        sprache.waehlen(gemerkt["wert"] if gemerkt else sprache.STANDARD)
 
     @contextmanager
     def db(self):
@@ -106,6 +116,11 @@ class Store:
                 yield db
         finally:
             db.close()
+
+    def sprache_setzen(self, kuerzel: str) -> None:
+        with self.db() as db:
+            db.execute("INSERT OR REPLACE INTO einstellung VALUES ('sprache', ?)", (kuerzel,))
+        sprache.waehlen(kuerzel)
 
     # --- Schlüssel ---
 

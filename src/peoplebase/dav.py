@@ -20,6 +20,7 @@ import radicale.config
 from radicale.pathutils import sanitize_path
 
 from . import vcard
+from .sprache import t
 from .store import Store
 
 BENUTZER = "ich"
@@ -159,7 +160,7 @@ class Dav:
         with self.sperre:
             vorhanden = self.karten().get(uid)
             if vorhanden is None:
-                raise Konflikt("Den Kontakt gibt es nicht mehr.")
+                raise Konflikt(t("That contact no longer exists."))
             self._intern("DELETE", vorhanden[0], "", wer, HTTP_IF_MATCH=etag)
 
     # --- Geburtstagskalender ---
@@ -256,9 +257,7 @@ class Dav:
     def _intern(self, methode: str, pfad: str, inhalt: str = "", wer: str = INTERN, **weitere) -> bytes:
         status, _, antwort = self._ausfuehren(self._anfrage(methode, pfad, inhalt, **weitere), wer)
         if status.startswith(("409", "412")):
-            raise Konflikt(
-                "Der Kontakt wurde inzwischen geändert. Bitte neu laden und noch einmal versuchen."
-            )
+            raise Konflikt(t("This contact has changed in the meantime. Please reload and try again."))
         if not status.startswith("2"):
             raise RuntimeError(f"{methode} {pfad}: {status}")
         return antwort
@@ -283,8 +282,8 @@ class Dav:
     def _einrichten(self) -> None:
         typen = (
             (f"/{BENUTZER}/", "", ""),
-            (BUCH, '<CR:addressbook xmlns:CR="urn:ietf:params:xml:ns:carddav"/>', "Kontakte"),
-            (KALENDER, '<C:calendar xmlns:C="urn:ietf:params:xml:ns:caldav"/>', "Geburtstage"),
+            (BUCH, '<CR:addressbook xmlns:CR="urn:ietf:params:xml:ns:carddav"/>', t("Contacts")),
+            (KALENDER, '<C:calendar xmlns:C="urn:ietf:params:xml:ns:caldav"/>', t("Birthdays")),
         )
         for pfad, typ, name in typen:
             if self._roh(self._anfrage("PROPFIND", pfad, HTTP_DEPTH="0"))[0].startswith("207"):
@@ -337,7 +336,7 @@ def _maskiert(text: str) -> str:
 
 
 def geburtstagstermin(uid: str, karte) -> str | None:
-    """Der Termin hängt nur vom Kontakt ab: gleicher Kontakt, gleicher Termin."""
+    """Der Termin hängt nur von Kontakt und Sprache ab: gleicher Kontakt, gleicher Termin."""
     wann = vcard.geburtstag(karte)
     if wann is None:
         return None
@@ -350,7 +349,7 @@ def geburtstagstermin(uid: str, karte) -> str | None:
         return None
     # Wer am 29. Februar Geburtstag hat, bekommt in anderen Jahren den 28.
     regel = "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" if (monat, tag) == (2, 29) else "FREQ=YEARLY"
-    titel = f"Geburtstag: {vcard.anzeigename(karte)}" + ("" if ohne_jahr else f" ({jahr})")
+    titel = t("Birthday: {name}", name=vcard.anzeigename(karte)) + ("" if ohne_jahr else f" ({jahr})")
     return "\r\n".join(
         [
             "BEGIN:VCALENDAR",

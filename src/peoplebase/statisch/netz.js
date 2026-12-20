@@ -31,7 +31,7 @@ const bezeichnung = (art, i) => {
   return namen[daten.knoten[i].geschlecht] ?? namen[""];
 };
 const satz = (a, art, b, name = "kurz") =>
-  text(daten.arten[art].satz, { a: daten.knoten[a][name], b: daten.knoten[b][name], art: bezeichnung(art, a) });
+  text(daten.arten[art].satz, { a: daten.knoten[a][name], b: daten.knoten[b][name], relationship: bezeichnung(art, a) });
 
 // Das letzte Bild bleibt gemerkt, damit eine neue Beziehung nicht alles verschiebt.
 const merkname = () => (schmal.matches ? "netz-schmal" : "netz-breit");
@@ -388,7 +388,7 @@ async function gehe(neu, { sofort = false, verlauf = true } = {}) {
   zeigen(sofort);
   if (!sofort) fokussieren();
   if (art === "person") {
-    $("#netzansage").textContent = text(daten.texte.verbindungen, { name: knoten[i].name, zahl: nachbarnVon(i, daten.kanten).length });
+    $("#netzansage").textContent = text(daten.texte.verbindungen, { name: knoten[i].name, n: nachbarnVon(i, daten.kanten).length });
     if ($("#netzinhalt #person")?.dataset.pfad !== knoten[i].pfad || neu.frisch) {
       const inhalt = await personHolen(knoten[i].pfad);
       if (nummer !== lauf) return;
@@ -528,7 +528,7 @@ function paarZeigen() {
   $("h2", paarkarte).textContent = text(t.und, { a: knoten[i].kurz, b: knoten[j].kurz });
   const dazwischen = (pfad ?? []).slice(1, -1).map((n) => knoten[n].kurz);
   const namen = dazwischen.length > 1 ? text(t.und, { a: dazwischen.slice(0, -1).join(", "), b: dazwischen.at(-1) }) : dazwischen[0];
-  $(".wie", paarkarte).textContent = !pfad ? t.nicht_verbunden : namen ? text(t.ueber, { namen }) : t.direkt;
+  $(".wie", paarkarte).textContent = !pfad ? t.nicht_verbunden : namen ? text(t.ueber, { names: namen }) : t.direkt;
   const schritte = (pfad ?? []).slice(1).map((b, n) => {
     const a = pfad[n], { kanten } = nachbarnVon(a, daten.kanten).find((p) => p.i === b);
     const saetze = kanten.map((k) => satz(a, k.a === a ? k.art : daten.arten[k.art].gegen, b));

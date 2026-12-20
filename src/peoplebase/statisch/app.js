@@ -2,6 +2,9 @@
 // Werte direkt ändern. Ohne JavaScript bleiben alle Links und Formulare benutzbar.
 const $ = (wahl, in_ = document) => in_.querySelector(wahl);
 const breit = () => innerWidth > 900;
+// Alle Texte kommen vom Server, in der eingestellten Sprache. Ohne Verbindung wirft fetch einen TypeError.
+const verstaendlich = (fehler) =>
+  fehler instanceof TypeError ? document.body.dataset.keineVerbindung : fehler.message;
 
 async function holen(adresse, kopf = {}) {
   const antwort = await fetch(adresse, { headers: kopf });
@@ -125,7 +128,7 @@ function bearbeiten(knopf) {
   if (!lang) eingabe.type = typ;
   eingabe.value = wert;
   eingabe.className = "eingabe";
-  eingabe.setAttribute("aria-label", knopf.ariaLabel.replace(/, ändern$/, ""));
+  eingabe.setAttribute("aria-label", knopf.dataset.name);
   eingabe.autocomplete = "off";
   knopf.replaceWith(eingabe);
   const anpassen = () => {
@@ -173,7 +176,7 @@ function bearbeiten(knopf) {
     } catch (fehler) {
       fertig = false;
       eingabe.readOnly = false;
-      melden(fehler instanceof TypeError ? "Keine Verbindung. Deine Eingabe steht noch hier." : fehler.message);
+      melden(verstaendlich(fehler));
     }
   };
   eingabe.addEventListener("input", anpassen);
@@ -223,8 +226,7 @@ document.addEventListener("submit", async (e) => {
     person.replaceWith($("#person", huelle));
   } catch (fehler) {
     knopf.disabled = false;
-    const meldung = fehler instanceof TypeError ? "Keine Verbindung. Deine Eingabe steht noch hier." : fehler.message;
-    const hinweis = Object.assign(document.createElement("p"), { className: "fehler", textContent: meldung });
+    const hinweis = Object.assign(document.createElement("p"), { className: "fehler", textContent: verstaendlich(fehler) });
     hinweis.setAttribute("role", "alert");
     knopf.before(hinweis);
   }

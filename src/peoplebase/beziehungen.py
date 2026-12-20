@@ -3,40 +3,67 @@
 Je Paar wird genau eine Richtung gespeichert, die andere ergibt sich daraus.
 """
 
+from .sprache import gross, q, t
+
 # art: (Gegenrichtung, Bezeichnung, männlich, weiblich)
 ARTEN = {
-    "elternteil": ("kind", "Elternteil", "Vater", "Mutter"),
-    "kind": ("elternteil", "Kind", "Sohn", "Tochter"),
-    "geschwister": ("geschwister", "Geschwister", "Bruder", "Schwester"),
-    "grosselternteil": ("enkelkind", "Großelternteil", "Großvater", "Großmutter"),
-    "enkelkind": ("grosselternteil", "Enkelkind", "Enkel", "Enkelin"),
-    "onkel_tante": ("neffe_nichte", "Onkel oder Tante", "Onkel", "Tante"),
-    "neffe_nichte": ("onkel_tante", "Neffe oder Nichte", "Neffe", "Nichte"),
-    "cousin": ("cousin", "Cousin oder Cousine", "Cousin", "Cousine"),
-    "stiefelternteil": ("stiefkind", "Stiefelternteil", "Stiefvater", "Stiefmutter"),
-    "stiefkind": ("stiefelternteil", "Stiefkind", "Stiefsohn", "Stieftochter"),
-    "pate": ("patenkind", "Pate oder Patin", "Pate", "Patin"),
-    "patenkind": ("pate", "Patenkind", "Patensohn", "Patentochter"),
-    "verheiratet": ("verheiratet", "Verheiratet", "Ehemann", "Ehefrau"),
-    "partner": ("partner", "In Partnerschaft", "Partner", "Partnerin"),
-    "date": ("date", "Date", "Date", "Date"),
-    "liebhaber": ("liebhaber", "Liebschaft", "Liebhaber", "Liebhaberin"),
-    "verliebt_in": ("geliebt_von", "Verliebt", "Verliebt", "Verliebt"),
-    "geliebt_von": ("verliebt_in", "Schwarm", "Schwarm", "Schwarm"),
-    "ex": ("ex", "Frühere Beziehung", "Ex-Partner", "Ex-Partnerin"),
-    "freund": ("freund", "Befreundet", "Freund", "Freundin"),
-    "bester_freund": ("bester_freund", "Eng befreundet", "Bester Freund", "Beste Freundin"),
-    "kollege": ("kollege", "Aus der Arbeit", "Kollege", "Kollegin"),
-    "vorgesetzt": ("unterstellt", "Vorgesetzt", "Chef", "Chefin"),
-    "unterstellt": ("vorgesetzt", "Unterstellt", "Mitarbeiter", "Mitarbeiterin"),
-    "mentor": ("mentee", "Mentor oder Mentorin", "Mentor", "Mentorin"),
-    "mentee": ("mentor", "Mentee", "Mentee", "Mentee"),
+    "elternteil": ("kind", q("parent"), q("father"), q("mother")),
+    "kind": ("elternteil", q("child"), q("son"), q("daughter")),
+    "geschwister": ("geschwister", q("sibling"), q("brother"), q("sister")),
+    "grosselternteil": ("enkelkind", q("grandparent"), q("grandfather"), q("grandmother")),
+    "enkelkind": ("grosselternteil", q("grandchild"), q("grandson"), q("granddaughter")),
+    "onkel_tante": ("neffe_nichte", q("uncle or aunt"), q("uncle"), q("aunt")),
+    "neffe_nichte": ("onkel_tante", q("nephew or niece"), q("nephew"), q("niece")),
+    "cousin": ("cousin", q("cousin"), q("cousin|male"), q("cousin|female")),
+    "stiefelternteil": ("stiefkind", q("step-parent"), q("stepfather"), q("stepmother")),
+    "stiefkind": ("stiefelternteil", q("stepchild"), q("stepson"), q("stepdaughter")),
+    "pate": ("patenkind", q("godparent"), q("godfather"), q("godmother")),
+    "patenkind": ("pate", q("godchild"), q("godson"), q("goddaughter")),
+    "verheiratet": ("verheiratet", q("spouse"), q("husband"), q("wife")),
+    "partner": ("partner", q("partner"), q("partner|male"), q("partner|female")),
+    "date": ("date", q("date"), q("date"), q("date")),
+    "liebhaber": ("liebhaber", q("lover"), q("lover|male"), q("lover|female")),
+    "verliebt_in": ("geliebt_von", q("admirer"), q("admirer"), q("admirer")),
+    "geliebt_von": ("verliebt_in", q("crush"), q("crush"), q("crush")),
+    "ex": ("ex", q("ex"), q("ex-partner|male"), q("ex-partner|female")),
+    "freund": ("freund", q("friend"), q("friend|male"), q("friend|female")),
+    "bester_freund": ("bester_freund", q("close friend"), q("best friend|male"), q("best friend|female")),
+    "kollege": ("kollege", q("colleague"), q("colleague|male"), q("colleague|female")),
+    "vorgesetzt": ("unterstellt", q("manager"), q("manager|male"), q("manager|female")),
+    "unterstellt": ("vorgesetzt", q("team member"), q("team member|male"), q("team member|female")),
+    "mentor": ("mentee", q("mentor"), q("mentor|male"), q("mentor|female")),
+    "mentee": ("mentor", q("mentee"), q("mentee"), q("mentee")),
+}
+# Was zwei gegenseitig Verbundene zusammen sind, für den Verlauf.
+PAARE = {
+    "geschwister": q("siblings"),
+    "cousin": q("cousins"),
+    "verheiratet": q("married"),
+    "partner": q("partners"),
+    "date": q("dating"),
+    "liebhaber": q("lovers"),
+    "ex": q("exes"),
+    "freund": q("friends"),
+    "bester_freund": q("close friends"),
+    "kollege": q("colleagues"),
 }
 
 
-def bezeichnung(art: str, geschlecht: str = "") -> str:
+def wort(art: str, geschlecht: str = "") -> str:
+    """Die Bezeichnung, wie sie mitten in einem Satz steht."""
     _, neutral, m, w = ARTEN[art]
-    return {"m": m, "w": w}.get(geschlecht, neutral)
+    return t({"m": m, "w": w}.get(geschlecht, neutral))
+
+
+def bezeichnung(art: str, geschlecht: str = "") -> str:
+    return gross(wort(art, geschlecht))
+
+
+def satz(a: str, art: str, b: str) -> str:
+    """Die Beziehung in Worten, mit den Namen der beiden."""
+    if art in PAARE:
+        return t("{a} and {b} ({relationship})", a=a, b=b, relationship=t(PAARE[art]))
+    return t("{a} is the {relationship} of {b}", a=a, b=b, relationship=t(ARTEN[art][1]))
 
 
 def gegenrichtung(art: str) -> str:

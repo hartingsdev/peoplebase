@@ -4,6 +4,7 @@ import io
 
 from PIL import Image, ImageOps
 
+from .sprache import t
 from .vcard import Ungueltig
 
 KANTE = 720
@@ -19,7 +20,7 @@ def verkleinern(bild: bytes) -> bytes:
             foto = foto.convert("RGBA")
             farbig.paste(foto, mask=foto.getchannel("A"))
     except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as fehler:
-        raise Ungueltig("Das ist kein lesbares Foto. Möglich sind JPEG, PNG und WebP.") from fehler
+        raise Ungueltig(t("That isn’t a readable photo. JPEG, PNG and WebP work.")) from fehler
     ziel = io.BytesIO()
     farbig.save(ziel, "JPEG", quality=85)
     return ziel.getvalue()

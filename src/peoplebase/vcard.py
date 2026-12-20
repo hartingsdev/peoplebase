@@ -7,7 +7,35 @@ from datetime import date
 import vobject
 from vobject.vcard import Address, Name, VCardBehavior, VCardTextBehavior
 
-OHNE_NAMEN = "Ohne Namen"
+from .sprache import q, t, ueberall
+
+BEZEICHNUNGEN = {
+    "vorname": q("First name"),
+    "zweiter_vorname": q("Middle name"),
+    "nachname": q("Last name"),
+    "spitzname": q("Nickname"),
+    "firma": q("Company"),
+    "beruf": q("Job"),
+    "geburtstag": q("Birthday"),
+    "telefone": q("Phone"),
+    "emails": q("Email"),
+    "adressen": q("Address"),
+    "kontaktwege": q("Contact methods"),
+    "kreise": q("Circles"),
+    "foto": q("Photo"),
+    "kennengelernt": q("How you met"),
+    "kennengelernt_am": q("Met on"),
+    "kennengelernt_ort": q("Met in"),
+    "kennengelernt_ueber": q("Met through"),
+    "essen": q("Food"),
+    "notiz": q("Note"),
+    "geschlecht": q("Gender"),
+    "verstorben": q("Deceased"),
+    "todestag": q("Date of death"),
+    "uebersprungen": q("Skipped"),
+}
+# Kann auch in gespeicherten Karten stehen, in der Sprache von damals.
+OHNE_NAMEN = q("No name")
 EINFACH = {"spitzname": "nickname", "beruf": "title", "firma": "org"}
 NAMEN = {"vorname": "given", "zweiter_vorname": "additional", "nachname": "family"}
 LISTEN = {"telefone": "tel", "emails": "email", "adressen": "adr"}
@@ -22,8 +50,18 @@ ADRESSE = {
 }
 FELDER = {*EINFACH, *NAMEN, *LISTEN, "geburtstag", "notiz", "kreise", "kontaktwege"}
 
-TYP_ZU_LABEL = {"cell": "Mobil", "mobile": "Mobil", "fax": "Fax", "home": "Privat", "work": "Arbeit"}
-LABEL_ZU_TYP = {"Mobil": "CELL", "Fax": "FAX", "Privat": "HOME", "Arbeit": "WORK"}
+# Der Reihe nach: Was zuerst passt, gilt.
+TYP_ZU_LABEL = {
+    "cell": q("Mobile"),
+    "mobile": q("Mobile"),
+    "fax": q("Fax"),
+    "home": q("Home"),
+    "work": q("Work"),
+}
+# Beim Einlesen zählen die Wörter aller Sprachen.
+LABEL_ZU_TYP = {
+    wort: typ.upper() for typ, label in TYP_ZU_LABEL.items() if typ != "mobile" for wort in ueberall(label)
+}
 
 BILDARTEN = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg", b"GIF8": "image/gif"}
 
@@ -67,11 +105,10 @@ def bereinigt(text: str, uid: str) -> str:
     if not _text(getattr(getattr(karte, "uid", None), "value", "")):
         karte.contents.pop("uid", None)
         karte.add("uid").value = uid
-    if anzeigename(karte) == OHNE_NAMEN:
+    if _ist_ohne_namen(bisher := _anzeigename(karte)):
         karte.contents.pop("fn", None)
-        karte.add("fn").value = (
-            _voller_name(karte) or _text(getattr(getattr(karte, "org", None), "value", "")) or OHNE_NAMEN
-        )
+        firma = _text(getattr(getattr(karte, "org", None), "value", ""))
+        karte.add("fn").value = _voller_name(karte) or firma or bisher or t(OHNE_NAMEN)
     nachher = UNZULAESSIG.sub("", karte.serialize())
     return text if nachher == vorher else nachher
 
@@ -83,7 +120,7 @@ def _text(wert) -> str:
     if isinstance(wert, bytes):
         wert = wert.decode(errors="replace")
     if isinstance(wert, (list, tuple)):
-        return " ".join(t for t in map(_text, wert) if t)
+        return " ".join(teil for teil in map(_text, wert) if teil)
     return UNZULAESSIG.sub("", str(wert or "")).strip()
 
 
@@ -107,14 +144,23 @@ def geburtstag(karte) -> str | None:
     return f"--{monat}-{tag}" if jahr == "--" else f"{jahr}-{monat}-{tag}"
 
 
+def _anzeigename(karte) -> str:
+    return _text(getattr(getattr(karte, "fn", None), "value", ""))
+
+
+def _ist_ohne_namen(name: str) -> bool:
+    return not name or name in ueberall(OHNE_NAMEN)
+
+
 def anzeigename(karte) -> str:
-    return _text(getattr(getattr(karte, "fn", None), "value", "")) or OHNE_NAMEN
+    name = _anzeigename(karte)
+    return t(OHNE_NAMEN) if _ist_ohne_namen(name) else name
 
 
 def _voller_name(karte) -> str:
     name = getattr(getattr(karte, "n", None), "value", None)
     teile = ("prefix", "given", "additional", "family", "suffix")
-    return " ".join(t for t in (_text(getattr(name, teil, "")) for teil in teile) if t)
+    return " ".join(text for teil in teile if (text := _text(getattr(name, teil, ""))))
 
 
 def _labelzeile(karte, zeile):
@@ -125,15 +171,29 @@ def _labelzeile(karte, zeile):
     return None
 
 
-def _label(karte, zeile) -> str:
+def _label_und_typ(karte, zeile) -> tuple[str, str | None]:
+    """Das Label, wie es angezeigt wird. Einen Typ haben nur die üblichen, sie heißen in jeder Sprache anders."""
     eigenes = _labelzeile(karte, zeile)
     if eigenes is not None:
         wert = _text(eigenes.value)
         apple = re.fullmatch(r"_\$!<(.*)>!\$_", wert)
-        name = apple[1] if apple else wert
-        return TYP_ZU_LABEL.get(name.lower(), name) if apple else name
-    typen = {t.lower() for wert in zeile.params.get("TYPE", []) for t in wert.split(",")}
-    return next((label for typ, label in TYP_ZU_LABEL.items() if typ in typen), "")
+        if not apple:
+            return wert, None
+        typen, sonst = {apple[1].lower()}, apple[1]
+    else:
+        typen, sonst = {w.lower() for wert in zeile.params.get("TYPE", []) for w in wert.split(",")}, ""
+    quelle = next((label for typ, label in TYP_ZU_LABEL.items() if typ in typen), None)
+    return (t(quelle), LABEL_ZU_TYP[quelle]) if quelle else (sonst, None)
+
+
+def _label(karte, zeile) -> str:
+    return _label_und_typ(karte, zeile)[0]
+
+
+def _hat_label(karte, zeile, label: str) -> bool:
+    """Ein übliches Label gilt in jeder Sprache als dasselbe. Eigene vergleicht der genaue Text."""
+    bisher, typ = _label_und_typ(karte, zeile)
+    return bisher == label or (typ is not None and LABEL_ZU_TYP.get(label) == typ)
 
 
 def _wert(zeile):
@@ -144,7 +204,7 @@ def _wert(zeile):
 
 def _notiz(karte) -> str:
     texte = (_text(z.value).replace("\r\n", "\n") for z in karte.contents.get("note", []))
-    return "\n".join(t for t in texte if t)
+    return "\n".join(text for text in texte if text)
 
 
 def _kreise(karte) -> list[str]:
@@ -194,7 +254,7 @@ def als_dict_sicher(text: str, uid: str) -> dict:
         log.exception("Der Kontakt %s ist nicht lesbar", uid)
         karte = vobject.vCard()
         karte.add("uid").value = uid
-        karte.add("fn").value = "Nicht lesbarer Kontakt"
+        karte.add("fn").value = t("Unreadable contact")
         return als_dict(karte)
 
 
@@ -223,7 +283,7 @@ def anwenden(text: str | None, felder: dict) -> str:
     else:
         karte = lesen(text)
     if unbekannt := felder.keys() - FELDER:
-        raise Ungueltig(f"Unbekannte Felder: {', '.join(sorted(unbekannt))}")
+        raise Ungueltig(t("Unknown fields: {fields}", fields=", ".join(sorted(unbekannt))))
 
     alte_firma = als_dict(karte)["firma"]
     for feld in EINFACH.keys() & felder.keys():
@@ -258,12 +318,14 @@ def foto_setzen(text: str, bild: bytes | None) -> str:
 
 
 def pruefen(feld: str, wert, mehrzeilig: bool = False) -> str:
+    """`feld` ist für die Meldung: der Name eines Feldes oder seine Beschriftung."""
+    name = t(BEZEICHNUNGEN.get(feld, feld))
     wert = str(wert or "").replace("\r\n", "\n").strip()
     if mehrzeilig:
         if UNZULAESSIG.search(wert):
-            raise Ungueltig(f"{feld}: Steuerzeichen sind nicht erlaubt.")
+            raise Ungueltig(t("{field}: control characters aren’t allowed.", field=name))
     elif UNZULAESSIG.search(wert) or any(ord(z) < 32 or ord(z) == 127 for z in wert):
-        raise Ungueltig(f"{feld}: Zeilenumbrüche und Steuerzeichen sind nicht erlaubt.")
+        raise Ungueltig(t("{field}: line breaks and control characters aren’t allowed.", field=name))
     return wert
 
 
@@ -281,11 +343,11 @@ def _name_setzen(karte, teile: dict, alte_firma: str) -> None:
     vorher = als_dict(karte)
     nachher = {f: teile.get(f, vorher[f]) for f in NAMEN}
     neuer_name = any(nachher[f] != vorher[f] for f in NAMEN)
-    hiess_wie_firma = vorher["name"] in (OHNE_NAMEN, alte_firma) and not any(nachher.values())
-    if not neuer_name and not hiess_wie_firma and vorher["name"] != OHNE_NAMEN:
+    hiess_wie_firma = vorher["name"] in (t(OHNE_NAMEN), alte_firma) and not any(nachher.values())
+    if not neuer_name and not hiess_wie_firma and vorher["name"] != t(OHNE_NAMEN):
         return
     if not any(nachher.values()) and not vorher["firma"]:
-        raise Ungueltig("Ein Kontakt braucht einen Namen oder eine Firma.")
+        raise Ungueltig(t("A contact needs a name or a company."))
     if not hasattr(karte, "n"):
         karte.add("n").value = Name()
     for feld, teil in NAMEN.items():
@@ -295,12 +357,20 @@ def _name_setzen(karte, teile: dict, alte_firma: str) -> None:
     (getattr(karte, "fn", None) or karte.add("fn")).value = anzeige
 
 
+def _ist_kontaktweg(karte, zeile, wert: str, label: str) -> bool:
+    weg = _kontaktweg(karte, zeile)
+    if weg["wert"] != wert:
+        return False
+    # Nur wenn das Label der Zeile angezeigt wird, kann es in einer anderen Sprache gemeint sein.
+    return weg["label"] == label or (weg["label"] == _label(karte, zeile) and _hat_label(karte, zeile, label))
+
+
 def _kontaktwege_setzen(karte, wege) -> None:
     """Webadressen werden zu URL, alles andere zu IMPP mit dem Namen des Dienstes."""
     uebrig = karte.contents.pop("url", []) + karte.contents.pop("impp", [])
     for eintrag in wege:
         wert, label = _eintrag("kontaktwege", eintrag)
-        zeile = next((z for z in uebrig if _kontaktweg(karte, z) == {"wert": wert, "label": label}), None)
+        zeile = next((z for z in uebrig if _ist_kontaktweg(karte, z, wert, label)), None)
         if zeile is not None:
             uebrig.remove(zeile)
             karte.contents.setdefault(zeile.name.lower(), []).append(zeile)
@@ -309,7 +379,9 @@ def _kontaktwege_setzen(karte, wege) -> None:
             wert = "https://" + wert
         ist_adresse = re.match(r"https?://\S+$", wert)
         if not ist_adresse and not re.fullmatch(r"[^\";:,]+", label):
-            raise Ungueltig("Kontaktweg: Schreib unter „Art“ den Namen des Dienstes, zum Beispiel Signal.")
+            raise Ungueltig(
+                t("Contact methods: put the name of the service under “Type”, for example Signal.")
+            )
         zeile = karte.add("url" if ist_adresse else "impp")
         zeile.encoded = True  # wird unverändert ausgegeben
         if ist_adresse:
@@ -343,7 +415,7 @@ def _geburtstag_setzen(karte, wert: str) -> None:
             if jahr != "-" and int(jahr) not in JAHRE:
                 raise ValueError
         except (AttributeError, ValueError):
-            raise Ungueltig("geburtstag: Erwartet wird JJJJ-MM-TT, ohne Jahr --MM-TT.") from None
+            raise Ungueltig(t("Birthday: use YYYY-MM-DD, or --MM-DD without a year.")) from None
     karte.contents.pop("bday", None)
     if not wert:
         return
@@ -367,7 +439,7 @@ def _liste_setzen(karte, feld: str, eintraege) -> None:
         else:
             zeile = karte.add(art)
             zeile.value = Address(**{ADRESSE[f]: w for f, w in wert.items()}) if art == "adr" else wert
-        if _label(karte, zeile) != label:
+        if not _hat_label(karte, zeile, label):
             _label_setzen(karte, zeile, label)
         neu.append(zeile)
     for zeile in uebrig:
@@ -381,11 +453,17 @@ def _liste_setzen(karte, feld: str, eintraege) -> None:
 def _eintrag(feld: str, eintrag: dict):
     erlaubt = {"label", *(ADRESSE if feld == "adressen" else ("wert",))}
     if not isinstance(eintrag, dict) or eintrag.keys() - erlaubt:
-        raise Ungueltig(f"{feld}: Erlaubt sind nur {', '.join(sorted(erlaubt))}.")
+        raise Ungueltig(
+            t(
+                "{field}: only {fields} are allowed.",
+                field=t(BEZEICHNUNGEN[feld]),
+                fields=", ".join(sorted(erlaubt)),
+            )
+        )
     teile = {k: pruefen(feld, eintrag.get(k), k == "strasse") for k in erlaubt}
     label = teile.pop("label")
     if not any(teile.values()):
-        raise Ungueltig(f"{feld}: Ein Eintrag ist leer.")
+        raise Ungueltig(t("{field}: one entry is empty.", field=t(BEZEICHNUNGEN[feld])))
     return ({f: teile[f] for f in ADRESSE} if feld == "adressen" else teile["wert"]), label
 
 
@@ -400,7 +478,7 @@ def _label_entfernen(karte, zeile) -> None:
 def _label_setzen(karte, zeile, label: str) -> None:
     _label_entfernen(karte, zeile)
     rest = [
-        t for wert in zeile.params.get("TYPE", []) for t in wert.split(",") if t.lower() not in TYP_ZU_LABEL
+        w for wert in zeile.params.get("TYPE", []) for w in wert.split(",") if w.lower() not in TYP_ZU_LABEL
     ]
     if label in LABEL_ZU_TYP:
         rest.append(LABEL_ZU_TYP[label])

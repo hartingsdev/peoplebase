@@ -1,26 +1,26 @@
 {% extends "rahmen.html" %}
 {% from "teile.html" import erfolg %}
 {% block art %}einzeln{% endblock %}
-{% block titel %}Geräte und KI · Peoplebase{% endblock %}
+{% block titel %}{{ t("Devices and AI") }} · Peoplebase{% endblock %}
 {% block skripte %}<script src="/statisch/kopieren.js" defer></script>{% endblock %}
 {% macro wert(name, inhalt) %}
-<div><dt>{{ name }}</dt><dd><code>{{ inhalt }}</code><button type="button" class="zweit" data-kopieren hidden>Kopieren</button></dd></div>
+<div><dt>{{ name }}</dt><dd><code>{{ inhalt }}</code><button type="button" class="zweit" data-kopieren data-kopiert="{{ t("Copied") }}" hidden>{{ t("Copy") }}</button></dd></div>
 {% endmacro %}
 {% block inhalt %}
 <div class="seite schmal">
 <header class="seitenkopf">
   {{ erfolg(hinweis) }}
-  <h1>Geräte und KI</h1>
-  <p>Damit gleichen dein Handy, eM Client und andere Programme ihre Daten mit Peoplebase ab. Jedes Gerät bekommt einen eigenen Zugang.</p>
+  <h1>{{ t("Devices and AI") }}</h1>
+  <p>{{ t("This is how your phone, eM Client and other apps sync with Peoplebase. Each device gets its own access.") }}</p>
   {% if neu %}
   <div class="schluessel" role="status">
-    <h2>{{ neu.name }} ist angelegt</h2>
-    <p>{% if neu.art == "dav" %}Das Passwort{% else %}Der Schlüssel{% endif %} wird nur jetzt angezeigt. Trage die Angaben gleich ein.</p>
+    <h2>{{ t("{name} is ready", name=neu.name) }}</h2>
+    <p>{% if neu.art == "dav" %}{{ t("The password is only shown now. Enter these details on your device straight away.") }}{% else %}{{ t("The key is only shown now. Enter these details in your app straight away.") }}{% endif %}</p>
     <dl>
       {% if neu.art == "dav" %}
-      {{ wert("Passwort", neu.klartext) }}{{ wert("Adresse", origin ~ "/dav/") }}{{ wert("Benutzername", benutzer) }}
+      {{ wert(t("Password"), neu.klartext) }}{{ wert(t("Address"), origin ~ "/dav/") }}{{ wert(t("Username"), benutzer) }}
       {% else %}
-      {{ wert("Schlüssel", neu.klartext) }}{{ wert("Adresse für KI-Programme", origin ~ "/mcp") }}
+      {{ wert(t("Key"), neu.klartext) }}{{ wert(t("Address for AI apps"), origin ~ "/mcp") }}
       {% endif %}
     </dl>
   </div>
@@ -28,53 +28,61 @@
 </header>
 
 <section aria-labelledby="aktiv">
-  <h2 id="aktiv">Aktive Zugänge</h2>
+  <h2 id="aktiv">{{ t("Connected devices and apps") }}</h2>
   {% if zugaenge %}
   <ul class="karte zeilen">
     {% for z in zugaenge %}
-    <li><span><span class="name">{{ z.name }}</span> {{ {"dav": "App-Passwort", "api": "API-Schlüssel, lesen und ändern", "api-lesen": "API-Schlüssel, nur lesen"}[z.art] }}
-      <small>Zuletzt benutzt: {{ z.zuletzt|zeitpunkt }}</small></span>
+    <li><span><span class="name">{{ z.name }}</span> {{ {"dav": t("App password"), "api": t("API key, read and edit"), "api-lesen": t("API key, read only")}[z.art] }}
+      <small>{{ t("Last used: {when}", when=z.zuletzt|zeitpunkt) }}</small></span>
       <details>
-        <summary class="zweit" aria-label="Widerrufen: {{ z.name }}">Widerrufen</summary>
+        <summary class="zweit" aria-label="{{ t("Revoke") }}: {{ z.name }}">{{ t("Revoke") }}</summary>
         <form class="aufgeklappt" method="post" action="/zugaenge/{{ z.id }}/widerrufen">
-          <p>{{ z.name }} kommt dann nicht mehr an deine Daten. Das lässt sich nicht zurücknehmen, du kannst aber jederzeit einen neuen Zugang anlegen.</p>
-          <button class="knopf rot">{{ z.name }} widerrufen</button>
+          <p>{{ t("{name} will no longer be able to reach your data. You can’t undo this, but you can always create new access.", name=z.name) }}</p>
+          <button class="knopf rot">{{ t("Revoke {name}", name=z.name) }}</button>
         </form>
       </details></li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="karte leerstand">Noch keine. Lege unten den ersten an, zum Beispiel für dein Handy.</p>
+  <p class="karte leerstand">{{ t("None yet. Add the first one below, for example your phone.") }}</p>
   {% endif %}
 </section>
 
 <section aria-labelledby="neu">
-  <h2 id="neu">Neuer Zugang</h2>
+  <h2 id="neu">{{ t("Add a device or app") }}</h2>
   <form class="karte felder" method="post">
-    <label>Name <input name="name" required maxlength="60" placeholder="zum Beispiel Handy" autocomplete="off"></label>
-    <label>Wofür
+    <label>{{ t("Name") }} <input name="name" required maxlength="60" placeholder="{{ t("for example My phone") }}" autocomplete="off"></label>
+    <label>{{ t("What for") }}
       <select name="art">
-        <option value="dav">App-Passwort für Handy oder eM Client</option>
-        <option value="api">API-Schlüssel, lesen und ändern</option>
-        <option value="api-lesen">API-Schlüssel, nur lesen</option>
+        <option value="dav">{{ t("App password (phone, eM Client)") }}</option>
+        <option value="api">{{ t("API key, read and edit") }}</option>
+        <option value="api-lesen">{{ t("API key, read only") }}</option>
       </select></label>
-    <button class="knopf">Zugang anlegen</button>
+    <button class="knopf">{{ t("Create access") }}</button>
   </form>
 </section>
 
 <section aria-labelledby="claude">
-  <h2 id="claude">Claude verbinden</h2>
-  <p>Claude braucht keinen Schlüssel. Trage dort diese Adresse als Connector ein und melde dich an:</p>
-  <dl>{{ wert("Adresse", origin ~ "/mcp") }}</dl>
+  <h2 id="claude">{{ t("Connect Claude") }}</h2>
+  <p>{{ t("Claude doesn’t need a key. Add this address there as a connector and sign in:") }}</p>
+  <dl>{{ wert(t("Address"), origin ~ "/mcp") }}</dl>
+</section>
+
+<section aria-labelledby="sprache">
+  <h2 id="sprache">{{ t("Language") }}</h2>
+  <form class="karte reihe" method="post" action="/sprache">
+    <p>{{ t("Applies to the whole app and the birthday calendar.") }}</p>
+    <div class="sprachen">{% for kuerzel, name in sprachen.items() %}<button name="sprache" value="{{ kuerzel }}" lang="{{ kuerzel }}"{% if kuerzel == sprache() %} aria-current="true"{% endif %}>{{ name }}</button>{% endfor %}</div>
+  </form>
 </section>
 
 <section aria-labelledby="daten">
-  <h2 id="daten">Deine Daten</h2>
+  <h2 id="daten">{{ t("Your data") }}</h2>
   <div class="karte reihe">
-    <p>Alle Kontakte, Beziehungen und Notizen als ZIP mit vCard und JSON.</p>
-    <a class="zweit" href="/export">Exportieren</a>
+    <p>{{ t("All contacts, relationships and notes as a ZIP with vCard and JSON.") }}</p>
+    <a class="zweit" href="/export">{{ t("Export") }}</a>
   </div>
 </section>
-<form method="post" action="/abmelden"><button class="zweit">Abmelden</button></form>
+<form method="post" action="/abmelden"><button class="zweit">{{ t("Sign out") }}</button></form>
 </div>
 {% endblock %}

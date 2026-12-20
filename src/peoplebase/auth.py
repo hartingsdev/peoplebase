@@ -11,7 +11,7 @@ import jwt
 from mcp.server.auth.provider import AccessToken
 from starlette.concurrency import run_in_threadpool
 
-from .store import Store
+from .store import KI, Store
 
 VERFAHREN = ["RS256", "RS384", "RS512", "PS256", "ES256", "ES384", "EdDSA"]
 
@@ -133,5 +133,5 @@ class Pruefer:
             log.warning("OAuth-Token eines fremden Kontos abgelehnt")
             return None
         return AccessToken(
-            token=token, client_id="KI (OAuth)", scopes=["lesen", "schreiben"], expires_at=angaben["exp"]
+            token=token, client_id=KI, scopes=["lesen", "schreiben"], expires_at=angaben["exp"]
         )

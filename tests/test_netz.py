@@ -247,7 +247,7 @@ def test_verbinden_nur_mit_der_tastatur(browser, verwaltung, familie):  # noqa: 
         ("Sabine Berger", "elternteil")
     ]
     browser.keyboard.press("Escape")
-    expect(browser.locator("#alleintitel")).to_have_text("11 ohne Verbindung")
+    expect(browser.locator("#alleintitel")).to_have_text("11 noch ohne Verbindung")
     expect(person(browser, "Lena")).to_be_focused()
 
 

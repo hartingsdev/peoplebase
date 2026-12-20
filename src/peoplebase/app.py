@@ -36,11 +36,11 @@ class Einstellungen:
     def aus_umgebung(cls, umgebung=os.environ) -> "Einstellungen":
         noetig = ("ORIGIN", "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET")
         if fehlend := [n for n in noetig if not umgebung.get(n)]:
-            raise SystemExit(f"Es fehlen Einstellungen: {', '.join(fehlend)}")
+            raise SystemExit(f"Missing settings: {', '.join(fehlend)}")
         origin = umgebung["ORIGIN"].rstrip("/")
         teile = urlsplit(origin)
         if teile.scheme != "https" and teile.hostname not in ("localhost", "127.0.0.1"):
-            raise SystemExit("ORIGIN muss mit https:// beginnen.")
+            raise SystemExit("ORIGIN has to start with https://.")
         return cls(
             origin=origin,
             daten=Path(umgebung.get("DATEN", "data")),
