@@ -119,12 +119,19 @@ def _numbers_once(db: sqlite3.Connection) -> None:
     db.execute("CREATE INDEX history_uid ON history (uid)")
 
 
+def _period_and_place(db: sqlite3.Connection) -> None:
+    """Since when and until when a relationship lasts, and where a moment was. Dates as in `dates.py`."""
+    text = "TEXT NOT NULL DEFAULT ''"
+    add_columns(db, "relationship", since=text, until=text)
+    add_columns(db, "entry", place=text)
+
+
 def _partial_birthdays(db: sqlite3.Connection) -> None:
     """A year of birth, perhaps with the month or estimated. The card only gets whole birthdays."""
     add_columns(db, "extras", born="TEXT NOT NULL DEFAULT ''")
 
 
-STEPS = (_baseline, _photos_once, _numbers_once, _partial_birthdays)
+STEPS = (_baseline, _photos_once, _numbers_once, _period_and_place, _partial_birthdays)
 
 
 def upgrade(file: Path) -> None:

@@ -15,6 +15,15 @@
 
 {% macro companion(p, checked=False) %}<label><input type="checkbox" name="people" value="{{ p.uid }}"{% if checked %} checked{% endif %}><span>{{ p.name }}</span></label>{% endmacro %}
 
+{# Since when and until when. Both are optional. #}
+{% macro period_fields(b=None) %}
+<label>{{ t("Since") }} <input name="since" value="{{ (b.since|format_date) if b else "" }}" placeholder="{{ t("Sep 2014") }}" autocomplete="off"></label>
+<label>{{ t("Until") }} <input name="until" value="{{ (b.until|format_date) if b else "" }}" placeholder="{{ t("only if it’s over") }}" autocomplete="off"></label>
+{% endmacro %}
+
+{# Places that were used before, as suggestions while typing. Once per page or person view. #}
+{% macro place_list(id, places) %}<datalist id="{{ id }}">{% for place in places %}<option value="{{ place }}">{% endfor %}</datalist>{% endmacro %}
+
 {# Adds and changes an entry. `a` describes the kind, `e` is the existing entry. `companions` are the
    people a moment can have been with. #}
 {% macro entry_form(path, kind, a, e=None, companions=(), action="") %}
@@ -34,7 +43,7 @@
 {{ e.text if e and e.text is defined else "" }}</textarea></label>
   {% elif field == "done" %}<label class="check full"><input type="checkbox" name="done" value="yes"{% if e and e.done %} checked{% endif %}> {{ name }}</label>
   {% elif field == "date" %}<label>{{ name }} <input name="date" value="{{ e.date_text if e and e.date_text is defined else (e.date|format_date) if e else "" }}" placeholder="{{ t("today") if kind in ("note", "moment") else t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
-  {% else %}<label{% if loop.first %} class="full"{% endif %}>{{ name }} <input name="{{ field }}" value="{{ e[field] if e and e[field] is defined else "" }}"{% if loop.first or kind == "link" %} required{% endif %}{% if kind == "moment" %} placeholder="{{ t("For example barbecue by the lake") }}"{% endif %}{% if kind == "link" and field == "value" %} type="url" placeholder="https://"{% endif %} autocomplete="off"></label>{% endif %}
+  {% else %}<label{% if loop.first or field == "place" %} class="full"{% endif %}>{{ name }} <input name="{{ field }}" value="{{ e[field] if e and e[field] is defined else "" }}"{% if loop.first or kind == "link" %} required{% endif %}{% if field == "place" %} list="{{ "home-places" if action else "places" }}" placeholder="{{ t("For example Lake Rursee") }}"{% elif kind == "moment" %} placeholder="{{ t("For example barbecue by the lake") }}"{% endif %}{% if kind == "link" and field == "value" %} type="url" placeholder="https://"{% endif %} autocomplete="off"></label>{% endif %}
   {% endfor %}
   <button class="button">{{ t("Save") if exists else t("Add") }}</button>
 </form>
@@ -47,7 +56,7 @@
     {% if kind == "moment" %}
     {% set type = t(a.choices[e.value]) %}
     <strong class="title">{{ e.title or type }}</strong>
-    <small>{{ (type ~ ", " if e.title else "") ~ e.date|recent_day }}</small>
+    <small>{{ [type if e.title else "", e.date|recent_day, e.place]|select|join(", ") }}</small>
     {% if e.with %}<p class="with">{{ t("with") }} {% for name in e.with %}<a data-person href="/contacts/{{ e.people[loop.index0]|slug }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
     {% if e.text %}<p>{{ e.text }}</p>{% endif %}
     {% elif kind == "link" %}<a class="title" href="{{ e.value }}" target="_blank" rel="noreferrer">{{ e.title }}</a><small>{{ e.value|hostname }}</small>

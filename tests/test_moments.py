@@ -9,6 +9,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
+from test_mcp import call_tools
 
 from peoplebase.dav import Conflict
 from peoplebase.service import NotFound
@@ -144,6 +145,43 @@ def test_search_finds_the_text_but_not_the_type(service, people):
     assert service.contacts("meetup") == []
 
 
+def test_place_of_a_moment(service, people):
+    add(service, people["Anna"], people=[people["Ben"]], place=" Lake Rursee ")
+    add(service, people["Cem"], place="Town hall", date="2026-07-05")
+    add(service, people["Cem"], place="Lake Rursee", date="2026-07-06")
+    assert moments(service, people["Ben"])[0]["place"] == "Lake Rursee"
+    assert [k["name"] for k in service.contacts("rursee")] == ["Anna", "Ben", "Cem"]
+    assert service.place_suggestions() == ["Lake Rursee", "Town hall"]
+    (m,) = moments(service, people["Ben"])
+    service.set_entry(people["Ben"], "moment", {"title": "Barbecue"}, ACTOR, m["id"])
+    service.restore(service.history(people["Ben"])[0]["id"], ACTOR)
+    assert moments(service, people["Anna"])[0]["place"] == "Lake Rursee"
+    with zipfile.ZipFile(io.BytesIO(service.export())) as z:
+        assert json.loads(z.read("contacts.json"))["contacts"][0]["entries"]["moment"][0]["place"]
+    with pytest.raises(InvalidInput):
+        service.set_entry(people["Anna"], "pet", {"title": "Bello", "place": "x"}, ACTOR)
+
+
+def test_place_over_mcp(server, store, people):
+    details = {"title": "Swimming", "place": "Lake Rursee"}
+    (k,) = call_tools(
+        server,
+        store.create_key("Assistant", "api"),
+        ("set_entry", {"uid": people["Anna"], "kind": "moment", "details": details}),
+    )
+    assert k["entries"]["moment"][0]["place"] == "Lake Rursee"
+
+
+def test_place_on_the_pages(me, service, people):
+    me.post("/moments", data={"kind": "moment", "place": "Lake Rursee", "people": [people["Anna"]]})
+    me.post(f"/contacts/{people['Anna']}/entries", data={"kind": "moment", "title": "Tea", "place": "Café"})
+    page, home = me.get(f"/contacts/{people['Anna']}").text, me.get("/").text
+    assert "today, Lake Rursee" in page and "Met up, today, Café" in page and "Lake Rursee" in home
+    for text, suggestions in ((page, "places"), (home, "home-places")):
+        assert f'<datalist id="{suggestions}"><option value="Café">' in text
+        assert f'list="{suggestions}"' in text
+
+
 def test_export_contains_moments(service, people):
     add(service, people["Anna"], people=[people["Ben"]])
     with zipfile.ZipFile(io.BytesIO(service.export())) as z:
@@ -156,13 +194,18 @@ def test_a_database_from_before_still_works(service, store, people):
     service.set_entry(people["Anna"], "pet", {"title": "Bello"}, ACTOR)
     with sqlite3.connect(store.file) as db:
         db.execute("ALTER TABLE entry DROP COLUMN people")
+        db.execute("ALTER TABLE entry DROP COLUMN place")
         db.execute("PRAGMA user_version = 0")
-        db.execute("UPDATE history SET after = json_remove(after, '$.people') WHERE kind = 'entry'")
+        db.execute(
+            "UPDATE history SET after = json_remove(after, '$.people', '$.place') WHERE kind = 'entry'"
+        )
     Store(store.file.parent)
     (pet,) = service.contact(people["Anna"])["entries"]["pet"]
     service.remove_entry(people["Anna"], pet["id"], ACTOR)
     with sqlite3.connect(store.file) as db:
-        db.execute("UPDATE history SET before = json_remove(before, '$.people') WHERE kind = 'entry'")
+        db.execute(
+            "UPDATE history SET before = json_remove(before, '$.people', '$.place') WHERE kind = 'entry'"
+        )
     service.restore(service.history(people["Anna"])[0]["id"], ACTOR)
     assert service.contact(people["Anna"])["entries"]["pet"][0]["title"] == "Bello"
 

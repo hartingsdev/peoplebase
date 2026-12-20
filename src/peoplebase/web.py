@@ -61,7 +61,7 @@ SENTENCES = {
     "lover": q("{a} and {b} are lovers"),
     "in_love_with": q("{a} is in love with {b}"),
     "loved_by": q("{b} is in love with {a}"),
-    "ex": q("{a} and {b} used to be a couple"),
+    "ex": q("{a} and {b} are separated"),
     "colleague": q("{a} and {b} work together"),
     "manager": q("{a} manages {b}"),
     "report": q("{a} reports to {b}"),
@@ -81,6 +81,7 @@ NETWORK_TEXTS = {
     "nothing_found": q("Nobody found"),
     "connections": q("{name}, connections: {n}"),
     "no_connection": q("No connection to the server. Please try again."),
+    "earlier": q("Earlier: {text}"),
     "more": q("Show more"),
     "less": q("Show less"),
 }
@@ -312,12 +313,17 @@ def time_of_day(value: str) -> str:
 def grouped_relationships(
     relationships: list[dict], contacts: dict[str, dict]
 ) -> list[tuple[str, list[dict]]]:
-    """Sorts relationships into groups. The family starts with the oldest generation."""
+    """Sorts relationships into groups. The family starts with the oldest generation, what is over comes last."""
     people = [{**contacts[b["uid"]], **b} for b in relationships if b["uid"] in contacts]
     return [
         (t(name), group)
         for name, kinds in GROUPS
-        if (group := [p for kind in kinds for p in people if p["kind"] == kind])
+        if (
+            group := sorted(
+                (p for p in people if p["kind"] in kinds),
+                key=lambda p: (p.get("ended", False), kinds.index(p["kind"])),
+            )
+        )
     ]
 
 
@@ -350,6 +356,7 @@ def routes(
         "local_day": local_day,
         "summary": summary,
         "recent_day": recent_day,
+        "period": lambda b: rel.period(b["since"], b["until"]),
         "dialable": dialable,
         "message_link": message_link,
         "since": since,
@@ -534,6 +541,7 @@ def routes(
             companions=[k for k in everyone.values() if not k["me"]],
             incomplete=service.contacts_to_complete()[:3],
             suggestions=service.how_met_suggestions(4),
+            places=service.place_suggestions(),
             notice=notice(request),
         )
 
@@ -541,7 +549,7 @@ def routes(
         return home_page(request)
 
     def add_moment(request, f):
-        details = {name: f.get(name, "") for name in ("value", "title", "date", "text")}
+        details = {name: f.get(name, "") for name in ("value", "title", "date", "place", "text")}
         chosen = f.getlist("people")
         try:
             service.add_moment(chosen, details, ACTOR)
@@ -567,6 +575,7 @@ def routes(
             "surroundings": grouped_relationships(k["relationships"], {a["uid"]: a for a in others}),
             "kind_groups": kind_groups(),
             "entry_kinds": ENTRY_KINDS,
+            "places": service.place_suggestions(),
             "history": service.history(uid, 10),
         }
 
@@ -636,9 +645,10 @@ def routes(
             for p in people
         ]
         neighbors = {p["uid"]: [] for p in data["people"]}
-        for k in data["edges"]:
-            neighbors[k["a"]].append((k["b_is"], people[index[k["b"]]]))
-            neighbors[k["b"]].append((k["a_is"], people[index[k["a"]]]))
+        for k in sorted(data["edges"], key=lambda k: k["ended"]):
+            for one, other, role in ((k["a"], k["b"], k["b_is"]), (k["b"], k["a"], k["a_is"])):
+                text = f"{role}, {k['period']}" if k["period"] else role
+                neighbors[one].append((text, people[index[other]]))
         groups = [(t(title), kinds) for title, kinds in GROUPS]
         existing = {k["kind"] for k in data["edges"]}
         return view(
@@ -652,6 +662,7 @@ def routes(
                     kind: {
                         "inverse": rel.inverse(kind),
                         "sentence": t(SENTENCES.get(kind, SENTENCE)),
+                        "together": t(rel.MUTUAL.get(kind, "")),
                         "names": {g: rel.word(kind, g) for g in ("", "m", "f")},
                     }
                     for kind in rel.KINDS
@@ -742,8 +753,13 @@ def routes(
 
     def add_relationship(request, f):
         uid = uid_from(request.path_params["uid"])
-        service.set_relationship(f["person"], f["kind"], uid, ACTOR)
+        period = (f.get("since") or None, f.get("until") or None)
+        service.set_relationship(f["person"], f["kind"], uid, ACTOR, *period)
         return redirect(f"/contacts/{slug(uid)}#relationships")
+
+    def set_period(request, f):
+        service.set_period(request.path_params["number"], f.get("since", ""), f.get("until", ""), ACTOR)
+        return redirect(f"/contacts/{request.path_params['uid']}#relationships")
 
     def delete_relationship(request, _):
         service.remove_relationship(request.path_params["number"], ACTOR)
@@ -900,6 +916,7 @@ def routes(
         Route(contact_url + "/photo", protected(photo)),
         Route(contact_url + "/photo", protected(set_photo), methods=["POST"]),
         Route(contact_url + "/relationships", protected(add_relationship), methods=["POST"]),
+        Route(contact_url + "/relationships/{number:int}", protected(set_period), methods=["POST"]),
         Route(
             contact_url + "/relationships/{number:int}/delete",
             protected(delete_relationship),

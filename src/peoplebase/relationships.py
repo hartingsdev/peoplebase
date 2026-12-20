@@ -3,6 +3,9 @@
 Each pair is stored in exactly one direction, the other one follows from it.
 """
 
+from itertools import product
+
+from .dates import format_date
 from .i18n import capitalized, q, t
 
 # kind: (inverse, label, male, female)
@@ -77,3 +80,104 @@ def normalized(a: str, kind: str, b: str) -> tuple[str, str, str]:
     if opposite == kind:
         return (a, kind, b) if a < b else (b, kind, a)
     return (a, kind, b) if order.index(kind) < order.index(opposite) else (b, opposite, a)
+
+
+# --- Period ---
+
+
+def is_before(a: str, b: str) -> bool:
+    """Certainly earlier. 2015 and June 2015 could be the same time, and so could anything unknown."""
+    n = min(len(a), len(b))
+    return a[:n] < b[:n]
+
+
+def period(since: str, until: str) -> str:
+    if since and until:
+        return t("{since} to {until}", since=format_date(since), until=format_date(until))
+    if until:
+        return t("until {date}", date=format_date(until))
+    return t("since {date}", date=format_date(since)) if since else ""
+
+
+def full_sentence(b: dict, names: dict[str, str]) -> str:
+    """A stored relationship with both names and its period."""
+    text = sentence(names.get(b["a"], "?"), b["kind"], names.get(b["b"], "?"))
+    # The history has entries from before there were periods.
+    return ", ".join(filter(None, (text, period(b.get("since", ""), b.get("until", "")))))
+
+
+# --- What can't be true ---
+# Only what is certainly wrong. All kinds here are written the way they are stored, see `normalized`.
+
+ANCESTORS = {"parent", "grandparent"}
+# Nobody is one of these for someone who is one of these for them.
+ONE_WAY = (ANCESTORS | {"aunt_uncle"}, {"step_parent"}, {"godparent"})
+_CLOSE_FAMILY = ("parent", "grandparent", "sibling")
+_COUPLES = ("spouse", "partner", "date", "lover", "ex")
+NEVER_BOTH = {
+    *map(frozenset, product(_CLOSE_FAMILY, _COUPLES)),
+    frozenset(("parent", "sibling")),
+    frozenset(("grandparent", "sibling")),
+}
+ONE_AFTER_THE_OTHER = {frozenset(("ex", "spouse")), frozenset(("ex", "partner"))}
+YOUNGEST_PARENT = 12  # years
+
+
+def contradiction(new: dict, others: list[dict], people: dict[str, dict]) -> str:
+    """Why `new` can't be true next to the `others`, or nothing. `people` has names and birthdays."""
+    names = {uid: k["name"] for uid, k in people.items()}
+    text = full_sentence(new, names)
+    for old in others:
+        if {old["a"], old["b"]} != {new["a"], new["b"]}:
+            continue
+        kinds, existing = frozenset((old["kind"], new["kind"])), full_sentence(old, names)
+        opposite = old["a"] == new["b"] and any(kinds <= group for group in ONE_WAY)
+        if opposite or kinds in NEVER_BOTH:
+            return t("“{new}” doesn’t fit with “{old}”, which is already there.", new=text, old=existing)
+        if kinds in ONE_AFTER_THE_OTHER and not (_over_before(old, new) or _over_before(new, old)):
+            return t(
+                "“{new}” doesn’t fit with “{old}”, which is already there."
+                " If one came after the other, enter until when the earlier one lasted.",
+                new=text,
+                old=existing,
+            )
+    if new["kind"] in ANCESTORS and (line := _descent(new["b"], new["a"], others)):
+        return t(
+            "“{new}” doesn’t fit, {name} would be among their own ancestors: {line}.",
+            new=text,
+            name=names[new["b"]],
+            line=", ".join(full_sentence(b, names) for b in line),
+        )
+    born, child_born = (people[uid]["birthday"] for uid in (new["a"], new["b"]))
+    both_known = len(born) == len(child_born) == 10  # otherwise without a year, or nothing
+    if new["kind"] == "parent" and both_known and _years_after(born, YOUNGEST_PARENT) > child_born:
+        return t(
+            "“{new}” doesn’t fit the birthdays, {born} and {child_born}."
+            " A parent is at least {n} years older.",
+            new=text,
+            born=format_date(born),
+            child_born=format_date(child_born),
+            n=YOUNGEST_PARENT,
+        )
+    return ""
+
+
+def _years_after(iso: str, years: int) -> str:
+    return f"{int(iso[:4]) + years}{iso[4:]}"
+
+
+def _over_before(a: dict, b: dict) -> bool:
+    return bool(a["until"]) and not is_before(b["since"], a["until"])
+
+
+def _descent(ancestor: str, descendant: str, relationships: list[dict]) -> list[dict]:
+    """The relationships that lead from someone down to one of their descendants."""
+    ways, reached = [(ancestor, [])], {ancestor}
+    for person, way in ways:
+        for b in relationships:
+            if b["kind"] in ANCESTORS and b["a"] == person and b["b"] not in reached:
+                if b["b"] == descendant:
+                    return [*way, b]
+                reached.add(b["b"])
+                ways.append((b["b"], [*way, b]))
+    return []

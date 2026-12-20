@@ -1,5 +1,5 @@
 {# One person. The same view in People, as a sheet on the start page and in the network. #}
-{% from "macros.html" import ic, avatar, cross, success, entry_form, entry_row %}
+{% from "macros.html" import ic, avatar, cross, success, entry_form, entry_row, period_fields, place_list %}
 {% set path = "/contacts/" ~ (k.uid|slug) %}
 {% set short_name = k.first_name or k.name %}
 {% macro value(field, content, empty, index="", type="text", long=False) %}
@@ -63,6 +63,7 @@
   {% if moments or not k.me %}
   <section class="moments" aria-labelledby="moments">
     <h2 id="moments">{{ t("Moments") }}</h2>
+    {{ place_list("places", places) }}
     {% if not k.me %}<details name="add"><summary>{{ ic("plus") }}{{ t("Add a moment") }}</summary><div class="field-box">{{ entry_form(path, "moment", kind, None, companions) }}</div></details>{% endif %}
     {% if moments %}<ul class="entries">{% for e in moments[:5] %}{{ entry_row(path, "moment", kind, e, companions) }}{% endfor %}</ul>{% endif %}
     {% if moments|length > 5 %}<details class="older"><summary>{{ t("Show {n} older", n=moments|length - 5) }}</summary>
@@ -92,18 +93,25 @@
       {% if surroundings|length > 1 %}<h3>{{ name }}</h3>{% endif %}
       <ul class="surroundings">
         {% for p in group %}
-        <li><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p) }}<span><strong>{{ p.name }}{{ cross(p) }}</strong><small>{{ p.label }}</small></span></a>
-          <form method="post" action="{{ path }}/relationships/{{ p.id }}/delete"><button class="remove" aria-label="{{ t("Remove relationship with {name}", name=p.name) }}" title="{{ t("Remove relationship") }}">{{ ic("x") }}</button></form></li>
+        <li{% if p.ended %} class="ended"{% endif %}><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p) }}<span><strong>{{ p.name }}{{ cross(p) }}</strong><small>{{ [p.label, p|period]|select|join(", ") }}</small></span></a>
+          <details>
+            <summary class="remove" aria-label="{{ t("Change relationship with {name}", name=p.name) }}" title="{{ t("Change") }}">{{ ic("pen") }}</summary>
+            <div class="field-box">
+              <form class="entry-form" method="post" action="{{ path }}/relationships/{{ p.id }}" data-fragment>{{ period_fields(p) }}<button class="button">{{ t("Save") }}</button></form>
+              <form method="post" action="{{ path }}/relationships/{{ p.id }}/delete" data-fragment><button class="remove-entry">{{ t("Remove relationship") }}</button></form>
+            </div>
+          </details></li>
         {% endfor %}
       </ul>
       {% endfor %}
       {% if others %}
       <details class="add-relationship">
         <summary>{{ ic("plus") }}{{ t("Add a relationship") }}</summary>
-        <form method="post" action="{{ path }}/relationships">
+        <form method="post" action="{{ path }}/relationships" data-fragment>
           <label><span class="visually-hidden">{{ t("Person") }}</span><select name="person" required><option value="">{{ t("Choose a person") }}</option>{% for a in others %}<option value="{{ a.uid }}"{% if a.me and a.uid not in connected %} selected{% endif %}>{{ a.name }}{% if a.me %} ({{ t("you") }}){% endif %}</option>{% endfor %}</select></label>
           <label>{{ t("is the") }} <select name="kind" required aria-label="{{ t("Type of relationship") }}"><option value="">{{ t("Choose a relationship") }}</option>{% for title, kinds in kind_groups %}<optgroup label="{{ title }}">{% for kind, name in kinds %}<option value="{{ kind }}">{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
           <p>{{ t("of {name}", name=short_name) }}</p>
+          <div class="period">{{ period_fields() }}</div>
           <button class="button">{{ t("Add") }}</button>
         </form>
       </details>

@@ -285,7 +285,8 @@ def test_removing_a_relationship_in_the_person_view_stays_in_the_network(browser
     browser.goto(f"/network?person={family['Greta']}")
     browser.evaluate("window.samePage = true")
     browser.locator("#network-content .surroundings li").hover()
-    browser.locator("#network-content .surroundings .remove").click()
+    browser.locator("#network-content .surroundings summary").click()
+    browser.get_by_role("button", name="Remove relationship").click()
     expect(browser.locator("#network-content .surroundings")).to_have_count(0)
     assert browser.evaluate("window.samePage") and "/network" in browser.url
     assert service.contact(family["Greta"])["relationships"] == []

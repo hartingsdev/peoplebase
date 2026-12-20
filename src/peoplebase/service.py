@@ -107,7 +107,7 @@ class ContactService:
                 e[f]
                 for kind, items in k["entries"].items()
                 for e in items
-                for f in ("title", "value", "text")
+                for f in ("title", "value", "place", "text")
                 if f != "value" or not entry_types.KINDS[kind].choices
             ]
             values += [w for a in k["addresses"] for w in a.values()]
@@ -143,10 +143,13 @@ class ContactService:
                         "name": k["name"],
                         "kind": kind,
                         "label": rel.label(kind, k["gender"]),
+                        "since": b["since"],
+                        "until": b["until"],
+                        "ended": _has_ended(b),
                     }
                 )
         order = list(rel.KINDS)
-        items.sort(key=lambda b: (order.index(b["kind"]), searchable(b["name"])))
+        items.sort(key=lambda b: (b["ended"], order.index(b["kind"]), searchable(b["name"])))
         through = everyone.get(everyone[uid]["met_through"])
         entries = everyone[uid]["entries"]
         moments = []
@@ -201,6 +204,11 @@ class ContactService:
         first_lines = (k["how_met"].split("\n")[0] for k in self._everyone().values())
         return [value for value, _ in Counter(e for e in first_lines if e).most_common(limit)]
 
+    def place_suggestions(self) -> list[str]:
+        """Where moments have been so far, the most frequent places first, then the latest."""
+        places = Counter(e["place"] for e in reversed(self.store.entries()) if e["place"])
+        return [place for place, _ in places.most_common()]
+
     def network(self) -> dict:
         everyone = self._everyone()
         edges = [
@@ -210,6 +218,8 @@ class ContactService:
                 "kind": b["kind"],
                 "a_is": rel.label(b["kind"], everyone[b["a"]]["gender"]),
                 "b_is": rel.label(rel.inverse(b["kind"]), everyone[b["b"]]["gender"]),
+                "period": rel.period(b["since"], b["until"]),
+                "ended": _has_ended(b),
             }
             for b in self._connected(everyone)
         ]
@@ -252,10 +262,11 @@ class ContactService:
     def home(self, today: date | None = None) -> dict:
         """The time around today: what was, what is coming, who hasn't been around, this day in other years."""
         today = today or _today()
-        everyone = {uid: k for uid, k in self._everyone().items() if not k["me"]}
+        with_me = self._everyone()
+        everyone = {uid: k for uid, k in with_me.items() if not k["me"]}
 
         def person(uid: str) -> dict:
-            return {f: everyone[uid][f] for f in ("uid", "name", "first_name")}
+            return {f: with_me[uid][f] for f in ("uid", "name", "first_name")}
 
         seen = {}
         for uid, k in everyone.items():
@@ -288,33 +299,49 @@ class ContactService:
             "lately": moments[:5],
             "look_back": look_back,
             "quiet": quiet[:3],
-            "coming": self._coming(everyone, today, person),
+            "coming": self._coming(with_me, today, person),
         }
 
-    @staticmethod
-    def _coming(everyone: dict, today: date, person) -> list[dict]:
-        """Birthdays, and round anniversaries of the day you met."""
+    def _coming(self, everyone: dict, today: date, person) -> list[dict]:
+        """Birthdays, round anniversaries of the day you met, and of couples."""
         found = []
+
+        def add(kind: str, day: str, uid: str, **more) -> None:
+            when = _next_date(today, int(day[-5:-3]), int(day[-2:]))
+            years = None if day.startswith("--") else when.year - int(day[:4])
+            if kind == "birthday" or years in ANNIVERSARIES:
+                in_days = (when - today).days
+                found.append(
+                    {
+                        "kind": kind,
+                        "person": person(uid),
+                        "date": when.isoformat(),
+                        "in_days": in_days,
+                        "years": years,
+                        **more,
+                    }
+                )
+
         for uid, k in everyone.items():
-            if k["deceased"]:
+            if k["deceased"] or k["me"]:
                 continue
-            for kind, day in (("birthday", k["birthday"]), ("met", k["met_on"])):
-                if not vcard.has_day(day):
-                    continue
-                when = _next_date(today, int(day[-5:-3]), int(day[-2:]))
-                years = None if day.startswith("--") else when.year - int(day[:4])
-                if kind == "birthday" or years in ANNIVERSARIES:
-                    in_days = (when - today).days
-                    found.append(
-                        {
-                            "kind": kind,
-                            "person": person(uid),
-                            "date": when.isoformat(),
-                            "in_days": in_days,
-                            "years": years,
-                        }
-                    )
+            if vcard.has_day(k["birthday"]):
+                add("birthday", k["birthday"], uid)
+            if len(k["met_on"]) == 10:
+                add("met", k["met_on"], uid)
+        for b in self._connected(everyone):
+            # The owner of the address book comes second: "Anna and you".
+            a, other = sorted((b["a"], b["b"]), key=lambda u: (everyone[u]["me"], everyone[u]["name"]))
+            alive = not (everyone[a]["deceased"] or everyone[other]["deceased"])
+            if b["kind"] in ("spouse", "partner") and len(b["since"]) == 10 and alive and not _has_ended(b):
+                add(b["kind"], b["since"], a, **{"with": person(other)})
         found.sort(key=lambda c: (c["in_days"], searchable(c["person"]["name"])))
+        # A couple can have two anniversaries, as partners and as spouses. The next one is enough.
+        couples = {}
+        for c in found:
+            if "with" in c:
+                couples.setdefault(frozenset((c["person"]["uid"], c["with"]["uid"])), c)
+        found = [c for c in found if "with" not in c or c in couples.values()]
         near = [c for c in found if c["in_days"] <= FAR_AHEAD]
         return near or [c for c in found if c["kind"] == "birthday"][:1]
 
@@ -508,21 +535,56 @@ class ContactService:
                 copy.unlink()
             self.store.erase(uid)
 
-    def set_relationship(self, person: str, kind: str, of: str, actor: str) -> None:
-        """`person` is the `kind` of `of`, for example: Ben is the child of Anna."""
+    def set_relationship(
+        self,
+        person: str,
+        kind: str,
+        of: str,
+        actor: str,
+        since: str | None = None,
+        until: str | None = None,
+    ) -> None:
+        """`person` is the `kind` of `of`, for example: Ben is the child of Anna.
+
+        Without `since` or `until`, an existing relationship keeps what it has."""
         if kind not in rel.KINDS:
             raise InvalidInput(t("Unknown relationship. Choose one of: {types}.", types=", ".join(rel.KINDS)))
         if person == of:
             raise InvalidInput(t("A relationship needs two different people."))
         with self.dav.lock:
-            if not {person, of} <= self.dav.cards().keys():
+            everyone = self._everyone()
+            if not {person, of} <= everyone.keys():
                 raise NotFound(t("At least one of the two people doesn’t exist."))
-            self.store.set_relationship(*rel.normalized(person, kind, of), actor)
+            key = rel.normalized(person, kind, of)
+            others = self._connected(everyone)
+            old = next((b for b in others if (b["a"], b["kind"], b["b"]) == key), None)
+            before = {f: old[f] if old else "" for f in ("since", "until")}
+            period = {
+                f: before[f] if given is None else parse_date(given)
+                for f, given in (("since", since), ("until", until))
+            }
+            if rel.is_before(period["until"], period["since"]):
+                raise InvalidInput(t("A relationship can’t end before it starts."))
+            new = {**dict(zip(("a", "kind", "b"), key, strict=True)), **period}
+            others = [b for b in others if b is not old]
+            problem = rel.contradiction(new, others, everyone)
+            # What already was contradictory can still be changed, step by step.
+            if problem and not (old and rel.contradiction(old, others, everyone)):
+                raise InvalidInput(problem)
+            self.store.set_relationship(*key, actor, **period)
+
+    def set_period(self, number: int, since: str, until: str, actor: str) -> None:
+        b = self._relationship(number)
+        self.set_relationship(b["a"], b["kind"], b["b"], actor, since, until)
 
     def remove_relationship(self, number: int, actor: str) -> None:
+        b = self._relationship(number)
+        self.store.remove_relationship(b["a"], b["kind"], b["b"], actor)
+
+    def _relationship(self, number: int) -> dict:
         for b in self.store.relationships():
             if b["id"] == number:
-                return self.store.remove_relationship(b["a"], b["kind"], b["b"], actor)
+                return b
         raise NotFound(t("That relationship doesn’t exist."))
 
     # --- Yourself ---
@@ -579,8 +641,10 @@ class ContactService:
                     self.store.remove_entry(json.loads(e["after"])["id"], actor)
             elif e["kind"] == "relationship":
                 b = json.loads(e["before"] or e["after"])
-                action = self.store.set_relationship if e["before"] else self.store.remove_relationship
-                action(b["a"], b["kind"], b["b"], actor)
+                if e["before"]:
+                    self.store.set_relationship(**b, actor=actor)
+                else:
+                    self.store.remove_relationship(b["a"], b["kind"], b["b"], actor)
             else:
                 card = self.dav.cards().get(uid)
                 if e["before"]:
@@ -596,9 +660,8 @@ class ContactService:
         data = {
             "contacts": [{f: w for f, w in self._public(k).items() if f != "version"} for k in contacts],
             "relationships": [
-                {"person": b["a"], "is": b["kind"], "of": b["b"]}
-                for b in self.store.relationships()
-                if b["a"] in everyone and b["b"] in everyone
+                {"person": b["a"], "is": b["kind"], "of": b["b"], "since": b["since"], "until": b["until"]}
+                for b in self._connected(everyone)
             ],
         }
         target = io.BytesIO()
@@ -614,11 +677,11 @@ def _today() -> date:
 
 def _is_before(day: str, birthday: str) -> bool:
     """Only as precisely as both are known: `1980` is not before `1980-03`."""
-    if not day or not birthday or birthday.startswith("--"):
+    if birthday.startswith("--"):
         return False
     if birthday.startswith("~"):
         birthday = str(int(birthday[1:]) - ESTIMATE_OFF)
-    return day[: len(birthday)] < birthday[: len(day)]
+    return rel.is_before(day, birthday)
 
 
 def _next_date(today: date, month: int, day: int) -> date:
@@ -633,14 +696,20 @@ def _date_in_year(year: int, month: int, day: int) -> date:
         return date(year, 3, 1) - timedelta(days=1)
 
 
+def _has_ended(b: dict) -> bool:
+    """The last day still counts. "Until 2026", entered in 2026, is taken as over."""
+    return bool(b["until"]) and b["until"] < date.today().isoformat()
+
+
 def _actor_name(stored: str) -> str:
     return t(ACTORS[stored]) if stored in ACTORS else stored
 
 
 def _description(e: dict, names: dict) -> str:
     if e["kind"] == "relationship":
-        b = json.loads(e["before"] or e["after"])
-        sentence = rel.sentence(names.get(b["a"], "?"), b["kind"], names.get(b["b"], "?"))
+        sentence = rel.full_sentence(json.loads(e["after"] or e["before"]), names)
+        if e["before"] and e["after"]:
+            return t("Relationship changed: {text}", text=sentence)
         if e["after"]:
             return t("Relationship added: {text}", text=sentence)
         return t("Relationship removed: {text}", text=sentence)

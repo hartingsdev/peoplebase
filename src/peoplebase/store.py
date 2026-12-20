@@ -209,15 +209,15 @@ class Store:
 
     def set_entry(self, new: dict, actor: str) -> None:
         """Adds or replaces. Without an `id` a new entry is created."""
-        new = {"people": [], **new}  # not in the history from before there were moments
+        new = {"people": [], "place": "", **new}  # older entries in the history don't have them
         with self.db() as db:
             old = db.execute("SELECT * FROM entry WHERE id = ?", (new.get("id"),)).fetchone()
             old = old and self._entry(old)
             if old == new:
                 return
             number = db.execute(
-                "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, people)"
-                " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :people)",
+                "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, people, place)"
+                " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :people, :place)",
                 {"id": None, **new, "people": to_json(new["people"])},
             ).lastrowid
             after = to_json({**new, "id": number})
@@ -236,17 +236,35 @@ class Store:
         with self.db() as db:
             return [dict(z) for z in db.execute("SELECT * FROM relationship ORDER BY id")]
 
-    def set_relationship(self, a: str, kind: str, b: str, actor: str) -> None:
+    def set_relationship(
+        self, a: str, kind: str, b: str, actor: str, since: str = "", until: str = ""
+    ) -> None:
+        """Adds a relationship, or changes the period of an existing one."""
+        new = {"a": a, "kind": kind, "b": b, "since": since, "until": until}
         with self.db() as db:
-            new = db.execute("INSERT OR IGNORE INTO relationship (a, kind, b) VALUES (?, ?, ?)", (a, kind, b))
-            if new.rowcount:
-                self._record(db, actor, "relationship", a, None, to_json({"a": a, "kind": kind, "b": b}))
+            old = self._relationship(db, a, kind, b)
+            if old == new:
+                return
+            db.execute(
+                "INSERT INTO relationship (a, kind, b, since, until) VALUES (:a, :kind, :b, :since, :until)"
+                " ON CONFLICT (a, kind, b) DO UPDATE SET since = :since, until = :until",
+                new,
+            )
+            self._record(db, actor, "relationship", a, to_json(old) if old else None, to_json(new))
 
     def remove_relationship(self, a: str, kind: str, b: str, actor: str) -> None:
         with self.db() as db:
-            removed = db.execute("DELETE FROM relationship WHERE a = ? AND kind = ? AND b = ?", (a, kind, b))
-            if removed.rowcount:
-                self._record(db, actor, "relationship", a, to_json({"a": a, "kind": kind, "b": b}), None)
+            if old := self._relationship(db, a, kind, b):
+                db.execute("DELETE FROM relationship WHERE a = ? AND kind = ? AND b = ?", (a, kind, b))
+                self._record(db, actor, "relationship", a, to_json(old), None)
+
+    @staticmethod
+    def _relationship(db, a: str, kind: str, b: str) -> dict | None:
+        row = db.execute(
+            "SELECT a, kind, b, since, until FROM relationship WHERE a = ? AND kind = ? AND b = ?",
+            (a, kind, b),
+        ).fetchone()
+        return row and dict(row)
 
     # --- History ---
 

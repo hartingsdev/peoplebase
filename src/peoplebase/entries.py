@@ -12,7 +12,7 @@ from .dates import parse_date
 from .i18n import capitalized, q, t
 from .vcard import InvalidInput, check
 
-EMPTY = {"title": "", "date": "", "value": "", "text": "", "done": False, "people": []}
+EMPTY = {"title": "", "date": "", "value": "", "place": "", "text": "", "done": False, "people": []}
 
 
 @dataclass(frozen=True)
@@ -34,6 +34,7 @@ KINDS = {
             "value": q("What was it?"),
             "title": q("Title"),
             "date": q("When"),
+            "place": q("Where?"),
             "people": q("Who else was there?"),
             "text": q("More details"),
         },
@@ -84,7 +85,7 @@ def checked(kind: str, details: dict) -> dict:
             t("{entry}: {fields} can’t be used here.", entry=name, fields=", ".join(sorted(unexpected)))
         )
     e = dict(EMPTY)
-    for f in ("title", "value", "text"):
+    for f in ("title", "value", "place", "text"):
         e[f] = check(fields.get(f, f), details.get(f), multiline=f == "text")
     if choices := KINDS[kind].choices:
         e["value"] = e["value"] or next(iter(choices))

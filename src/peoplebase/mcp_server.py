@@ -61,6 +61,7 @@ class EntryDetails(TypedDict, total=False):
     title: Annotated[str, Field(description="The event, the gift idea, the pet's name or the link's title")]
     text: str
     date: PartialDate
+    place: Annotated[str, Field(description="Only for moment: where it was, e.g. Lake Rursee")]
     value: Annotated[
         str,
         Field(
@@ -165,7 +166,8 @@ def create_mcp_server(
 
     @tool()
     def get_contact(uid: str) -> dict[str, Any]:
-        """One contact with all details and relationships. `label` says what the other person is to them."""
+        """One contact with all details and relationships. `label` says what the other person is to them,
+        `since` and `until` the period if it is known."""
         return service.contact(uid)
 
     @tool()
@@ -217,10 +219,18 @@ def create_mcp_server(
         return t("{name} has been deleted. You can undo this from the history.", name=name)
 
     @tool(writes=True)
-    def set_relationship(person: str, kind: RelationshipKind, of: str) -> dict[str, Any]:
+    def set_relationship(
+        person: str,
+        kind: RelationshipKind,
+        of: str,
+        since: PartialDate | None = None,
+        until: PartialDate | None = None,
+    ) -> dict[str, Any]:
         """`person` is the `kind` of `of` (both are uids). Example: person=Ben, kind=child, of=Anna means
-        Ben is Anna's child. The other direction is created automatically."""
-        service.set_relationship(person, kind, of, actor())
+        Ben is Anna's child. The other direction is created automatically. If it already exists, this changes
+        its period: leave `since` and `until` out to keep them, pass an empty text to remove them. When a
+        relationship is over, set `until` instead of removing it. Contradictions are refused with the reason."""
+        service.set_relationship(person, kind, of, actor(), since, until)
         return service.contact(person)
 
     @tool(writes=True, destructive=True)
