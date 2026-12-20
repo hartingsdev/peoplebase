@@ -4,6 +4,7 @@ import logging
 import re
 from base64 import b64decode
 from datetime import date
+from urllib.parse import quote, unquote
 
 import vobject
 from vobject.base import registerBehavior
@@ -66,6 +67,9 @@ TYPE_TO_LABEL = {
     "home": q("Home"),
     "work": q("Work"),
 }
+# Written differently than with one capital letter at the start.
+SERVICES = {"whatsapp": "WhatsApp"}
+IN_ADDRESSES = "@:/?=&+!$'()*,;~"  # stay as they are in the address of a contact method
 # When reading, the words of all languages count.
 LABEL_TO_TYPE = {
     word: vcard_type.upper()
@@ -245,7 +249,7 @@ def _address_part(address: Address, part: str) -> str:
 def _value(line):
     if line.name == "ADR":
         return {field: _address_part(line.value, part) for field, part in ADDRESS_PARTS.items()}
-    return _text(line.value)
+    return _line_text(line)
 
 
 def _note(card) -> str:
@@ -269,11 +273,14 @@ def _circles(card) -> list[str]:
 
 
 def _contact_method(card, line) -> dict:
-    value, label = _text(line.value), _label(card, line)
+    value, label = _value(line), _label(card, line)
     if line.name == "IMPP":
         scheme, _, rest = value.partition(":")
-        value = rest or value
-        label = next(iter(line.params.get("X-SERVICE-TYPE", [])), "") or label or scheme.capitalize()
+        value = unquote(rest or value)
+        # The phone keeps only the scheme, and its type "Home" says nothing about the service.
+        custom = label if _label_line(card, line) else ""
+        service = SERVICES.get(scheme.lower()) or scheme.capitalize()
+        label = next(iter(line.params.get("X-SERVICE-TYPE", [])), "") or custom or service
     return {"value": value, "label": label}
 
 
@@ -587,41 +594,58 @@ def _set_name(card, parts: dict, old_company: str) -> None:
     (getattr(card, "fn", None) or card.add("fn")).value = display
 
 
-def _is_contact_method(card, line, value: str, label: str) -> bool:
-    method = _contact_method(card, line)
-    if method["value"] != value:
-        return False
+def _has_method_label(card, line, label: str) -> bool:
+    shown = _contact_method(card, line)["label"]
     # Only if the label of the line is what is shown can it be meant in another language.
-    return method["label"] == label or (
-        method["label"] == _label(card, line) and _has_label(card, line, label)
-    )
+    return shown == label or (shown == _label(card, line) and _has_label(card, line, label))
+
+
+def _has_method_value(card, line, value: str) -> bool:
+    return _contact_method(card, line)["value"] == value
+
+
+def _web_address(value: str) -> str:
+    if re.fullmatch(r"[^\s@:/]+\.[a-zA-Z]{2,}(/\S*)?", value):
+        value = "https://" + value
+    return value if re.match(r"https?://\S+$", value) else ""
 
 
 def _set_contact_methods(card, methods) -> None:
     """Web addresses become URL, everything else becomes IMPP with the name of the service."""
     remaining = card.contents.pop("url", []) + card.contents.pop("impp", [])
-    for item in methods:
-        value, label = _checked("contact_methods", item)
-        line = next((z for z in remaining if _is_contact_method(card, z, value, label)), None)
+    items = [_checked("contact_methods", item) for item in methods]
+
+    def same_label_and_kind(z, value, label):
+        return _has_method_label(card, z, label) and (z.name == "URL") == bool(_web_address(value))
+
+    lines = _matching(
+        remaining,
+        items,
+        lambda z, value, label: _has_method_value(card, z, value) and _has_method_label(card, z, label),
+        lambda z, value, label: z.name == "URL" and _has_method_value(card, z, value),
+        same_label_and_kind,
+    )
+    for (value, label), line in zip(items, lines, strict=True):
+        url = _web_address(value)
         if line is not None:
-            remaining.remove(line)
             card.contents.setdefault(line.name.lower(), []).append(line)
-            continue
-        if re.fullmatch(r"[^\s@:/]+\.[a-zA-Z]{2,}(/\S*)?", value):
-            value = "https://" + value
-        is_url = re.match(r"https?://\S+$", value)
-        if not is_url and not re.fullmatch(r"[^\";:,]+", label):
+        elif url:
+            line = card.add("url")
+        elif re.fullmatch(r"[^\";:,]+", label):
+            line = card.add("impp")
+            line.value = (re.sub("^[^a-z]+|[^a-z0-9]", "", label.lower()) or "x") + ":"
+            line.params["X-SERVICE-TYPE"] = [label]
+        else:
             raise InvalidInput(
                 t("Contact methods: put the name of the service under “Type”, for example Signal.")
             )
-        line = card.add("url" if is_url else "impp")
-        line.encoded = True  # is written unchanged
-        if is_url:
-            line.value = value
+        if not _has_method_value(card, line, value):
+            # For phones it has to be an address, so without spaces.
+            service = line.value.partition(":")[0]
+            line.value = url or f"{service}:{quote(value, safe=IN_ADDRESSES)}"
+            line.encoded = True  # is written unchanged
+        if not _has_method_label(card, line, label):
             _set_label(card, line, label)
-        else:
-            line.value = f"{re.sub('[^a-z0-9]', '', label.lower()) or 'x'}:{value}"
-            line.params["X-SERVICE-TYPE"] = [label]
     for line in remaining:
         _remove_label(card, line)
 

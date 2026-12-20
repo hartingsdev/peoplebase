@@ -170,3 +170,47 @@ def test_a_nickname_with_a_comma_is_one_nickname():
 def test_a_photo_in_a_card_of_version_4_is_shown(service, pc):
     pc.put("a1.vcf", vcard("a1", "A", "B", "PHOTO:data:image/jpeg;base64,/9j/4AA=").replace("3.0", "4.0"))
     assert service.photo("a1") == b"\xff\xd8\xff\xe0\x00"
+
+
+# --- Contact methods ---
+
+
+def test_contact_methods_from_the_phone_are_readable():
+    assert as_dict(parse(DAVX5))["contact_methods"] == [
+        {"value": "https://example.org/a,b", "label": ""},
+        {"value": "+49 170 1", "label": "Signal"},
+        {"value": "+491702", "label": "WhatsApp"},
+    ]
+
+
+def test_changed_contact_methods_keep_what_the_device_knows():
+    methods = as_dict(parse(DAVX5))["contact_methods"]
+    for method, value in zip(methods, ("https://example.org/c", "+49 171", "+491712"), strict=True):
+        method["value"] = value
+    assert changed(DAVX5, apply(DAVX5, {"contact_methods": methods}))[1] == [
+        "IMPP:signal:+49%20171",
+        "IMPP;TYPE=home:whatsapp:+491712",
+        "URL;TYPE=x-homepage:https://example.org/c",
+    ]
+
+
+def test_relabelled_website_keeps_its_line():
+    card = vcard("a1", "A", "B", "URL;TYPE=WORK,PREF:https://example.org/a")
+    new = apply(card, {"contact_methods": [{"value": "https://example.org/a", "label": "Home"}]})
+    assert changed(card, new)[1] == ["URL;TYPE=PREF,HOME:https://example.org/a"]
+
+
+@pytest.mark.parametrize(
+    "label, value, line",
+    [
+        ("Signal", "+49 170 1", "IMPP;X-SERVICE-TYPE=Signal:signal:+49%20170%201"),
+        ("Discord", "zoë#12 50%", "IMPP;X-SERVICE-TYPE=Discord:discord:zo%C3%AB%2312%2050%25"),
+        ("3CX", "12", "IMPP;X-SERVICE-TYPE=3CX:cx:12"),
+        ("Matrix", "@anna:example.org", "IMPP;X-SERVICE-TYPE=Matrix:matrix:@anna:example.org"),
+    ],
+)
+def test_contact_method_is_a_valid_address(label, value, line):
+    """DAVx5 hides an address with a space and cuts it off at a #."""
+    card = apply(vcard("a1"), {"contact_methods": [{"value": value, "label": label}]})
+    assert line in lines(card)
+    assert as_dict(parse(card))["contact_methods"] == [{"value": value, "label": label}]
