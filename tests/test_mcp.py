@@ -228,3 +228,10 @@ def test_result_is_valid_json(server, key, service):
     service.create({"first_name": "Änne"}, "Test")
     (items,) = call_tools(server, key, ("search_contacts", {}))
     assert "Änne" in json.dumps(items, ensure_ascii=False)
+
+
+def test_history_says_what_changed(server, key, service):
+    uid = service.create({"first_name": "Greta", "phones": [{"value": "+49 241 5550108"}]}, "Test")
+    service.update(uid, {"phones": [{"value": "+49 241 5550199"}]}, None, "Test")
+    ((latest, *_),) = call_tools(server, key, ("get_history", {"uid": uid}))
+    assert latest["changes"] == ["Phone: +49 241 5550108 → +49 241 5550199"]
