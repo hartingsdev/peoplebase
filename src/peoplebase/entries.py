@@ -4,14 +4,15 @@ All kinds live in the same table and use the same fields. A new kind only needs 
 then form, history, search, export and MCP know it.
 """
 
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import date
 
 from .dates import parse_date
 from .i18n import capitalized, q, t
 from .vcard import InvalidInput, check
 
-EMPTY = {"title": "", "date": "", "value": "", "text": "", "done": False}
+EMPTY = {"title": "", "date": "", "value": "", "text": "", "done": False, "people": []}
 
 
 @dataclass(frozen=True)
@@ -21,9 +22,28 @@ class EntryKind:
     icon: str
     fields: dict[str, str]  # Field -> label, the first one is required
     newest_first: bool = True
+    choices: dict[str, str] = field(default_factory=dict)  # What `value` may be, the first one is the default
 
 
 KINDS = {
+    "moment": EntryKind(
+        q("moment"),
+        q("Moments"),
+        "spark",
+        {
+            "value": q("What was it?"),
+            "title": q("Title"),
+            "date": q("When"),
+            "people": q("Who else was there?"),
+            "text": q("More details"),
+        },
+        choices={
+            "meetup": q("Met up"),
+            "call": q("Called"),
+            "message": q("Wrote"),
+            "other": q("Something else"),
+        },
+    ),
     "note": EntryKind(q("note"), q("Notes"), "note", {"text": q("Note"), "date": q("Date")}),
     "event": EntryKind(
         q("event"),
@@ -64,14 +84,19 @@ def checked(kind: str, details: dict) -> dict:
             t("{entry}: {fields} can’t be used here.", entry=name, fields=", ".join(sorted(unexpected)))
         )
     e = dict(EMPTY)
-    for field in ("title", "value", "text"):
-        e[field] = check(fields.get(field, field), details.get(field), multiline=field == "text")
+    for f in ("title", "value", "text"):
+        e[f] = check(fields.get(f, f), details.get(f), multiline=f == "text")
+    if choices := KINDS[kind].choices:
+        e["value"] = e["value"] or next(iter(choices))
+        if e["value"] not in choices:
+            raise InvalidInput(t("Unknown type. Choose one of: {types}.", types=", ".join(choices)))
     e["date"] = parse_date(details.get("date"))
     e["done"] = bool(details.get("done"))
+    e["people"] = list(details.get("people") or [])
     required = next(iter(fields))
     if not e[required]:
         raise InvalidInput(t("{entry}: “{field}” is missing.", entry=name, field=t(fields[required])))
-    if kind == "note" and not e["date"]:
+    if kind in ("note", "moment") and not e["date"]:
         e["date"] = date.today().isoformat()
     if kind == "link" and not e["value"].lower().startswith(("https://", "http://")):
         raise InvalidInput(t("Link: the address has to start with https:// or http://."))
@@ -83,6 +108,17 @@ def ordered(kind: str, items: list[dict]) -> list[dict]:
     return sorted(items, key=lambda e: e["done"])
 
 
+def participants(e: dict) -> set[str]:
+    """Everyone an entry belongs to. Only moments can have more than one."""
+    return {e["uid"], *e.get("people", ())}
+
+
+def shared(e: dict, seen_from: str, everyone: Iterable[str]) -> dict:
+    """`e` with the same participants, `seen_from` first. `everyone` decides whom to leave out."""
+    return {**e, "uid": seen_from, "people": sorted((participants(e) - {seen_from}) & set(everyone))}
+
+
 def summary(e: dict) -> str:
-    text = e["title"] or e["text"].split("\n")[0]
+    choice = KINDS[e["kind"]].choices.get(e["value"])
+    text = e["title"] or e["text"].split("\n")[0] or (t(choice) if choice else "")
     return text if len(text) <= 60 else text[:59] + "…"

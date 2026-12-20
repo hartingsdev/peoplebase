@@ -66,6 +66,13 @@ RELATIONSHIPS = (
     ("Marek", "manager", "Cem"),
     ("Özlem", "colleague", "Cem"),
 )
+# Days ago, type, title, people
+MOMENTS = (
+    (2, "meetup", "Climbing", ("Cem", "Fatima", "Oskar")),
+    (9, "call", "", ("Greta",)),
+    (23, "meetup", "Barbecue by the lake", ("Anna", "David", "Cem")),
+    (60, "message", "Holiday photos", ("Jonas",)),
+)
 
 
 def samples(v: ContactService) -> None:
@@ -90,6 +97,11 @@ def samples(v: ContactService) -> None:
         )
     for person, kind, of in RELATIONSHIPS:
         v.set_relationship(uid[person], kind, uid[of], ACTOR)
+    if not any(k["entries"]["moment"] for k in v.contacts()):
+        for days, kind, title, (first, *others) in MOMENTS:
+            day = (date.today() - timedelta(days=days)).isoformat()
+            details = {"value": kind, "title": title, "date": day, "people": [uid[name] for name in others]}
+            v.set_entry(uid[first], "moment", details, ACTOR)
 
 
 def main() -> None:

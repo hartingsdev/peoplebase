@@ -91,6 +91,8 @@ def entry(f) -> tuple[str, dict, int | None]:
     details = {field: f.get(field, "") for field in KINDS[kind].fields}
     if "done" in details:
         details["done"] = details["done"] == "yes"
+    if "people" in details:
+        details["people"] = f.getlist("people")
     return kind, details, int(number) if number else None
 
 

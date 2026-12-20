@@ -445,5 +445,21 @@
   "{a} and {b}": "{a} und {b}",
   "Nobody found": "Niemand gefunden",
   "{name}, connections: {n}": "{name}, Verbindungen: {n}",
-  "No connection to the server. Please try again.": "Keine Verbindung zum Server. Bitte versuche es noch einmal."
+  "No connection to the server. Please try again.": "Keine Verbindung zum Server. Bitte versuche es noch einmal.",
+  "moment": "Moment",
+  "Moments": "Momente",
+  "Add a moment": "Moment festhalten",
+  "What was it?": "Was war es?",
+  "Met up": "Getroffen",
+  "Called": "Telefoniert",
+  "Wrote": "Geschrieben",
+  "Something else": "Etwas anderes",
+  "Who else was there?": "Wer war noch dabei?",
+  "For example barbecue by the lake": "Zum Beispiel Grillen am See",
+  "Message": "Nachricht",
+  "Moment: choose the others from your contacts.": "Moment: Wähle die anderen aus deinen Kontakten.",
+  "Removes it for {names} too.": "Entfernt ihn auch bei {names}.",
+  "Show {n} older": "{n} ältere zeigen",
+  "with": "mit",
+  "yesterday": "gestern"
 }

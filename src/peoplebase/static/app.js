@@ -232,7 +232,26 @@ document.addEventListener("submit", async (e) => {
   }
 });
 document.addEventListener("toggle", (e) => {
-  if (e.target.open && e.target.matches?.(".add details, .entry-row details")) {
-    e.target.querySelector("input:not([type=hidden]), textarea")?.focus();
+  if (e.target.open && e.target.matches?.(".add details, .entry-row details, .moments > details")) {
+    for (const search of e.target.querySelectorAll(".people-picker [type=search]")) search.hidden = false;
+    e.target.querySelector("input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
   }
 }, true);
+
+// --- Choosing people for a moment ---
+
+const simplified = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+document.addEventListener("input", (e) => {
+  if (!e.target.matches(".people-picker [type=search]")) return;
+  const words = simplified(e.target.value).split(/\s+/);
+  for (const label of e.target.closest(".people-picker").querySelectorAll("label"))
+    label.hidden = !words.every((word) => simplified(label.textContent).includes(word));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || !e.target.matches?.(".people-picker [type=search]")) return;
+  e.preventDefault(); // takes the first match instead of sending the form
+  const first = e.target.value.trim() && e.target.closest(".people-picker").querySelector("label:not([hidden]) input:not(:checked)");
+  if (first) first.checked = true;
+  e.target.value = "";
+  e.target.dispatchEvent(new Event("input", { bubbles: true }));
+});

@@ -25,7 +25,8 @@ from .auth import Oidc, SignInFailed, TokenVerifier
 from .dates import MONTHS, format_date
 from .dav import USER, Conflict
 from .entries import KINDS as ENTRY_KINDS
-from .i18n import capitalized, current, names, plural, q, t
+from .entries import summary
+from .i18n import capitalized, current, in_all_languages, names, plural, q, t
 from .service import ContactService, NotFound, searchable
 from .store import BROWSER, Store
 from .vcard import FIELD_LABELS, TYPE_TO_LABEL, InvalidInput, image_type
@@ -206,6 +207,44 @@ def hostname(address: str) -> str:
     return urlsplit(address).hostname or address
 
 
+def recent_day(iso: str) -> str:
+    """A date in the middle of a line. The last two days have a name."""
+    today = datetime.now(UTC).astimezone(TIMEZONE).date()
+    names = {today.isoformat(): t("today"), (today - timedelta(days=1)).isoformat(): t("yesterday")}
+    return names.get(iso) or format_date(iso)
+
+
+def dialable(number: str) -> str:
+    """A phone number for links: `+49 (0) 171 23-45` becomes `+491712345`."""
+    digits = re.sub(r"[^\d+*#]", "", number.replace("(0)", ""))
+    return re.sub(r"^00", "+", digits)
+
+
+# Address, how the value has to look, and what makes it look like that.
+MESSENGERS = {
+    "signal": ("https://signal.me/#p/+{}", r"\+\d+", dialable),
+    "whatsapp": ("https://wa.me/{}", r"\+\d+", dialable),
+    "telegram": ("https://t.me/{}", r"@?\w+", str),
+    "threema": ("https://threema.id/{}", r"[A-Z0-9*]{8}", str.upper),
+}
+
+
+def message_link(k: dict) -> str | None:
+    """Where to write to someone: the first messenger in the contact, otherwise a text message."""
+    for method in k["contact_methods"]:
+        messenger, value = MESSENGERS.get(method["label"].strip().lower()), method["value"].strip()
+        if messenger and value.startswith("https://"):
+            return value
+        if messenger:
+            address, pattern, clean = messenger
+            if re.fullmatch(pattern, clean(value)):
+                return address.format(clean(value).lstrip("+@"))
+    mobile, fax = (in_all_languages(source) for source in ("Mobile", "Fax"))
+    numbers = [n for n in k["phones"] if n["label"] not in fax and dialable(n["value"])]
+    numbers.sort(key=lambda n: n["label"] not in mobile)
+    return f"sms:{dialable(numbers[0]['value'])}" if numbers else None
+
+
 def color(k: dict) -> str:
     """Everyone keeps their colour, on every page and after every restart."""
     return f"f{zlib.crc32(k['uid'].encode()) % 12}"
@@ -269,6 +308,10 @@ def routes(
         "color": color,
         "format_date": format_date,
         "hostname": hostname,
+        "summary": summary,
+        "recent_day": recent_day,
+        "dialable": dialable,
+        "message_link": message_link,
         "since": since,
         "subtitle": subtitle,
         "capitalized": capitalized,
@@ -420,9 +463,11 @@ def routes(
     def person_data(uid: str) -> dict:
         k = service.contact(uid)
         others = [a for a in service.contacts() if a["uid"] != uid]
+        connected = {b["uid"] for b in k["relationships"]}
         return {
             "k": k,
             "others": others,
+            "companions": sorted(others, key=lambda a: a["uid"] not in connected),
             "surroundings": grouped_relationships(k["relationships"], {a["uid"]: a for a in others}),
             "kind_groups": kind_groups(),
             "entry_kinds": ENTRY_KINDS,

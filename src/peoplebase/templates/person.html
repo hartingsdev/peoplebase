@@ -37,9 +37,11 @@
       {% set job = [k.job, k.company]|select|join(", ") %}
       {% if k.nickname or job %}<p>{% if k.nickname %}{{ t("“{name}”", name=k.nickname) }}{% if job %}, {% endif %}{% endif %}{{ job }}</p>{% endif %}
       {% if k.circles %}<p class="tags">{% for name in k.circles %}<a href="/people?{{ {"circle": name}|urlencode }}">{{ name }}</a>{% endfor %}</p>{% endif %}
-      {% if k.phones or k.emails or k.addresses %}
+      {% set message = k|message_link %}
+      {% if k.phones or k.emails or k.addresses or message %}
       <p class="actions">
-        {% if k.phones %}<a href="tel:{{ k.phones[0].value|replace(" ", "") }}">{{ ic("phone") }}{{ t("Call") }}</a>{% endif %}
+        {% if k.phones %}<a href="tel:{{ k.phones[0].value|dialable }}">{{ ic("phone") }}{{ t("Call") }}</a>{% endif %}
+        {% if message %}<a href="{{ message }}"{% if message.startswith("https:") %} target="_blank" rel="noreferrer"{% endif %}>{{ ic("message") }}{{ t("Message") }}</a>{% endif %}
         {% if k.emails %}<a href="mailto:{{ k.emails[0].value }}">{{ ic("mail") }}{{ t("Email") }}</a>{% endif %}
         {% if k.addresses %}{% set a = k.addresses[0] %}<a href="https://www.openstreetmap.org/search?{{ {"query": [a.street|replace("\n", " "), a.postal_code, a.city, a.country]|select|join(" ")}|urlencode }}" target="_blank" rel="noreferrer">{{ ic("pin") }}{{ t("Map") }}</a>{% endif %}
       </p>
@@ -53,6 +55,15 @@
       {% if k.met_place %}<span>{{ t("Place: {place}", place=k.met_place) }}</span>{% endif %}
       {% if k.met_through_name %}<span>{{ t("Through") }} <a data-person href="/contacts/{{ k.met_through|slug }}">{{ k.met_through_name }}</a></span>{% endif %}
       <a class="add-link" href="{{ path }}/edit#how-met">{{ t("Change") }}</a>{% else %}<a class="add-link" href="{{ path }}/edit#how-met">{{ t("Add date, place and who introduced you") }}</a>{% endif %}</p></div></section>
+
+  {% set moments, kind = k.entries.moment, entry_kinds.moment %}
+  <section class="moments" aria-labelledby="moments">
+    <h2 id="moments">{{ t("Moments") }}</h2>
+    <details name="add"><summary>{{ ic("plus") }}{{ t("Add a moment") }}</summary><div class="field-box">{{ entry_form(path, "moment", kind, None, companions) }}</div></details>
+    {% if moments %}<ul class="entries">{% for e in moments[:5] %}{{ entry_row(path, "moment", kind, e, companions) }}{% endfor %}</ul>{% endif %}
+    {% if moments|length > 5 %}<details class="older"><summary>{{ t("Show {n} older", n=moments|length - 5) }}</summary>
+      <ul class="entries">{% for e in moments[5:] %}{{ entry_row(path, "moment", kind, e, companions) }}{% endfor %}</ul></details>{% endif %}
+  </section>
 
   <div class="columns">
     <section>
@@ -100,7 +111,7 @@
       <p class="notice">{{ t("You’ll also see this note on your phone and in eM Client.") }}</p>
       {% if k.entries.note %}<ul class="entries">{% for e in k.entries.note %}{{ entry_row(path, "note", entry_kinds.note, e) }}{% endfor %}</ul>{% endif %}
     </section>
-    {% for kind, a in entry_kinds.items() if kind != "note" and k.entries[kind] %}
+    {% for kind, a in entry_kinds.items() if kind not in ("note", "moment") and k.entries[kind] %}
     <section>
       <h2>{{ t(a.plural) }}</h2>
       <ul class="entries">{% for e in k.entries[kind] %}{{ entry_row(path, kind, a, e) }}{% endfor %}</ul>
@@ -110,7 +121,7 @@
 
   <section class="add">
     <h2>{{ t("Add") }}</h2>
-    {% for kind, a in entry_kinds.items() %}
+    {% for kind, a in entry_kinds.items() if kind != "moment" %}
     <details name="add"><summary>{{ ic(a.icon) }}{{ t(a.name)|capitalized }}</summary><div class="field-box">{{ entry_form(path, kind, a) }}</div></details>
     {% endfor %}
     {% if not k.food %}<a href="{{ path }}/edit#personal">{{ ic("cutlery") }}{{ t("Food") }}</a>{% endif %}

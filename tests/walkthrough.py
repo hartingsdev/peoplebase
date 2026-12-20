@@ -61,6 +61,10 @@ def populate(v, store) -> dict[str, str]:
     v.set_relationship(uid["wim"], "colleague", uid["yan"], ACTOR)
     v.remove_relationship(store.relationships()[-1]["id"], ACTOR)
     v.set_entry(z, "note", {"text": "Waldo", "date": "2014"}, ACTOR)
+    v.set_entry(z, "moment", {"title": "Garply", "text": "Grault", "people": [uid["yan"], uid["wim"]]}, ACTOR)
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    for kind in ("call", "message", "other", "meetup", "call"):
+        v.set_entry(z, "moment", {"value": kind, "date": yesterday}, ACTOR)
     v.set_entry(z, "event", {"title": "Xyzzy", "date": "9.2014", "text": "Corge"}, ACTOR)
     v.set_entry(z, "gift", {"title": "Blip", "value": "20", "done": True}, ACTOR)
     v.set_entry(z, "pet", {"title": "Krill", "value": "Thud"}, ACTOR)
@@ -149,6 +153,7 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
         "entry_unknown": entry(kind="Blip"),
         "entry_empty": entry(kind="event", title=""),
         "entry_link": entry(kind="link", title="Blip", value="Blip"),
+        "moment_with_nobody": entry(kind="moment", value="call", people="gone"),
         "entry_gone": entry(kind="link", title="Blip", value="https://example.org", number="999"),
         "entry_conflict": entry(kind="link", title="a", value="b", number=str(link["id"]), version="1"),
         "entry_conflict2": entry(

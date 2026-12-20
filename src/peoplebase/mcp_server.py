@@ -59,7 +59,17 @@ class EntryDetails(TypedDict, total=False):
     title: Annotated[str, Field(description="The event, the gift idea, the pet's name or the link's title")]
     text: str
     date: PartialDate
-    value: Annotated[str, Field(description="Price of the gift, kind of animal or the link's address")]
+    value: Annotated[
+        str,
+        Field(
+            description="Price of the gift, kind of animal, the link's address, or for moment one of: "
+            + ", ".join(ENTRY_KINDS["moment"].choices)
+        ),
+    ]
+    people: Annotated[
+        list[str],
+        Field(description="Only for moment: uids of the others who were there, without `uid` itself"),
+    ]
     done: Annotated[bool, Field(description="Only for gift: already given")]
 
 
@@ -206,14 +216,16 @@ def create_mcp_server(
         entry_id: int | None = None,
         version: str | None = None,
     ) -> dict[str, Any]:
-        """Adds a dated note, life event, gift idea, pet or link to a person. With entry_id and version
-        (both listed under `entries` in get_contact) it replaces an existing entry as a whole."""
+        """Adds a moment (something they did together, a call, a message), dated note, life event, gift idea,
+        pet or link to a person. A moment with several people is one entry: pass the others in `people`, then
+        it shows up for all of them. With entry_id and version (both listed under `entries` in get_contact)
+        it replaces an existing entry as a whole."""
         service.set_entry(uid, kind, dict(details), actor(), entry_id, version)
         return service.contact(uid)
 
     @tool(writes=True, destructive=True)
     def remove_entry(uid: str, entry_id: int) -> str:
-        """Removes an entry. This can be undone from the history."""
+        """Removes an entry, a moment for everyone in it. This can be undone from the history."""
         service.remove_entry(uid, entry_id, actor())
         return t("The entry has been removed.")
 

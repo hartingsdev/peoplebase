@@ -60,9 +60,10 @@ class ContactService:
         self._parsed = parsed
         entries = {uid: {kind: [] for kind in entry_types.KINDS} for uid in cards}
         for e in self.store.entries():
-            if e["uid"] in entries:
-                version = hashlib.sha256(to_json(e).encode()).hexdigest()[:16]
-                entries[e["uid"]][e["kind"]].append({**e, "version": version})
+            version = hashlib.sha256(to_json(e).encode()).hexdigest()[:16]
+            for uid in entry_types.participants(e) & entries.keys():
+                seen = entry_types.shared(e, uid, cards)
+                entries[uid][e["kind"]].append({**seen, "version": version})
         result = {}
         for uid, (_, etag, text) in cards.items():
             extra = extras.get(uid, NO_EXTRAS)
@@ -93,7 +94,11 @@ class ContactService:
             values = [k[f] for f in texts] + k["circles"]
             values += [e["value"] for f in ("phones", "emails", "contact_methods") for e in k[f]]
             values += [
-                e[f] for items in k["entries"].values() for e in items for f in ("title", "value", "text")
+                e[f]
+                for kind, items in k["entries"].items()
+                for e in items
+                for f in ("title", "value", "text")
+                if f != "value" or not entry_types.KINDS[kind].choices
             ]
             values += [w for a in k["addresses"] for w in a.values()]
             haystack = searchable(" ".join(values))
@@ -133,8 +138,15 @@ class ContactService:
         order = list(rel.KINDS)
         items.sort(key=lambda b: (order.index(b["kind"]), searchable(b["name"])))
         through = everyone.get(everyone[uid]["met_through"])
+        entries = everyone[uid]["entries"]
+        moments = []
+        for m in entries["moment"]:
+            others = sorted((everyone[p] for p in m["people"]), key=lambda k: searchable(k["name"]))
+            names = {"people": [k["uid"] for k in others], "with": [k["name"] for k in others]}
+            moments.append({**m, **names})
         return {
             **self._public(everyone[uid]),
+            "entries": {**entries, "moment": moments},
             "relationships": items,
             "met_through_name": through["name"] if through else "",
         }
@@ -299,12 +311,16 @@ class ContactService:
         number: int | None = None,
         version: str | None = None,
     ) -> None:
-        """Adds an entry or replaces the one with this ID."""
+        """Adds an entry or replaces the one with this ID. A moment is the same for everyone in it."""
         new = {"uid": uid, "kind": kind, **entry_types.checked(kind, details)}
         with self.dav.lock:
-            k = self._everyone().get(uid)
+            everyone = self._everyone()
+            k = everyone.get(uid)
             if k is None:
                 raise NotFound(t("That contact doesn’t exist."))
+            if not set(new["people"]) <= everyone.keys():
+                raise InvalidInput(t("Moment: choose the others from your contacts."))
+            new["people"] = sorted({*new["people"]} - {uid})
             if number is not None:
                 old = next((e for e in k["entries"][kind] if e["id"] == number), None)
                 if old is None:
@@ -312,10 +328,17 @@ class ContactService:
                 if version is not None and version != old["version"]:
                     raise Conflict(t("This entry has changed in the meantime. Please reload and try again."))
                 new["id"] = number
+                stored = next(e for e in self.store.entries() if e["id"] == number)
+                # Deleted people are hidden. They stay in it, so that restoring brings back everything.
+                everybody = entry_types.participants(new) | (
+                    entry_types.participants(stored) - everyone.keys()
+                )
+                owner = stored["uid"] if stored["uid"] in everybody else uid
+                new = entry_types.shared({**new, "people": everybody}, owner, everybody)
             self.store.set_entry(new, actor)
 
     def remove_entry(self, uid: str, number: int, actor: str) -> None:
-        if not any(e["id"] == number and e["uid"] == uid for e in self.store.entries()):
+        if not any(e["id"] == number and uid in entry_types.participants(e) for e in self.store.entries()):
             raise NotFound(t("That entry doesn’t exist."))
         self.store.remove_entry(number, actor)
 

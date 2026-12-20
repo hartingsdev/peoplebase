@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS entry (
     date TEXT NOT NULL,
     value TEXT NOT NULL,
     text TEXT NOT NULL,
-    done INTEGER NOT NULL
+    done INTEGER NOT NULL,
+    people TEXT NOT NULL DEFAULT '[]' -- who else it belongs to, as JSON
 );
 CREATE INDEX IF NOT EXISTS entry_uid ON entry (uid);
 CREATE TABLE IF NOT EXISTS relationship (
@@ -106,6 +107,8 @@ class Store:
                         else "TEXT NOT NULL DEFAULT ''"
                     )
                     db.execute(f"ALTER TABLE extras ADD COLUMN {column} {column_type}")
+            if "people" not in {z["name"] for z in db.execute("PRAGMA table_info(entry)")}:
+                db.execute("ALTER TABLE entry ADD COLUMN people TEXT NOT NULL DEFAULT '[]'")
             saved = db.execute("SELECT value FROM setting WHERE name = 'language'").fetchone()
         i18n.select_language(saved["value"] if saved else i18n.DEFAULT)
 
@@ -216,19 +219,20 @@ class Store:
 
     @staticmethod
     def _entry(row) -> dict:
-        return {**dict(row), "done": bool(row["done"])}
+        return {**dict(row), "done": bool(row["done"]), "people": json.loads(row["people"])}
 
     def set_entry(self, new: dict, actor: str) -> None:
         """Adds or replaces. Without an `id` a new entry is created."""
+        new = {"people": [], **new}  # not in the history from before there were moments
         with self.db() as db:
             old = db.execute("SELECT * FROM entry WHERE id = ?", (new.get("id"),)).fetchone()
             old = old and self._entry(old)
             if old == new:
                 return
             number = db.execute(
-                "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done)"
-                " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done)",
-                {"id": None, **new},
+                "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, people)"
+                " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :people)",
+                {"id": None, **new, "people": to_json(new["people"])},
             ).lastrowid
             after = to_json({**new, "id": number})
             self._record(db, actor, "entry", new["uid"], to_json(old) if old else None, after)
@@ -272,11 +276,16 @@ class Store:
             self._record(db, actor, kind, uid, before, after)
 
     def history(self, uid: str | None = None, limit: int = 100) -> list[dict]:
-        """Changes, newest first. Relationships belong to both people."""
+        """Changes, newest first. Relationships belong to both people, moments to everyone who was there."""
         where, values = "", []
         if uid:
-            where = "WHERE uid = ? OR (kind = 'relationship' AND json_extract(coalesce(before, after), '$.b') = ?)"
-            values = [uid, uid]
+            where = (
+                "WHERE uid = ? OR (kind = 'relationship' AND json_extract(coalesce(before, after), '$.b') = ?)"
+                " OR (kind = 'entry' AND (json_extract(before, '$.uid') = ? OR EXISTS ("
+                "SELECT 1 FROM json_each(coalesce(before, '{}'), '$.people') WHERE value = ?"
+                " UNION SELECT 1 FROM json_each(coalesce(after, '{}'), '$.people') WHERE value = ?)))"
+            )
+            values = [uid] * 5
         with self.db() as db:
             return [
                 dict(z)

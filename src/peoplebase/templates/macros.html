@@ -1,4 +1,5 @@
 {# Building blocks that several pages need. #}
+{% set moment_icons = {"meetup": "people", "call": "phone", "message": "message", "other": "spark"} %}
 
 {% macro ic(name) %}<svg class="ic" aria-hidden="true"><use href="/static/icons.svg#{{ name }}"/></svg>{% endmacro %}
 
@@ -12,26 +13,41 @@
 {% if e %}<p class="success" role="status">{{ ic("check") }}<span>{{ e.text }}</span>{% if e.can_undo %} <a href="/history">{{ t("Undo") }}</a>{% endif %}</p>{% endif %}
 {% endmacro %}
 
-{# Adds and changes an entry. `a` describes the kind, `e` is the existing entry. #}
-{% macro entry_form(path, kind, a, e=None) %}
+{% macro companion(p, checked=False) %}<label><input type="checkbox" name="people" value="{{ p.uid }}"{% if checked %} checked{% endif %}><span>{{ p.name }}</span></label>{% endmacro %}
+
+{# Adds and changes an entry. `a` describes the kind, `e` is the existing entry. `companions` are the
+   people a moment can have been with. #}
+{% macro entry_form(path, kind, a, e=None, companions=()) %}
 <form class="entry-form" method="post" action="{{ path }}/entries" data-fragment>
   <input type="hidden" name="kind" value="{{ kind }}">
   {% if e %}<input type="hidden" name="number" value="{{ e.id }}"><input type="hidden" name="version" value="{{ e.version }}">{% endif %}
   {% for field, source in a.fields.items() %}{% set name = t(source) %}
-  {% if field == "text" %}<label class="full">{{ name }} <textarea name="text" rows="3"{% if loop.first %} required{% endif %}>
+  {% if field == "people" %}{% if companions %}<fieldset class="full people-picker"><legend>{{ name }}</legend>
+    {% if companions|length > 8 %}<input type="search" placeholder="{{ t("Search people") }}" aria-label="{{ t("Search people") }}" autocomplete="off" hidden>{% endif %}
+    {% set chosen = e.people if e else [] %}
+    <div>{% for p in companions if p.uid in chosen %}{{ companion(p, True) }}{% endfor %}{% for p in companions if p.uid not in chosen %}{{ companion(p) }}{% endfor %}</div></fieldset>{% endif %}
+  {% elif a.choices and field == "value" %}<fieldset class="full choices"><legend>{{ name }}</legend><div>{% for choice, label in a.choices.items() %}<label><input type="radio" name="value" value="{{ choice }}"{% if ((e.value == choice) if e else loop.first) %} checked{% endif %}><span>{{ ic(moment_icons[choice]) }}{{ t(label) }}</span></label>{% endfor %}</div></fieldset>
+  {% elif field == "text" %}<label class="full">{{ name }} <textarea name="text" rows="3"{% if loop.first %} required{% endif %}>
 {{ e.text if e else "" }}</textarea></label>
   {% elif field == "done" %}<label class="check full"><input type="checkbox" name="done" value="yes"{% if e and e.done %} checked{% endif %}> {{ name }}</label>
-  {% elif field == "date" %}<label>{{ name }} <input name="date" value="{{ (e.date|format_date) if e else "" }}" placeholder="{{ t("today") if kind == "note" else t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
-  {% else %}<label{% if loop.first %} class="full"{% endif %}>{{ name }} <input name="{{ field }}" value="{{ e[field] if e else "" }}"{% if loop.first or kind == "link" %} required{% endif %}{% if kind == "link" and field == "value" %} type="url" placeholder="https://"{% endif %} autocomplete="off"></label>{% endif %}
+  {% elif field == "date" %}<label>{{ name }} <input name="date" value="{{ (e.date|format_date) if e else "" }}" placeholder="{{ t("today") if kind in ("note", "moment") else t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
+  {% else %}<label{% if loop.first %} class="full"{% endif %}>{{ name }} <input name="{{ field }}" value="{{ e[field] if e else "" }}"{% if loop.first or kind == "link" %} required{% endif %}{% if kind == "moment" %} placeholder="{{ t("For example barbecue by the lake") }}"{% endif %}{% if kind == "link" and field == "value" %} type="url" placeholder="https://"{% endif %} autocomplete="off"></label>{% endif %}
   {% endfor %}
   <button class="button">{{ t("Save") if e else t("Add") }}</button>
 </form>
 {% endmacro %}
 
-{% macro entry_row(path, kind, a, e) %}
+{% macro entry_row(path, kind, a, e, companions=()) %}
 <li class="entry-row{% if e.done %} done{% endif %}">
+  {% if kind == "moment" %}<span class="moment-icon">{{ ic(moment_icons[e.value]) }}</span>{% endif %}
   <div>
-    {% if kind == "link" %}<a class="title" href="{{ e.value }}" target="_blank" rel="noreferrer">{{ e.title }}</a><small>{{ e.value|hostname }}</small>
+    {% if kind == "moment" %}
+    {% set type = t(a.choices[e.value]) %}
+    <strong class="title">{{ e.title or type }}</strong>
+    <small>{{ (type ~ ", " if e.title else "") ~ e.date|recent_day }}</small>
+    {% if e.with %}<p class="with">{{ t("with") }} {% for name in e.with %}<a data-person href="/contacts/{{ e.people[loop.index0]|slug }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    {% if e.text %}<p>{{ e.text }}</p>{% endif %}
+    {% elif kind == "link" %}<a class="title" href="{{ e.value }}" target="_blank" rel="noreferrer">{{ e.title }}</a><small>{{ e.value|hostname }}</small>
     {% else %}
     {% if e.title %}<strong class="title">{{ e.title }}</strong>{% endif %}
     {% set facts = [e.value, e.date|format_date, t("given") if e.done else ""]|select|join(", ") %}
@@ -41,10 +57,10 @@
     {% endif %}
   </div>
   <details>
-    <summary class="remove" aria-label="{{ t("Edit {entry}: {text}", entry=t(a.name), text=e.title or e.text[:40]) }}" title="{{ t("Change") }}">{{ ic("pen") }}</summary>
+    <summary class="remove" aria-label="{{ t("Edit {entry}: {text}", entry=t(a.name), text=e|summary) }}" title="{{ t("Change") }}">{{ ic("pen") }}</summary>
     <div class="field-box">
-      {{ entry_form(path, kind, a, e) }}
-      <form method="post" action="{{ path }}/entries/{{ e.id }}/delete" data-fragment><button class="remove-entry">{{ t("Remove {entry}", entry=t(a.name)) }}</button></form>
+      {{ entry_form(path, kind, a, e, companions) }}
+      <form method="post" action="{{ path }}/entries/{{ e.id }}/delete" data-fragment><button class="remove-entry">{{ t("Remove {entry}", entry=t(a.name)) }}</button>{% if kind == "moment" and e.with %} <small>{{ t("Removes it for {names} too.", names=e.with|join(", ")) }}</small>{% endif %}</form>
     </div>
   </details>
 </li>
