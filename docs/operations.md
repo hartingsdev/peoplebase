@@ -47,7 +47,7 @@ Without these two variables, agents use the first client. It then also needs the
 | Other AI programs | `<ORIGIN>/mcp` | API key as a bearer token |
 | Scripts | `<ORIGIN>/export` | API key as a bearer token |
 
-In DAVx5, set "Contact group method" to "Groups are per-contact categories". The default is "Groups are separate vCards": then the phone doesn't show the circles, and every contact edited on the phone loses them.
+In DAVx5, set "Contact group method" to "Groups are per-contact categories". The default is "Groups are separate vCards": then the phone doesn't show the circles, and every contact edited on the phone loses them. Google Calendar shows the birthday calendar only after the new account has been switched on under Settings → Manage accounts.
 
 ## Backup
 
