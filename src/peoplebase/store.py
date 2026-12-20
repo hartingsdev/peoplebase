@@ -435,6 +435,15 @@ class Store:
             )
             return with_photos(db, rows.fetchall())
 
+    def rows_of(self, actions: list[int]) -> dict[int, list[dict]]:
+        """All changes of these actions, in the order they were made."""
+        result = {}
+        with self.db() as db:
+            for number in actions:
+                rows = db.execute("SELECT * FROM history WHERE action = ? ORDER BY id", (number,)).fetchall()
+                result[number] = with_photos(db, rows)
+        return result
+
     def created(self) -> dict[str, dict]:
         """When and by whom each contact was last created. Undoing an action creates nobody."""
         with self.db() as db:

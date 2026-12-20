@@ -316,6 +316,19 @@ def as_dict(card) -> dict:
     return result
 
 
+def other_details(card) -> list:
+    """What the app doesn't show, in the same order and spelling for the same content."""
+    return sorted(
+        (
+            z.name.upper(),
+            str(z.value),
+            sorted((k.upper(), sorted(w.upper() for w in v)) for k, v in z.params.items()),
+        )
+        for z in card.getChildren()
+        if z.name.lower() not in KNOWN
+    )
+
+
 def as_dict_safe(text: str, uid: str) -> dict:
     """Like as_dict. An unreadable card is logged and doesn't take the others down with it."""
     try:

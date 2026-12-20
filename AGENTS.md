@@ -25,6 +25,7 @@ The tests in the browser need `uv run playwright install chromium` once.
 | `src/peoplebase/service.py` | All actions. Web, MCP and export use the same ones. |
 | `src/peoplebase/vcard.py`, `dav.py` | Reading and changing vCards, sync with the devices |
 | `src/peoplebase/store.py`, `schema.py` | What the app itself stores, and the steps of the database |
+| `src/peoplebase/changes.py` | What a line in the history changed, field by field |
 | `src/peoplebase/entries.py`, `relationships.py`, `dates.py` | Kinds of entries and relationships, imprecise dates |
 | `src/peoplebase/duplicates.py`, `merging.py` | Finding and merging duplicates |
 | `src/peoplebase/mcp_server.py` | Tools for an AI |

@@ -2,6 +2,34 @@
 {% from "macros.html" import ic, success %}
 {% block body_class %}standalone{% endblock %}
 {% block title %}{{ t("History") }} · Peoplebase{% endblock %}
+{% macro tag(event) %}<span class="tag {{ event }}">{{ t(event) }}</span>{% endmacro %}
+
+{% macro change(c) %}
+<div><dt>{{ c.field }}</dt><dd>
+  {%- if c.shape == "content" %}{% for value in c["values"] %}<span class="item">{{ value }}</span>{% endfor %}
+  {%- elif c.shape == "event" %}{{ tag(c.event) }}
+  {%- elif c.shape == "items" %}{% for value in c.removed %}<span class="item old">{{ value }} {{ tag("removed") }}</span>{% endfor %}{% for value in c.added %}<span class="item">{{ value }} {{ tag("added") }}</span>{% endfor %}
+  {%- elif c.shape == "text" and not (c.before and c.after) %}{{ tag("added" if c.after else "removed") }}<p{% if not c.after %} class="old"{% endif %}>{{ c.after or c.before }}</p>
+  {%- elif not c.before %}<span class="item">{{ c.after }} {{ tag("added") }}</span>
+  {%- elif not c.after %}<span class="item old">{{ c.before }} {{ tag("removed") }}</span>
+  {%- elif c.shape == "text" %}<div class="versions"><div><small>{{ t("Before") }}</small><p>{{ c.before }}</p></div><div><small>{{ t("After") }}</small><p>{{ c.after }}</p></div></div>
+  {%- else %}<span class="old">{{ c.before }}</span> <span class="to" aria-hidden="true">→</span><span class="visually-hidden">, {{ t("now") }}:</span> <span>{{ c.after }}</span>{% endif -%}
+</dd></div>
+{% endmacro %}
+
+{# Folded, so that the page stays calm. Without JavaScript too. #}
+{% macro what_changed(v) %}
+<details class="changes">
+  <summary aria-label="{{ t("What changed") }}: {{ v.name }}, {{ v.text }}">{{ t("What changed") }}{{ ic("arrow") }}</summary>
+  <div class="diff">
+    {% for g in v.changes %}
+    {% if g.name or g.text %}<h3>{% if g.name %}<span>{{ g.name }}</span>{% endif %}{% if g.name and g.text %} · {% endif %}{{ g.text }}</h3>{% endif %}
+    {% if g.changes %}<dl>{% for c in g.changes %}{{ change(c) }}{% endfor %}</dl>{% endif %}
+    {% endfor %}
+  </div>
+</details>
+{% endmacro %}
+
 {% block content %}
 <div class="page narrow">
 <header class="page-header">
@@ -31,8 +59,9 @@
     <h2>{{ day }}</h2>
     <ul class="card rows">
       {% for v in entries %}
-      <li><span>{% if v.uid in existing %}<a class="name" href="/contacts/{{ v.uid|slug }}">{{ v.name }}</a>{% else %}<span class="name">{{ v.name }}</span>{% endif %}
-        {{ v.text }} <small>{{ v.time|time_of_day }}, {{ v.actor }}</small></span>
+      <li class="change"><div>{% if v.uid in existing %}<a class="name" href="/contacts/{{ v.uid|slug }}">{{ v.name }}</a>{% else %}<span class="name">{{ v.name }}</span>{% endif %}
+        {{ v.text }} <small>{{ v.time|time_of_day }}, {{ v.actor }}</small>
+        {% if v.changes %}{{ what_changed(v) }}{% endif %}</div>
         <form method="post" action="/history/{{ v.id }}/restore"><button class="secondary" aria-label="{{ t("Undo|change") }}: {{ v.name }}, {{ v.text }}">{{ t("Undo|change") }}</button></form></li>
       {% endfor %}
     </ul>

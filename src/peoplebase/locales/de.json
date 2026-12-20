@@ -652,5 +652,15 @@
   "Add it above under “Devices and apps” first. The text to copy then already contains its key.": "Lege ihn zuerst oben unter „Geräte und Programme“ an. Dort enthält der Text zum Kopieren schon seinen Schlüssel.",
   "Claude needs you to sign in, and that isn’t set up here yet. Other agents can use a key.": "Claude braucht deine Anmeldung, und die ist hier noch nicht eingerichtet. Andere Agenten können einen Schlüssel benutzen.",
   "On Android with DAVx5: set the contact group method to “Groups are per-contact categories”. Otherwise people lose their circles as soon as you edit them on the phone.": "Auf Android mit DAVx5: Stelle bei der Methode für Kontaktgruppen ein, dass Gruppen Kategorien der Kontakte sind („Groups are per-contact categories“). Sonst verlieren Menschen ihre Kreise, sobald du sie am Handy änderst.",
-  "Google Calendar shows the birthdays only once the new account is switched on there under Settings → Manage accounts.": "Google Kalender zeigt die Geburtstage erst, wenn das neue Konto dort unter Einstellungen → Konten verwalten eingeschaltet ist."
+  "Google Calendar shows the birthdays only once the new account is switched on there under Settings → Manage accounts.": "Google Kalender zeigt die Geburtstage erst, wenn das neue Konto dort unter Einstellungen → Konten verwalten eingeschaltet ist.",
+  "What changed": "Was sich geändert hat",
+  "Other details": "Weitere Angaben",
+  "added": "hinzugefügt",
+  "removed": "entfernt",
+  "changed": "geändert",
+  "{value} added": "{value} hinzugefügt",
+  "{value} removed": "{value} entfernt",
+  "Before": "Vorher",
+  "After": "Nachher",
+  "now": "jetzt"
 }
