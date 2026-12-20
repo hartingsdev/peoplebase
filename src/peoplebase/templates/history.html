@@ -55,8 +55,8 @@
   </details>
   {% endif %}
   {% for day, entries in days %}
-  <section>
-    <h2>{{ day }}</h2>
+  <details class="day" open>
+    <summary><h2>{{ day }}</h2>{{ ic("arrow") }}</summary>
     <ul class="card rows">
       {% for v in entries %}
       <li class="change"><div>{% if v.uid in existing %}<a class="name" href="/contacts/{{ v.uid|slug }}">{{ v.name }}</a>{% else %}<span class="name">{{ v.name }}</span>{% endif %}
@@ -65,10 +65,10 @@
         <form method="post" action="/history/{{ v.id }}/restore"><button class="secondary" aria-label="{{ t("Undo|change") }}: {{ v.name }}, {{ v.text }}">{{ t("Undo|change") }}</button></form></li>
       {% endfor %}
     </ul>
-  </section>
+  </details>
   {% else %}
   <p>{{ t("No changes yet. As soon as you or one of your devices changes something, it appears here.") }}</p>
   {% endfor %}
-  {% if older %}<a class="older secondary" href="/history?before={{ older }}">{{ t("Older changes") }}</a>{% endif %}
+  {% if older %}<a class="more-history" href="/history?before={{ older }}">{{ t("Older changes") }}{{ ic("arrow") }}</a>{% endif %}
 </div>
 {% endblock %}

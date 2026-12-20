@@ -224,6 +224,16 @@ def test_older_changes_are_a_page_further(me, service):
         service.update(uid, {"job": f"Job {n}"}, None, "Test")
     page = me.get("/history").text
     assert "Job 104" in page and ">Job 0<" not in page and "Older changes" in page
-    older = page.split('class="older secondary" href="')[1].split('"')[0]
+    older = page.split('class="more-history" href="')[1].split('"')[0]
     page = me.get(older.replace("&amp;", "&")).text
     assert ">Job 0<" in page and "Job 104" not in page and "Older changes" not in page
+
+
+def test_every_day_can_be_folded_like_the_deleted_contacts(browser, service):  # noqa: F811
+    service.create({"first_name": "Anna"}, "Test")
+    browser.goto("/history")
+    day = browser.locator("details.day").first
+    expect(day).to_have_attribute("open", "")
+    expect(day.locator(".change")).to_have_count(1)
+    day.locator("> summary").click()
+    expect(day.locator(".change")).to_be_hidden()

@@ -449,9 +449,12 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .narrow section > h2 { margin-bottom: 10px; font-size: 16px; font-weight: 640; letter-spacing: -.01em; }
 .narrow section > p:not(.card) { margin-bottom: 10px; color: var(--text-2); }
 .deleted { margin-bottom: 34px; }
-.deleted > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--text-2); font-weight: 560; }
-.deleted > summary:hover { color: var(--text); }
-.deleted > summary .ic { width: 14px; height: 14px; transition: rotate .15s; } .deleted[open] > summary .ic { rotate: 90deg; }
+.day { margin-bottom: 26px; }
+:is(.deleted, .day) > summary, .more-history { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--text-2); font-weight: 560; }
+:is(.deleted, .day) > summary:hover, .more-history:hover { color: var(--text); }
+.day > summary { color: var(--text); margin-bottom: 4px; } .day > summary h2 { margin: 0; }
+.more-history { text-decoration: none; }
+:is(.deleted, .day) > summary .ic, .more-history .ic { width: 14px; height: 14px; transition: rotate .15s; } :is(.deleted, .day)[open] > summary .ic { rotate: 90deg; }
 .rows { padding: 4px 20px; }
 .rows li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; padding: 13px 0; }
 .rows li[id] { scroll-margin-top: 90px; }
@@ -811,7 +814,6 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 }
 @container (max-width: 560px) { .entry-form { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .add summary, .add > a, .remove-entry, .circumstances .add-link { min-height: 44px; display: inline-flex; align-items: center; } .entry-row a.title { padding: 12px 0; } .check, .moments summary, .choices label span { min-height: 44px !important; } }
-.older { display: table; margin: 24px auto 0; }
 
 /* --- Admin page --- */
 .admin main { min-height: 100dvh; }
