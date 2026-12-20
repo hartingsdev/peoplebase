@@ -132,6 +132,8 @@ def main() -> None:
         oidc_client_id=provider.client_id,
         oidc_client_secret=provider.client_secret,
         oidc_subject=provider.sub,
+        mcp_oidc_issuer=provider.agent_issuer,
+        mcp_oidc_client_id=provider.agent_client_id,
     )
     print("Preview: http://localhost:8000  (stop with Ctrl+C)", flush=True)
     uvicorn.run(create_app(e, dav, store), port=8000, log_level="warning")

@@ -350,6 +350,7 @@ def routes(
     subject: str,
     origin: str,
     version: str,
+    agent_client_id: str,
 ) -> list:
     templates = Environment(
         loader=PackageLoader("peoplebase", "templates"), autoescape=True, undefined=StrictUndefined
@@ -975,6 +976,7 @@ def routes(
             new=fresh_secret(request),
             origin=origin,
             version=version,
+            agent_client_id=agent_client_id,
             username=USER,
             languages=names(),
             notice=notice(request),

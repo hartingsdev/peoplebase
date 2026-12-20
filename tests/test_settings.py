@@ -283,3 +283,7 @@ def test_the_version_is_at_the_bottom_but_not_public(me, guest):
     me.post("/logout")
     for address in ("/", "/healthz"):
         assert "1.2.3" not in guest.get(address, follow_redirects=False).text
+
+
+def test_without_a_client_for_agents_the_page_names_none(me):
+    assert "Client ID" not in me.get("/settings").text

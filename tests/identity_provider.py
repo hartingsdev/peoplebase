@@ -15,16 +15,18 @@ from starlette.routing import Route
 
 class IdentityProvider:
     client_id, client_secret = "peoplebase", "secret"
+    agent_client_id = "peoplebase-agent"
 
     def __init__(self, address):
         self.address = address
         self.issuer = address + "/application/o/peoplebase/"
+        self.agent_issuer = address + "/application/o/peoplebase-agent/"
         self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         self.sub = "the-owner"
         self.codes = {}
         self.app = Starlette(
             routes=[
-                Route("/application/o/peoplebase/.well-known/openid-configuration", self.discovery),
+                Route("/application/o/{app}/.well-known/openid-configuration", self.discovery),
                 Route("/authorize", self.authorize),
                 Route("/token", self.token, methods=["POST"]),
                 Route("/jwks", self.jwks),
@@ -37,10 +39,13 @@ class IdentityProvider:
         claims |= extra
         return jwt.encode(claims, key or self.key, algorithm="RS256", headers={"kid": "k1"})
 
-    async def discovery(self, _):
+    def sign_for_agent(self, **extra):
+        return self.sign(**{"iss": self.agent_issuer, "aud": self.agent_client_id} | extra)
+
+    async def discovery(self, request):
         return JSONResponse(
             {
-                "issuer": self.issuer,
+                "issuer": f"{self.address}/application/o/{request.path_params['app']}/",
                 "authorization_endpoint": self.address + "/authorize",
                 "token_endpoint": self.address + "/token",
                 "jwks_uri": self.address + "/jwks",

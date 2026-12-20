@@ -18,11 +18,12 @@ Written, but not run on GitHub yet:
 - A push to a branch `release/x.y` becomes a version: tests, image, trial start, then tag, upload and a draft of the release with the line for the server (tag and digest). How this works and why: [CONTRIBUTING.md](../CONTRIBUTING.md#releases). The image tag is the version, for example `1.0.0`.
 - The repository uses SHA-256. Boardrobe does too, and GitHub Actions and ghcr.io cope with that there.
 
+AI agents have a client of their own, public and without a secret, one per app and named `-agent` because it is not tied to Claude. The web client then no longer opens `/mcp`. The app knows it through `MCP_OIDC_ISSUER` and `MCP_OIDC_CLIENT_ID`, see [operations.md](operations.md#a-client-of-their-own-for-ai-agents).
+
 Still to do:
 
 - Create the first release branch, once the app is ready for the real data. Choose its number then. The first run also shows what nobody could try locally: the tag on GitHub and the upload of a package that doesn't exist yet.
 - `gh` can read the run and its digest. If GitHub refuses a push with workflow files, the user adds the `workflow` scope.
-- AI agents get their own public client without a secret, one per app and named `-agent` because it is not tied to Claude, so the web client no longer opens `/mcp`. That needs two settings more in the app (`MCP_OIDC_ISSUER`, `MCP_OIDC_CLIENT_ID`), test first. This is planned, not built.
 
 ## 2. Configuration (`infrastructure` repository)
 
@@ -30,9 +31,9 @@ Still to do:
   - No published port, all capabilities dropped, memory limit 1 GB (measured, see [operations.md](operations.md#the-image)), `./data` owned by 10001.
   - Route without forward auth: devices and Claude sign in to the app itself.
   - Outgoing traffic only for the sign-in through Authentik (`peoplebase_egress`).
-- `app.env` holds `OIDC_CLIENT_SECRET` and `OIDC_SUBJECT`, both from `secrets/peoplebase.sops.json`. The app creates its session secret in the data folder.
+- `app.env` holds `OIDC_CLIENT_SECRET` and `OIDC_SUBJECT`, both from `secrets/peoplebase.sops.json`. The app creates its session secret in the data folder. `MCP_OIDC_ISSUER` and `MCP_OIDC_CLIENT_ID` are not secret.
 - Registry login: the existing `secrets/ghcr.sops.json`. Check that the token may read this package too.
-- Authentik blueprints: `peoplebase.yaml`, confidential client for the browser with `/login/callback`, and `peoplebase-agent.yaml`, public client `peoplebase-agent` with `https://claude.ai/api/mcp/auth_callback`. Both for a group with the user only, with signing key and the scopes `openid`, `profile`, `offline_access`.
+- Authentik blueprints: `peoplebase.yaml`, confidential client for the browser with `/login/callback`, and `peoplebase-agent.yaml`, public client `peoplebase-agent` with `https://claude.ai/api/mcp/auth_callback`. Both for a group with the user only, with the same signing key, the same subject mode and the scopes `openid`, `profile`, `offline_access`.
 - `peoplebase_domain` becomes `contacts.hartings.cloud`. Monica loses its route in the same change, but its containers, data and backup stay.
 - Backup job `peoplebase` with its own restic key. It stops the app for a moment, because the vCards and `peoplebase.sqlite` belong together.
 - Monitoring: the existing check `contacts` moves to `/healthz`, and the backup joins the list of expected jobs.

@@ -130,6 +130,8 @@
     <ol class="steps">
       <li>{{ t("In the agent, add a connector with this address (often called an MCP server):") }}
         <dl>{{ value(t("Address"), origin ~ "/mcp") }}</dl></li>
+      {% if agent_client_id %}<li>{{ t("If it has a field for a client ID, enter this one. Leave the secret empty.") }}
+        <dl>{{ value(t("Client ID"), agent_client_id) }}</dl></li>{% endif %}
       <li>{{ t("Sign in with your own account when it asks you to. That is safer than a key: nothing has to be copied, and each access only lasts for minutes before it is renewed.") }}</li>
     </ol>
     <p>{{ t("If an agent can’t sign in like that, add it above and give it the API key.") }}</p>

@@ -31,6 +31,8 @@ class Settings:
     oidc_client_id: str
     oidc_client_secret: str
     oidc_subject: str = ""
+    mcp_oidc_issuer: str = ""  # a client of their own for AI agents, optional
+    mcp_oidc_client_id: str = ""
     version: str = "development"
 
     @classmethod
@@ -42,13 +44,26 @@ class Settings:
         parts = urlsplit(origin)
         if parts.scheme != "https" and parts.hostname not in ("localhost", "127.0.0.1"):
             raise SystemExit("ORIGIN has to start with https://.")
+        issuer, agent_issuer = env["OIDC_ISSUER"], env.get("MCP_OIDC_ISSUER", "")
+        agent_client_id = env.get("MCP_OIDC_CLIENT_ID", "")
+        if bool(agent_issuer) != bool(agent_client_id):
+            raise SystemExit("MCP_OIDC_ISSUER and MCP_OIDC_CLIENT_ID belong together: set both or neither.")
+        if agent_issuer == issuer:
+            raise SystemExit(
+                "MCP_OIDC_ISSUER has to be the client's own issuer, not the one from OIDC_ISSUER."
+            )
+        # OIDC_SUBJECT counts for both. At another provider somebody else could have the same ID.
+        if agent_issuer and urlsplit(agent_issuer)[:2] != urlsplit(issuer)[:2]:
+            raise SystemExit("MCP_OIDC_ISSUER has to be at the same provider as OIDC_ISSUER.")
         return cls(
             origin=origin,
             data_dir=Path(env.get("DATA_DIR", "data")),
-            oidc_issuer=env["OIDC_ISSUER"],
+            oidc_issuer=issuer,
             oidc_client_id=env["OIDC_CLIENT_ID"],
             oidc_client_secret=env["OIDC_CLIENT_SECRET"],
             oidc_subject=env.get("OIDC_SUBJECT", ""),
+            mcp_oidc_issuer=agent_issuer,
+            mcp_oidc_client_id=agent_client_id,
             version=env.get("APP_VERSION") or cls.version,
         )
 
@@ -58,8 +73,11 @@ def create_app(settings: Settings, dav: Dav | None = None, store: Store | None =
     dav = dav or Dav(settings.data_dir, store)
     service = ContactService(dav, store)
     oidc = Oidc(settings.oidc_issuer, settings.oidc_client_id, settings.oidc_client_secret, settings.origin)
-    verifier = TokenVerifier(oidc, settings.oidc_subject, store)
-    mcp = create_mcp_server(service, verifier, settings.origin, settings.oidc_issuer, settings.version)
+    programs = oidc
+    if settings.mcp_oidc_issuer:
+        programs = Oidc(settings.mcp_oidc_issuer, settings.mcp_oidc_client_id, "", settings.origin)
+    verifier = TokenVerifier(programs, settings.oidc_subject, store)
+    mcp = create_mcp_server(service, verifier, settings.origin, programs.issuer, settings.version)
     mcp_app = mcp.streamable_http_app(
         stateless_http=True,
         json_response=True,
@@ -86,7 +104,16 @@ def create_app(settings: Settings, dav: Dav | None = None, store: Store | None =
             Route("/.well-known/carddav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
             Route("/.well-known/caldav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
             Mount("/dav", WSGIMiddleware(dav)),
-            *routes(service, store, oidc, verifier, settings.oidc_subject, settings.origin, settings.version),
+            *routes(
+                service,
+                store,
+                oidc,
+                verifier,
+                settings.oidc_subject,
+                settings.origin,
+                settings.version,
+                settings.mcp_oidc_client_id,
+            ),
             Mount("/", mcp_app),
         ],
         middleware=[
