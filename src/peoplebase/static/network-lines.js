@@ -25,7 +25,7 @@ const radians = (degrees) => (degrees * Math.PI) / 180;
 function roomFor(name, tall) {
   const scale = tall ? 1.8 : 1.1, circle = tall ? 34 : 28;
   const half = Math.min(84, name ? name.length * 8.4 * scale + 8 : 84) / 2;
-  const nameEnd = circle + 7 + 16 * scale + (tall ? 7 : 0); // On a phone letters grow further when zooming out.
+  const nameEnd = circle + 7 + 16 * scale + (tall ? 4 : 0); // On a phone letters grow further when zooming out.
   return { circle, half, nameEnd, roleHalf: tall ? 0 : 50, roleEnd: nameEnd + (tall ? 0 : 17) };
 }
 
