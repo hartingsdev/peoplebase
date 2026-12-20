@@ -2,10 +2,13 @@
 
 import logging
 import re
+from base64 import b64decode
 from datetime import date
 
 import vobject
-from vobject.vcard import Address, Name, VCardBehavior, VCardTextBehavior
+from vobject.base import registerBehavior
+from vobject.icalendar import stringToTextValues
+from vobject.vcard import Address, Name, Photo, VCardBehavior, VCardTextBehavior
 
 from .i18n import in_all_languages, q, t
 from .text import number
@@ -85,18 +88,32 @@ class InvalidInput(ValueError):
     """A value isn't acceptable. The message is meant for people."""
 
 
+# Simple texts. Every other field may have a structure of its own.
+TEXTS = ("UID", "BDAY", "NOTE", "TITLE", "TEL", "EMAIL", "X-ABLABEL")
+
+
 class _Untouched(VCardTextBehavior):
     """Leaves fields with their own structure as they are. vobject would escape their separators."""
 
     @classmethod
     def decode(cls, line):
-        is_custom = line.name.startswith("X-") and line.name != "X-ABLABEL"
-        if (is_custom or line.name in ("URL", "CATEGORIES", "IMPP")) and "\n" not in line.value:
+        if line.name not in TEXTS and "\n" not in line.value:
             return  # stays marked as encoded and is written back like that
         super().decode(line)
 
 
+class _Photo(Photo):
+    """Version 4.0 has the image in an address: `data:image/jpeg;base64,…`"""
+
+    @classmethod
+    def decode(cls, line):
+        if not line.value.startswith("data:"):
+            super().decode(line)
+
+
 VCardBehavior.defaultBehavior = _Untouched
+registerBehavior(_Untouched, "NICKNAME", default=True)
+registerBehavior(_Photo, "PHOTO", default=True)
 
 
 def parse(text: str):
@@ -130,6 +147,13 @@ def _text(value) -> str:
     if isinstance(value, (list, tuple)):
         return " ".join(part for part in map(_text, value) if part)
     return FORBIDDEN_CHARS.sub("", str(value or "")).strip()
+
+
+def _line_text(line) -> str:
+    """The text of a line, also of one that is kept as it was written."""
+    if line.encoded and isinstance(line.value, str):
+        return _text(stringToTextValues(line.value, listSeparator=None)[0])
+    return _text(line.value)
 
 
 def birthday(card) -> str | None:
@@ -262,7 +286,7 @@ def as_dict(card) -> dict:
     result |= {field: _text(getattr(name.value, part)) if name else "" for field, part in NAME_PARTS.items()}
     for field, prop in SIMPLE.items():
         line = getattr(card, prop, None)
-        result[field] = _text(line.value) if line else ""
+        result[field] = _line_text(line) if line else ""
     result |= zip(ORGANIZATION, _organization(card), strict=True)
     result["birthday"] = birthday(card) or ""
     result["note"] = _note(card)
@@ -290,8 +314,13 @@ def as_dict_safe(text: str, uid: str) -> dict:
 
 def photo(card) -> bytes | None:
     """Embedded images only. References to other servers are not loaded."""
-    line = getattr(card, "photo", None)
-    return line.value if line is not None and isinstance(line.value, bytes) else None
+    value = getattr(getattr(card, "photo", None), "value", None)
+    if isinstance(value, str) and (data := re.match(r"data:[^,]*;base64,", value)):
+        try:
+            return b64decode(value[data.end() :])
+        except ValueError:
+            return None
+    return value if isinstance(value, bytes) else None
 
 
 def image_type(image: bytes) -> str | None:
@@ -383,8 +412,8 @@ def merge(text: str, other_text: str, taken: set[str]) -> tuple[str, list[str]]:
     for prop, lines in other.contents.items():
         unreadable = prop == "bday" and birthday(other) is None
         for line in lines if unreadable or prop not in KNOWN else []:
-            value, existing = _text(line.value), card.contents.get(prop, [])
-            known = ((_text(z.value), _label(card, z)) for z in existing)
+            value, existing = _line_text(line), card.contents.get(prop, [])
+            known = ((_line_text(z), _label(card, z)) for z in existing)
             if not value or (value, _label(other, line)) in known:
                 continue
             if unreadable or (existing and ONLY_ONE.fullmatch(prop)):
@@ -515,12 +544,14 @@ def check_birthday(value) -> str:
 
 
 def _set(card, prop: str, value: str) -> None:
-    if _text(getattr(getattr(card, prop, None), "value", "")) == value:
+    line = getattr(card, prop, None)
+    if (_line_text(line) if line else "") == value:
         return
     if not value:
         card.contents.pop(prop, None)
         return
-    (getattr(card, prop, None) or card.add(prop)).value = value
+    line = line or card.add(prop)
+    line.value, line.encoded = value, False
 
 
 def _set_organization(card, new: dict) -> None:

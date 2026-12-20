@@ -134,3 +134,39 @@ def test_changed_address_drops_the_old_one_written_out():
     (address,) = as_dict(parse(card))["addresses"]
     new = apply(card, {"addresses": [{**address, "street": "Street 2"}]})
     assert "ADR;TYPE=home:;;Street 2;Town;;;" in lines(new)
+
+
+# --- What the app doesn't know, down to the last character ---
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "GENDER:M;he\\, him",
+        "CLIENTPIDMAP:1;urn:uuid:53e374d9-337e-4727-8803-a1e9c14e0556",
+        "OFFICE:Building 2;Room 5,left",
+        "ROLE:Tests things\\, mostly",
+        "NICKNAME:Anni\\, the great,Ani",
+        "PHOTO:data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+        "LOGO;ENCODING=b;TYPE=PNG:iVBORw0KGgo=",
+        "X-ABDATE;X-APPLE-OMIT-YEAR=1604:1604-05-06",
+        "RELATED;TYPE=friend;VALUE=text:Otto\\; Eda",
+    ],
+)
+def test_lines_stay_as_the_device_wrote_them(pc, service, line):
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", line), new=True)
+    assert line in lines(pc.get("/me/contacts/a1.vcf").text)
+    service.update("a1", {"job": "Cook"}, None, "Test")
+    assert line in pc.get("/me/contacts/a1.vcf").text.replace("\r\n ", "").splitlines()
+
+
+def test_a_nickname_with_a_comma_is_one_nickname():
+    """Phones keep only the last one of several."""
+    new = apply(EM_CLIENT, {"nickname": "Cemi, the great"})
+    assert "NICKNAME:Cemi\\, the great" in lines(new)
+    assert as_dict(parse(new))["nickname"] == "Cemi, the great"
+
+
+def test_a_photo_in_a_card_of_version_4_is_shown(service, pc):
+    pc.put("a1.vcf", vcard("a1", "A", "B", "PHOTO:data:image/jpeg;base64,/9j/4AA=").replace("3.0", "4.0"))
+    assert service.photo("a1") == b"\xff\xd8\xff\xe0\x00"
