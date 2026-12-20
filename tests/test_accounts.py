@@ -284,3 +284,15 @@ def test_an_unusable_id_is_nobody(server, identity_provider, accounts, sub):
         assert client.get("/login").status_code == 400
     assert status(server, identity_provider.sign()).status_code == 401
     assert len(accounts.all()) == before
+
+
+def test_the_export_command_uses_the_language_of_the_account(tmp_path, monkeypatch):
+    accounts = Accounts(tmp_path)
+    first, last = sorted((accounts.open("ben"), accounts.open("the-owner")), key=lambda a: a.id)
+    last.service.set_language("de")  # loaded last
+    first.store.set_language("en")
+    first.service.create({"first_name": "Anna", "phones": [{"value": "1", "label": "Mobile"}]}, "Test")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    main(["export", str(tmp_path / "one.zip"), "--account", first.id])
+    with zipfile.ZipFile(tmp_path / "one.zip") as z:
+        assert b'"Mobile"' in z.read("contacts.json")
