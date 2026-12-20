@@ -365,18 +365,36 @@ class ContactService:
 
     def update(self, uid: str, fields: dict, version: str | None, actor: str) -> dict:
         """Changes only the given fields. Does nothing if `version` no longer matches."""
-        fields, extras = self._split(fields)
         with self.dav.lock:
-            k = self._everyone().get(uid)
+            everyone = self._everyone()
+            k = everyone.get(uid)
             if k is None:
                 raise NotFound(t("That contact doesn’t exist."))
             if version is not None and version != k["version"]:
                 raise Conflict(t("This contact has changed in the meantime. Please reload and try again."))
-            self._check_met_through(uid, extras, k, self.dav.cards())
-            if any(k[f] != w for f, w in fields.items()):
-                self.dav.save(uid, vcard.apply(k["_text"], fields), k["_etag"], actor)
-            self.store.set_extras(uid, {**{f: k[f] for f in NO_EXTRAS}, **extras}, actor)
+            text, extras = self._changed(k, fields)
+            if "birthday" in fields:
+                self._check_ages(uid, str(fields["birthday"] or "").strip(), everyone)
+            if text != k["_text"]:
+                self.dav.save(uid, text, k["_etag"], actor)
+            self.store.set_extras(uid, extras, actor)
             return self.contact(uid)
+
+    def _changed(self, k: dict, fields: dict) -> tuple[str, dict]:
+        """The card and the extras of `k` with other values. Everything is checked, nothing saved."""
+        fields, extras = self._split(fields)
+        self._check_met_through(k["uid"], extras, k, self.dav.cards())
+        changed = any(k[f] != w for f, w in fields.items())
+        text = vcard.apply(k["_text"], fields) if changed else k["_text"]
+        return text, {**{f: k[f] for f in NO_EXTRAS}, **extras}
+
+    def _check_ages(self, uid: str, birthday: str, everyone: dict) -> None:
+        """Parents and children still have to fit. What was wrong before can be changed step by step."""
+        new = {**everyone, uid: {**everyone[uid], "birthday": birthday}}
+        for b in self._connected(everyone):
+            if uid in (b["a"], b["b"]) and (problem := rel.too_young(b, new)):
+                if not rel.too_young(b, everyone):
+                    raise InvalidInput(problem)
 
     def set_photo(self, uid: str, image: bytes | None, actor: str) -> None:
         small = shrink(image) if image is not None else None

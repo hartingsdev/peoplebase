@@ -7,6 +7,7 @@ import zipfile
 from datetime import date
 
 import pytest
+from helpers import read_form, vcard
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 from test_mcp import call_tools
@@ -296,6 +297,28 @@ def test_parents_are_old_enough(service, people, relate):
     relate("Anna", "parent", "Cleo")
     service.update(people["David"], {"birthday": "--05-06"}, None, ACTOR)
     relate("Anna", "parent", "David")
+
+
+def test_a_changed_birthday_has_to_fit_parents_and_children_too(me, server, store, service, people, relate, pc):
+    relate("Anna", "parent", "Ben")
+    service.update(people["Anna"], {"birthday": "1990-05-06"}, None, ACTOR)
+    error = "A parent is at least 12 years older."
+    with pytest.raises(InvalidInput, match=error):
+        service.update(people["Ben"], {"birthday": "2002-05-05"}, None, ACTOR)
+    service.update(people["Ben"], {"birthday": "2002-05-06"}, None, ACTOR)
+    uid = people["Anna"]
+    form = read_form(me.get(f"/contacts/{uid}/edit").text)
+    assert error in me.post(f"/contacts/{uid}/edit", data=form | {"day": "7"}).text
+    call = {"uid": uid, "version": service.contact(uid)["version"], "fields": {"birthday": "1990-05-07"}}
+    (refused,) = call_tools(server, store.create_key("Assistant", "api"), ("update_contact", call))
+    assert refused.startswith("ERROR") and error in refused
+    # Devices aren't refused. What is wrong already can still be changed.
+    (name,) = [n for n, text in pc.contacts().items() if "FN:Anna" in text]
+    name = name.split("/")[-1]
+    card = vcard(uid, "Anna", "", "BDAY:1999-05-06")
+    assert pc.put(name, card, pc.etag(name)).status_code < 300
+    service.update(uid, {"birthday": "1998-05-06", "job": "Pilot"}, None, ACTOR)
+    service.update(uid, {"birthday": ""}, None, ACTOR)
 
 
 def test_contradictions_from_before_stay_editable_and_removable(me, service, store, people, relate):

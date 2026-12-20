@@ -148,13 +148,18 @@ def contradiction(new: dict, others: list[dict], people: dict[str, dict]) -> str
             name=names[new["b"]],
             line=", ".join(full_sentence(b, names) for b in line),
         )
-    born, child_born = (people[uid]["birthday"] for uid in (new["a"], new["b"]))
+    return too_young(new, people)
+
+
+def too_young(b: dict, people: dict[str, dict]) -> str:
+    """Why someone can't be a parent yet, or nothing."""
+    born, child_born = (people[uid]["birthday"] for uid in (b["a"], b["b"]))
     both_known = len(born) == len(child_born) == 10  # otherwise without a year, or nothing
-    if new["kind"] == "parent" and both_known and _years_after(born, YOUNGEST_PARENT) > child_born:
+    if b["kind"] == "parent" and both_known and _years_after(born, YOUNGEST_PARENT) > child_born:
         return t(
             "“{new}” doesn’t fit the birthdays, {born} and {child_born}."
             " A parent is at least {n} years older.",
-            new=text,
+            new=full_sentence(b, {uid: k["name"] for uid, k in people.items()}),
             born=format_date(born),
             child_born=format_date(child_born),
             n=YOUNGEST_PARENT,
