@@ -812,3 +812,31 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 @container (max-width: 560px) { .entry-form { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .add summary, .add > a, .remove-entry, .circumstances .add-link { min-height: 44px; display: inline-flex; align-items: center; } .entry-row a.title { padding: 12px 0; } .check, .moments summary, .choices label span { min-height: 44px !important; } }
 .older { display: table; margin: 24px auto 0; }
+
+/* --- Admin page --- */
+.admin main { min-height: 100dvh; }
+.admin .page { width: min(1000px, 100% - 64px); padding-top: 40px; }
+.admin section { margin-bottom: 34px; }
+.admin section > header h2 { font-size: 16px; font-weight: 640; letter-spacing: -.01em; }
+.admin-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.admin-head p { margin-top: 8px; color: var(--text-2); }
+.admin-sign-in { display: grid; gap: 14px; width: min(340px, 100%); text-align: left; }
+.admin-sign-in label { display: grid; gap: 6px; font-weight: 550; }
+.admin-sign-in .warning { margin: 0; }
+.admin-table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; }
+.admin-table th, .admin-table td { padding: 12px 20px; text-align: left; vertical-align: top; }
+.admin-table th { color: var(--text-2); font-size: 12.5px; font-weight: 560; }
+.admin-table td { border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.admin-table small { color: var(--text-2); }
+.admin .running { color: var(--accent); font-weight: 570; }
+.admin .failed { color: var(--danger); }
+@media (max-width: 700px) {
+  .admin .page { width: calc(100% - 32px); padding-top: 28px; }
+  .admin-table thead { display: none; }
+  .admin-table, .admin-table tbody, .admin-table tr { display: block; }
+  .admin-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; padding: 14px 18px; }
+  .admin-table tr + tr { border-top: 1px solid var(--line); }
+  .admin-table td { padding: 0; border: 0; }
+  .admin-table td:first-child { grid-column: 1 / -1; }
+  .admin-table td[data-label]::before { content: attr(data-label); display: block; color: var(--text-2); font-size: 12.5px; }
+}

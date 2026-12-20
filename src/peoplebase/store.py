@@ -408,6 +408,10 @@ class Store:
         db.execute("UPDATE history SET before = ?, after = ? WHERE id = ?", (before, after, number))
         return number
 
+    def last_change(self) -> str | None:
+        with self.db() as db:
+            return db.execute("SELECT max(time) FROM history").fetchone()[0]
+
     def record(self, actor: str, kind: str, uid: str, before: str | None, after: str | None) -> None:
         with self.db() as db:
             self._record(db, actor, kind, uid, before, after)

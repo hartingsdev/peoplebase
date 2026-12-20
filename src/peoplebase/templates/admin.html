@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block body_class %}message-page admin{% endblock %}
+{% block title %}{{ t("Administration") }} · Peoplebase{% endblock %}
+{% block scripts %}{% if signed_in and jobs|selectattr("running")|list %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block navigation %}{% endblock %}
+{% block content %}
+{% if not signed_in %}
+<form class="message" method="post" action="/admin/login">
+  <img src="/static/logo.svg" alt="Peoplebase" width="52" height="52">
+  <h1>{{ t("Administration") }}</h1>
+  <div class="admin-sign-in">
+    {% if error %}<p class="warning" role="alert">{{ error }}</p>{% endif %}
+    <label>{{ t("Admin token") }} <input type="password" name="token" required autocomplete="current-password" autofocus></label>
+    <button class="button">{{ t("Sign in") }}</button>
+  </div>
+</form>
+{% else %}
+<div class="page">
+<header class="page-header admin-head">
+  <div><h1>{{ t("Administration") }}</h1>
+    <p>{{ t("Accounts and jobs of this installation. The contents of the contacts are not shown here.") }}</p></div>
+  <form method="post" action="/admin/logout"><button class="secondary">{{ t("Sign out") }}</button></form>
+</header>
+{% if notice == "started" %}<p class="success" role="status">{{ t("The job has started.") }}</p>
+{% elif notice == "busy" %}<p class="warning" role="status">{{ t("The job is already running.") }}</p>{% endif %}
+
+<section aria-labelledby="accounts">
+  <header><h2 id="accounts">{{ t("Accounts") }}</h2><p>{{ accounts|length }}</p></header>
+  {% if accounts %}
+  <table class="card admin-table">
+    <thead><tr><th>{{ t("Name") }}</th><th>{{ t("Contacts") }}</th><th>{{ t("Devices and keys") }}</th><th>{{ t("Last activity") }}</th><th>{{ t("Size") }}</th></tr></thead>
+    <tbody>
+    {% for a in accounts %}
+    <tr><td><strong>{{ a.name or t("No name yet") }}</strong> <small><code>{{ a.id }}</code></small></td>
+      <td data-label="{{ t("Contacts") }}">{{ a.contacts }}</td>
+      <td data-label="{{ t("Devices and keys") }}">{{ a.devices }}</td>
+      <td data-label="{{ t("Last activity") }}">{{ a.last_active|timestamp }}</td>
+      <td data-label="{{ t("Size") }}">{{ a.size }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="card padded">{{ t("Nobody has signed in yet.") }}</p>{% endif %}
+</section>
+
+<section aria-labelledby="jobs">
+  <header><h2 id="jobs">{{ t("Jobs") }}</h2></header>
+  <ul class="card rows">
+    {% for j in jobs %}
+    <li><span><span class="name">{{ t(j.job.title) }}</span>
+      <small>{{ t(j.job.description) }}</small>
+      <small>{{ t(j.job.schedule) }}{% if j.next %} · {{ t("Next: {when}", when=j.next|timestamp) }}{% endif %}</small></span>
+      {% if j.running %}<span class="running" role="status">{{ t("Running since {time}", time=j.running.started|time_of_day) }}</span>
+      {% else %}<form method="post" action="/admin/jobs/{{ j.job.name }}/run"><button class="secondary">{{ t("Run now") }}</button></form>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section aria-labelledby="runs">
+  <header><h2 id="runs">{{ t("Finished runs") }}</h2><p>{{ t("The last 50") }}</p></header>
+  {% if runs %}
+  <table class="card admin-table">
+    <thead><tr><th>{{ t("Job|task") }}</th><th>{{ t("Started") }}</th><th>{{ t("How") }}</th><th>{{ t("Result") }}</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+    <tr><td><strong>{{ t(r.title) }}</strong></td>
+      <td data-label="{{ t("Started") }}">{{ r.started|timestamp }} <small>{{ t("{n} s", n=r.seconds) }}</small></td>
+      <td data-label="{{ t("How") }}">{{ t(triggers[r.trigger]) }}</td>
+      <td data-label="{{ t("Result") }}">{% if r.error is defined %}<span class="failed">{{ t("Failed: {error}. The log says more.", error=r.error) }}</span>{% else %}{{ r.summary(r.result) }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="card padded">{{ t("No job has run yet.") }}</p>{% endif %}
+</section>
+</div>
+{% endif %}
+{% endblock %}

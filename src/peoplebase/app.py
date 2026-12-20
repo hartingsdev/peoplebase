@@ -6,7 +6,7 @@ import os
 import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -20,7 +20,10 @@ from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 
 from .accounts import Accounts
+from .admin import admin_routes
 from .auth import Oidc, TokenVerifier
+from .i18n import plural, q
+from .jobs import Job, Jobs, next_three
 from .mcp_server import create_mcp_server
 from .store import TIMEZONE
 from .web import SESSION_DURATION, SecurityMiddleware, for_programs, site
@@ -38,6 +41,7 @@ class Settings:
     mcp_oidc_issuer: str = ""  # a client of their own for AI agents, optional
     mcp_oidc_client_id: str = ""
     version: str = "development"
+    admin_token: str = ""  # the admin page is off without it
 
     @classmethod
     def from_env(cls, env=os.environ) -> "Settings":
@@ -68,6 +72,7 @@ class Settings:
             mcp_oidc_issuer=agent_issuer,
             mcp_oidc_client_id=agent_client_id,
             version=env.get("APP_VERSION") or cls.version,
+            admin_token=env.get("ADMIN_TOKEN", ""),
         )
 
 
@@ -87,10 +92,19 @@ def create_app(settings: Settings, accounts: Accounts | None = None) -> Starlett
         ),
     )
     pages = site(accounts, oidc, verifier, settings.origin, settings.version, settings.mcp_oidc_client_id)
+    jobs = Jobs(settings.data_dir, [erasing_job(accounts)])
+    https = settings.origin.startswith("https://")
 
     @asynccontextmanager
     async def lifespan(_):
-        nightly = asyncio.create_task(every_night(lambda: erase_expired_everywhere(accounts)))
+        first = True
+
+        def erase():
+            nonlocal first
+            jobs.run(ERASING, "start" if first else "night")
+            first = False
+
+        nightly = asyncio.create_task(every_night(erase))
         try:
             async with mcp.session_manager.run():
                 yield
@@ -106,10 +120,10 @@ def create_app(settings: Settings, accounts: Accounts | None = None) -> Starlett
     async def health(_):
         return JSONResponse({"ok": True})
 
-    https = settings.origin.startswith("https://")
     return Starlette(
         routes=[
             Route("/healthz", health),
+            *admin_routes(settings.admin_token, accounts, jobs, https),
             Route("/.well-known/carddav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
             Route("/.well-known/caldav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
             Mount("/dav", WSGIMiddleware(accounts.sync)),
@@ -130,12 +144,43 @@ def create_app(settings: Settings, accounts: Accounts | None = None) -> Starlett
     )
 
 
-def erase_expired_everywhere(accounts: Accounts, now: datetime | None = None) -> None:
+def erase_expired_everywhere(accounts: Accounts, now: datetime | None = None) -> dict:
+    """How many were erased in which account, and where it failed."""
+    erased, failed = {}, []
     for account in accounts.all():
         try:
-            account.service.erase_expired(now)
+            if n := account.service.erase_expired(now):
+                erased[account.id] = n
         except Exception:  # the other accounts should still be tidied up
             log.exception("Deleted contacts of the account %s couldn't be erased", account.id)
+            failed.append(account.id)
+    return {"erased": erased, "failed": failed}
+
+
+ERASING = "erase-deleted"
+
+
+def erasing_job(accounts: Accounts) -> Job:
+    def summary(result: dict) -> str:
+        erased, failed = result["erased"], result["failed"]
+        text = plural(sum(erased.values()), "Erased {n} deleted contact", "Erased {n} deleted contacts")
+        if erased:
+            text += " (" + ", ".join(f"{number[:8]}: {n}" for number, n in erased.items()) + ")"
+        if failed:
+            text += ". " + plural(
+                len(failed), "{n} account failed, see the log", "{n} accounts failed, see the log"
+            )
+        return text
+
+    return Job(
+        ERASING,
+        q("Erase deleted contacts"),
+        q("Erases for good whoever was deleted more than 30 days ago, in every account."),
+        q("When the app starts and every night at three"),
+        lambda: erase_expired_everywhere(accounts),
+        summary,
+        next_three,
+    )
 
 
 async def every_night(job) -> None:
@@ -143,8 +188,7 @@ async def every_night(job) -> None:
     while True:
         await run_in_threadpool(job)
         now = datetime.now(TIMEZONE)
-        three = now.replace(hour=3, minute=0, second=0, microsecond=0)
-        await asyncio.sleep(((three if three > now else three + timedelta(days=1)) - now).total_seconds())
+        await asyncio.sleep((next_three(now) - now).total_seconds())
 
 
 def _session_secret(folder: Path) -> str:

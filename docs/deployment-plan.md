@@ -32,6 +32,7 @@ Still to do:
   - Route without forward auth: devices and Claude sign in to the app itself.
   - Outgoing traffic only for the sign-in through Authentik (`peoplebase_egress`).
 - `app.env` holds `OIDC_CLIENT_SECRET` from `secrets/peoplebase.sops.json`. Accounts belong to the ID that Authentik gives a person, so the slug and `sub_mode: hashed_user_id` must never change afterwards. The app creates its session secret in the data folder. `MCP_OIDC_ISSUER` and `MCP_OIDC_CLIENT_ID` are not secret.
+- `ADMIN_TOKEN`, if the admin page is wanted: the hash from `peoplebase admin-token`, also in `secrets/peoplebase.sops.json` and `app.env`.
 - Registry login: the existing `secrets/ghcr.sops.json`. Check that the token may read this package too.
 - Authentik blueprints: `peoplebase.yaml`, confidential client for the browser with `/login/callback`, and `peoplebase-agent.yaml`, public client `peoplebase-agent` with `https://claude.ai/api/mcp/auth_callback`. Both for a group with the user only, with the same signing key, the same subject mode and the scopes `openid`, `profile`, `offline_access`.
 - `peoplebase_domain` becomes `contacts.hartings.cloud`. In the same change Monica gets its new address: a DNS record, its domain and its `APP_URL`. Its containers, data and backup stay.
