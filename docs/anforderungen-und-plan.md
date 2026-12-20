@@ -16,6 +16,7 @@ Kontakte entstehen dort, wo man gerade ist, oft am Handy. Am Desktop pflegt man 
 - Drei Ansichten (20.12.2026): **Heute** als Startseite, **Menschen** als Arbeitsplatz und Grundlage, **Netz** für die Beziehungen. Entwürfe dazu in `docs/entwuerfe`.
 - KI-Zugriff ist Teil des Kerns. Anmeldung mit OAuth, dazu App-Passwörter und API-Schlüssel.
 - Testgetriebene Entwicklung.
+- Mehrsprachig mit Englisch als erster Wahl, Deutsch als zweiter (20.12.2026).
 
 ## Muss
 
@@ -45,6 +46,7 @@ Ein Python-Dienst, ein Datenordner.
 | `store.py` (SQLite) | Beziehungen, Zusatzangaben, Verlauf, Schlüssel. |
 | `eintraege.py`, `daten.py` | Arten von Einträgen an einer Stelle beschrieben, ungenaue Datumsangaben. |
 | `formular.py`, `fotos.py` | Bearbeiten-Formular und Verkleinern hochgeladener Fotos. |
+| `sprache.py`, `sprachen/` | Texte der Oberfläche: Englisch im Code, jede weitere Sprache als eine Datei. |
 | `service.py` | Alle Aktionen. Web und KI benutzen dieselben. |
 | `ki.py` | MCP-Schnittstelle unter `/mcp`. |
 | `web.py`, `auth.py` | Oberfläche und Anmeldung über OpenID Connect. |
@@ -52,6 +54,8 @@ Ein Python-Dienst, ein Datenordner.
 Regeln:
 
 - Eine neue Art von Eintrag braucht nur eine Zeile in `eintraege.py`. Formular, Verlauf, Suche, Export und KI kennen sie dann.
+- Es gibt eine Sprache für die ganze Installation. Übersetzt wird erst bei der Anzeige: Die üblichen Labels sind Typen der vCard, der Verlauf speichert nur Werte. Umschalten ändert deshalb keine Daten, nur die Titel im Geburtstagskalender werden neu berechnet. Was der Nutzer selbst eingegeben hat, wird nie übersetzt.
+- Werkzeuge und Feldnamen der KI-Schnittstelle bleiben in jeder Sprache gleich, ihre Beschreibungen sind englisch.
 - Kontaktwege stehen in der vCard (`URL`, `IMPP`) und gehen an die Geräte. Einträge, Essen und Todestag bleiben in der Anwendung.
 - Kreise (Familie, Freunde, Arbeit, eigene) sind Kategorien der vCard und gehen deshalb an die Geräte mit.
 - „Zu ergänzen“ ist, wer weder „Woher“ noch eine Beziehung hat, nicht verstorben ist und nicht übersprungen wurde.
