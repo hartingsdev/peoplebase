@@ -184,18 +184,22 @@ a.value { cursor: pointer; }
 .how-met .input { font-size: 15.5px; }
 .error { margin: 6px 0; color: var(--danger); font-size: 13px; font-weight: 550; }
 .surroundings { margin: 0 -8px; }
-.surroundings li { position: relative; display: flex; align-items: center; }
-.surroundings a { flex: 1; min-width: 0; padding-right: 44px; }
-.surroundings form { position: absolute; right: 4px; }
+.surroundings li { display: flex; flex-wrap: wrap; align-items: center; }
+.surroundings a { flex: 1; min-width: 0; }
+.surroundings details { margin-right: 4px; }
+.surroundings details[open] { flex-basis: 100%; margin: 0 8px 10px; } .surroundings details[open] > summary { display: none; }
+.surroundings .ended a { color: var(--text-2); } .surroundings .ended strong { font-weight: 500; } .surroundings .ended .avatar { opacity: .6; }
+.period { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .remove { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: var(--text-2); }
-.remove:hover { background: var(--line); color: var(--danger); }
+.remove:hover { background: var(--line); color: var(--danger); } summary.remove:hover { color: var(--text); }
 .remove .ic { width: 15px; height: 15px; }
 @media (hover: hover) { .surroundings .remove { opacity: 0; } .surroundings li:hover .remove, .surroundings .remove:focus-visible { opacity: 1; } }
 .add-relationship { margin-top: 6px; }
 .add-relationship summary { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; margin-left: -8px; padding: 0 10px 0 8px; border-radius: 9px; color: var(--accent); font-weight: 570; }
 .add-relationship summary:hover { background: var(--accent-fill); }
 .add-relationship form { display: grid; gap: 10px; margin-top: 8px; padding: 14px; border-radius: 14px; background: var(--fill); }
-.add-relationship label { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.add-relationship .period label { display: grid; gap: 5px; }
+.add-relationship form > label { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .circumstances { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-top: 2px; font-size: 13px; color: light-dark(#47557c, #aebcdd); }
 .circumstances a { color: inherit; }
 .circumstances .add-link { font-weight: 570; text-decoration: none; }
@@ -563,7 +567,8 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .network-pair form { display: grid; gap: 12px; margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
 .network-pair h3 { margin: 0; font-size: 14px; font-weight: 620; }
 .network-pair label { display: grid; gap: 7px; color: var(--text-2); }
-.network-pair select { color: var(--text); }
+.network-pair :is(select, input) { color: var(--text); }
+.network-pair li small { display: block; color: var(--text-2); }
 .network-pair .inverse { color: var(--accent); } .network-pair .inverse:empty { display: none; }
 .network-pair .error { color: var(--danger); }
 

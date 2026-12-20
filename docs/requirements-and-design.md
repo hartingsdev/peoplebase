@@ -31,7 +31,7 @@ Contacts are created wherever you happen to be, often on the phone. On the deskt
 
 In addition: how you know the person, with date, place and who introduced you, a note, gender, deceased with date of death, food, other contact methods (website, Signal and others). Several of these per person: dated notes, events, gift ideas, pets, links (for example to Immich). Requested by the user on 20 December 2026.
 
-Moments (20 December 2026): what you did together, with type (met up, called, wrote, something else), date, title, details and everyone who was there. And a button for writing to someone, next to calling and email.
+Moments (20 December 2026): what you did together, with type (met up, called, wrote, something else), date, place, title, details and everyone who was there. And a button for writing to someone, next to calling and email.
 
 ## Not in this version
 
@@ -47,7 +47,7 @@ One Python service, one data folder.
 | `dav.py` | Checks app passwords, records every change, keeps the birthday calendar in sync. |
 | `vcard.py` | Reads and changes vCards without touching unknown fields. |
 | `store.py` (SQLite) | Relationships, extras, history, keys. |
-| `relationships.py` | Kinds of relationships and their labels. |
+| `relationships.py` | Kinds of relationships, their labels, their period, and which ones can't be true together. |
 | `entries.py`, `dates.py` | Kinds of entries described in one place, imprecise dates. |
 | `forms.py`, `photos.py` | Edit form and shrinking uploaded photos. |
 | `i18n.py`, `locales/` | Texts of the interface: English in the code, every other language as one file. |
@@ -67,6 +67,15 @@ Rules:
 - The start page never lists everyone, that is what People is for. `ContactService.home` works out what it shows, and an AI gets the same with `overview`. Anniversaries of the day you met count after 1, 5, 10, 15 … years. "It's been a while" means three months without a moment, and whoever never had one isn't listed, because nothing is known about them. No reminders, no scores.
 - There is one language for the whole installation. Texts are translated only when shown: the common labels are types of the vCard, the history stores only values. So switching changes no data, only the titles in the birthday calendar are computed again. What the user entered is never translated.
 - Tools and field names of the MCP endpoint are the same in every language, their descriptions are in English.
+- A relationship can have a period (`since`, `until`), both as imprecise as any other date. There is one relationship of a kind per pair, so adding it again changes its period. One that is over stays, after the current ones and quieter. "Until" a year or month that is still running counts as over, "until" a day only after that day.
+- The day a couple (spouse or partner) got together counts as an anniversary like the day you met, if the full date is known, it isn't over and both are alive.
+- Relationships that can't be true are refused with a reason, in the browser and over MCP (`contradiction` in `relationships.py`). Only what is certain, everything else is allowed, also a second spouse:
+  - parent, grandparent, aunt or uncle in both directions, the same for step-parents and for godparents;
+  - being one's own ancestor through several people (parents and grandparents);
+  - parent, grandparent or sibling together with spouse, partner, date, lover or ex, and parent or grandparent together with sibling;
+  - ex together with spouse or partner, unless one can have ended before the other began;
+  - a parent who is less than 12 years older than the child, if both full birthdays are known.
+- Contradictions that already exist can be changed and removed, and restoring from the history is never refused.
 - Contact methods are in the vCard (`URL`, `IMPP`) and go to the devices. Entries, food and date of death stay in the app.
 - Circles (family, friends, work, custom ones) are categories of the vCard, so they go to the devices too.
 - "To complete" lists everyone who has neither an answer to "How do you know each other?" nor a relationship, is not deceased and was not skipped.

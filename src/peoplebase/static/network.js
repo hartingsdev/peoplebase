@@ -30,6 +30,11 @@ const labelOf = (kind, i) => {
   const { names } = data.kinds[kind];
   return names[data.nodes[i].gender] ?? names[""];
 };
+/** What others are to the person `i`. What is over only counts if there is nothing else. */
+const roleOf = (edges, i) => {
+  const current = edges.filter((k) => !k.ended);
+  return [...new Set((current.length ? current : edges).map((k) => (k.a === i ? k.b_is : k.a_is)))].join(", ");
+};
 const sentence = (a, kind, b, name = "short") =>
   text(data.kinds[kind].sentence, { a: data.nodes[a][name], b: data.nodes[b][name], relationship: labelOf(kind, a) });
 
@@ -291,7 +296,7 @@ function render(instant = false) {
     const shown = new Set([i, ...places.map((q) => q.i)]);
     for (const place of places) {
       const position = { x: center.x + place.x, y: center.y + place.y, k: 1, o: 1 };
-      const role = [...new Set(place.edges.map((k) => (k.a === i ? k.b_is : k.a_is)))].join(", ");
+      const role = roleOf(place.edges, i);
       Object.assign(nodes[place.i], { to: position, role, width: 94, above: place.y < -60 });
       spokes.push({ a: i, b: place.i, bend: 0 });
       // Others this person knows hang next to them as small beads: this is where it goes on.
@@ -362,7 +367,7 @@ function hover(i) {
   spokes = [];
   hovered = i === null ? null : { i, neighbors: neighborsOf(i, data.edges) };
   for (const n of hovered?.neighbors ?? []) {
-    nodes[n.i].role = [...new Set(n.edges.map((k) => (k.a === i ? k.b_is : k.a_is)))].join(", ");
+    nodes[n.i].role = roleOf(n.edges, i);
     // Only existing lines light up. People whose relation is only derived get their label.
     for (const s of layout.segments)
       if ((s.a === i && s.b === n.i) || (s.b === i && s.a === n.i)) spokes.push({ el: el("path", { d: s.d }) });
@@ -568,8 +573,14 @@ function showPair() {
   $(".how", pairCard).textContent = !path ? t.not_connected : names ? text(t.through, { names }) : t.direct;
   const steps = (path ?? []).slice(1).map((b, n) => {
     const a = path[n], { edges } = neighborsOf(a, data.edges).find((p) => p.i === b);
-    const sentences = edges.map((k) => sentence(a, k.a === a ? k.kind : data.kinds[k.kind].inverse, b));
-    return Object.assign(document.createElement("li"), { textContent: `${sentences.join(". ")}.` });
+    const say = (k) => {
+      const words = sentence(a, k.a === a ? k.kind : data.kinds[k.kind].inverse, b);
+      return `${[(k.ended && data.kinds[k.kind].together) || words, k.period].filter(Boolean).join(", ")}.`; // not "is married" when it's over
+    };
+    const step = document.createElement("li");
+    step.append(edges.filter((k) => !k.ended).map(say).join(" "));
+    for (const k of edges) if (k.ended) step.append(Object.assign(document.createElement("small"), { textContent: text(t.earlier, { text: say(k) }) }));
+    return step;
   });
   $("ol", pairCard).replaceChildren(...steps);
   $("ol", pairCard).hidden = !steps.length;
@@ -583,7 +594,7 @@ function showPair() {
     group.append(...g.kinds.map((kind) => new Option(sentence(i, kind, j), kind)));
     return group;
   }));
-  form.elements.kind.value = "";
+  for (const field of ["kind", "since", "until"]) form.elements[field].value = "";
   $(".error", form)?.remove();
   showInverse();
 }

@@ -56,12 +56,21 @@ def populate(v, store) -> dict[str, str]:
         ACTOR,
     )
     z = uid["zora"]
-    v.set_relationship(uid["yan"], "child", z, ACTOR)
-    v.set_relationship(uid["wim"], "friend", z, ACTOR)
+    v.set_relationship(uid["yan"], "child", z, ACTOR, "2015")
+    v.set_relationship(uid["wim"], "friend", z, ACTOR, "2001", "Mar 2010")
+    v.set_relationship(uid["thud"], "colleague", z, ACTOR, until="2012")
+    v.set_relationship(
+        uid["thud"], "partner", uid["yan"], ACTOR, f"{int(upcoming[:4]) + 33}{upcoming[4:]}"
+    )  # ten years tomorrow
     v.set_relationship(uid["wim"], "colleague", uid["yan"], ACTOR)
     v.remove_relationship(store.relationships()[-1]["id"], ACTOR)
     v.set_entry(z, "note", {"text": "Waldo", "date": "2014"}, ACTOR)
-    v.set_entry(z, "moment", {"title": "Garply", "text": "Grault", "people": [uid["yan"], uid["wim"]]}, ACTOR)
+    v.set_entry(
+        z,
+        "moment",
+        {"title": "Garply", "text": "Grault", "place": "Corge", "people": [uid["yan"], uid["wim"]]},
+        ACTOR,
+    )
     before = date.today().replace(day=min(date.today().day, 28))
     for years in (0, 1, 3):
         v.set_entry(
@@ -146,6 +155,11 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
     def entry(**details):
         return http.post(z + "/entries", data=details, headers={"X-Fragment": "person"})
 
+    def relationship(of, person, kind, **period):
+        return http.post(
+            f"/contacts/{uid[of]}/relationships", data={"person": uid[person], "kind": kind, **period}
+        )
+
     image = io.BytesIO()
     Image.new("RGB", (9, 9), "red").save(image, "JPEG")
     link = v.contact(uid["zora"])["entries"]["link"][0]
@@ -189,6 +203,11 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
         "relationship_self": http.post(z + "/relationships", data={"person": uid["zora"], "kind": "child"}),
         "relationship_kind": http.post(z + "/relationships", data={"person": uid["yan"], "kind": "Blip"}),
         "relationship_gone": http.post(z + "/relationships", data={"person": "gone", "kind": "child"}),
+        "relationship_end": relationship("zora", "yan", "friend", since="2015", until="2014"),
+        "relationship_opposite": relationship("zora", "yan", "parent"),
+        "relationship_too_young": relationship("zora", "thud", "parent"),
+        "relationship_both": relationship("yan", "thud", "ex"),
+        "relationship_line": [relationship("yan", "vex", "child"), relationship("zora", "vex", "parent")][1],
         "remove_relationship": http.post(z + "/relationships/999/delete"),
         "history_gone": http.post("/history/999999/restore"),
         "undone": http.post(f"/history/{v.history()[0]['id']}/restore"),

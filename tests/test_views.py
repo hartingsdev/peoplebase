@@ -127,7 +127,8 @@ def test_network_contains_connected_people_and_both_labels(service):
     service.set_relationship(ben, "child", anna, ACTOR)
     network = service.network()
     assert {p["uid"] for p in network["people"]} == {anna, ben}
-    assert network["edges"] == [{"a": anna, "b": ben, "kind": "parent", "a_is": "Mother", "b_is": "Son"}]
+    labels = {"a_is": "Mother", "b_is": "Son", "period": "", "ended": False}
+    assert network["edges"] == [{"a": anna, "b": ben, "kind": "parent", **labels}]
     assert [p["uid"] for p in network["alone"]] == [alone]
 
 

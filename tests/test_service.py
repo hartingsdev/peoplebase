@@ -208,7 +208,7 @@ def test_export_contains_everything(service, anna, ben):
         data = json.loads(z.read("contacts.json"))
     assert {k["name"] for k in data["contacts"]} == {"Anna Muster", "Ben Muster"}
     assert next(k for k in data["contacts"] if k["uid"] == anna)["how_met"] == "Choir"
-    assert data["relationships"] == [{"person": anna, "is": "parent", "of": ben}]
+    assert data["relationships"] == [{"person": anna, "is": "parent", "of": ben, "since": "", "until": ""}]
 
 
 def test_restart_keeps_relationships(tmp_path, service, anna, ben):

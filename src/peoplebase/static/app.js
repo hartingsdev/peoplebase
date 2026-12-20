@@ -257,7 +257,7 @@ document.addEventListener("submit", async (e) => {
   }
 });
 document.addEventListener("toggle", (e) => {
-  if (e.target.open && e.target.matches?.(".add details, .entry-row details, .moments > details, .compose")) {
+  if (e.target.open && e.target.matches?.(".add details, .entry-row details, .surroundings details, .moments > details, .compose")) {
     for (const search of e.target.querySelectorAll(".people-picker [type=search]")) search.hidden = false;
     e.target.querySelector("input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
   }

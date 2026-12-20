@@ -1,12 +1,15 @@
 {% extends "base.html" %}
-{% from "macros.html" import ic, avatar, success, entry_form, moment_icons %}
+{% from "macros.html" import ic, avatar, success, entry_form, moment_icons, place_list %}
 {% block title %}{{ t("Home|page") }} · Peoplebase{% endblock %}
 {% block body_class %}home{% endblock %}
 {% macro names(people) %}{% for p in people %}<a data-person href="/contacts/{{ p.uid|slug }}">{{ p.first_name or p.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
 {% macro what(c) %}{% set name = c.person.first_name or c.person.name %}
 {%- if c.kind == "met" %}{{ plural(c.years, "{n} year since you met {name}", "{n} years since you met {name}", name=name) }}
+{%- elif c.with is defined %}{% set couple = t("{a} and {b}", a=name, b=t("you") if everyone[c.with.uid].me else c.with.first_name or c.with.name) %}
+{%- if c.kind == "spouse" %}{{ plural(c.years, "{n} year married: {names}", "{n} years married: {names}", names=couple) }}{% else %}{{ plural(c.years, "{n} year together: {names}", "{n} years together: {names}", names=couple) }}{% endif %}
 {%- elif c.years %}{{ t("{name} turns {n}", name=name, n=c.years) }}{% else %}{{ t("{name}’s birthday", name=name) }}{% endif %}{% endmacro %}
 {% macro title(m) %}{{ m.title or t(moment_kind.choices[m.value]) }}{% endmacro %}
+{% macro around(m) %}{{ t("with") }} {{ names(m.people) }}{% if m.place %} · {{ m.place }}{% endif %}{% endmacro %}
 {% macro coming_list(items) %}
 <ul class="rowlist">{% for c in items %}<li data-key="{{ c.kind }}-{{ c.person.uid }}"><a class="tap" data-person href="/contacts/{{ c.person.uid|slug }}">{{ avatar(everyone[c.person.uid]) }}<span><strong>{{ what(c)|trim }}</strong><small>{{ c.date|weekday_of }}, {{ c.date|day_and_month }}</small></span><b{% if c.in_days < 7 %} class="soon"{% endif %}>{{ c.in_days|in_days }}</b></a></li>{% endfor %}</ul>
 {% endmacro %}
@@ -42,7 +45,7 @@
     {% if companions %}
     <details class="compose" id="write"{% if entered is not none %} open{% endif %}>
       <summary class="button">{{ ic("plus") }}{{ t("Add a moment") }}</summary>
-      <div class="card">{% if error %}<p class="warning" role="alert">{{ error }}</p>{% endif %}{{ entry_form("", "moment", moment_kind, entered, companions, "/moments") }}</div>
+      <div class="card">{% if error %}<p class="warning" role="alert">{{ error }}</p>{% endif %}{{ place_list("home-places", places) }}{{ entry_form("", "moment", moment_kind, entered, companions, "/moments") }}</div>
     </details>
     {% endif %}
     {% endif %}
@@ -58,8 +61,8 @@
     <div>
       <h2 id="back-then">{{ title(m) }}</h2>
       {% if m.text %}<p class="text">{{ m.text }}</p>{% endif %}
-      <p class="with">{{ t("with") }} {{ names(m.people) }}</p>
-      {% for also in home.look_back[1:3] %}<p class="also">{{ t("And in {year}: {title}", year=also.date[:4], title=title(also)|trim) }}, {{ t("with") }} {{ names(also.people) }}</p>{% endfor %}
+      <p class="with">{{ around(m) }}</p>
+      {% for also in home.look_back[1:3] %}<p class="also">{{ t("And in {year}: {title}", year=also.date[:4], title=title(also)|trim) }}, {{ around(also) }}</p>{% endfor %}
     </div>
     <span class="faces">{% for p in m.people[:3] %}<a data-person href="/contacts/{{ p.uid|slug }}" aria-label="{{ p.name }}" title="{{ p.name }}">{{ avatar(everyone[p.uid], "g") }}</a>{% endfor %}</span>
   </section>
@@ -82,7 +85,7 @@
   <div class="sides{% if not band %} plain{% endif %}">
     <div class="side">
       <section aria-labelledby="lately"><h2 id="lately">{{ t("Lately") }}</h2>
-        <ul class="rowlist">{% for m in home.lately %}<li data-key="m{{ m.id }}"><time>{{ m.date|short_day }}</time><div><h3>{{ title(m) }}</h3><p>{{ t("with") }} {{ names(m.people) }}</p></div></li>{% endfor %}</ul></section>
+        <ul class="rowlist">{% for m in home.lately %}<li data-key="m{{ m.id }}"><time>{{ m.date|short_day }}</time><div><h3>{{ title(m) }}</h3><p>{{ around(m) }}</p></div></li>{% endfor %}</ul></section>
       {% if home.quiet %}
       <section aria-labelledby="quiet"><h2 id="quiet">{{ t("It’s been a while") }}</h2>
         <ul class="rowlist">{% for q in home.quiet %}<li><a class="tap" data-person href="/contacts/{{ q.person.uid|slug }}">{{ avatar(everyone[q.person.uid]) }}<span><strong>{{ q.person.name }}</strong><small>{{ title(q.last) }}, {{ q.last.date[:7]|format_date }}</small></span></a></li>{% endfor %}</ul></section>

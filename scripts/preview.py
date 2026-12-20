@@ -48,30 +48,31 @@ PEOPLE = (
     ("Lena", "Fischer", "", "", "", "", []),
     ("Tom", "Engel", "", "", "", "", []),
 )
-# Person, is the, of
+# Person, is the, of, since, until. {soon} is a round anniversary in a few days.
 RELATIONSHIPS = (
     ("Ben", "child", "Anna"),
     ("Clara", "child", "Anna"),
     ("Ben", "child", "David"),
     ("Clara", "child", "David"),
     ("Ben", "sibling", "Clara"),
-    ("David", "spouse", "Anna"),
+    ("David", "spouse", "Anna", "{soon}"),
     ("Gisela", "parent", "Anna"),
     ("Gisela", "parent", "Jonas"),
     ("Jonas", "sibling", "Anna"),
     ("Cem", "best_friend", "Anna"),
     ("Greta", "friend", "Anna"),
+    ("Greta", "colleague", "Anna", "2018", "2021"),
     ("Oskar", "friend", "Cem"),
     ("Fatima", "friend", "Cem"),
-    ("Marek", "manager", "Cem"),
+    ("Marek", "manager", "Cem", "2021"),
     ("Özlem", "colleague", "Cem"),
 )
-# Days ago, type, title, people
+# Days ago, type, title, place, people
 MOMENTS = (
-    (2, "meetup", "Climbing", ("Cem", "Fatima", "Oskar")),
-    (9, "call", "", ("Greta",)),
-    (23, "meetup", "Barbecue by the lake", ("Anna", "David", "Cem")),
-    (60, "message", "Holiday photos", ("Jonas",)),
+    (2, "meetup", "Climbing", "Climbing hall", ("Cem", "Fatima", "Oskar")),
+    (9, "call", "", "", ("Greta",)),
+    (23, "meetup", "Barbecue by the lake", "Lake Rursee", ("Anna", "David", "Cem")),
+    (60, "message", "Holiday photos", "", ("Jonas",)),
 )
 
 
@@ -87,7 +88,7 @@ def samples(v: ContactService) -> None:
                 "first_name": first_name,
                 "last_name": last_name,
                 "gender": gender,
-                "birthday": f"1961-{soon:%m-%d}" if first_name == "Anna" else birthday,
+                "birthday": f"1986-{soon:%m-%d}" if first_name == "Anna" else birthday,
                 "job": job,
                 "how_met": how_met,
                 "circles": circles,
@@ -95,12 +96,15 @@ def samples(v: ContactService) -> None:
             },
             ACTOR,
         )
-    for person, kind, of in RELATIONSHIPS:
-        v.set_relationship(uid[person], kind, uid[of], ACTOR)
+    soon = date.today() + timedelta(days=20)
+    for person, kind, of, *period in RELATIONSHIPS:
+        period = [value.format(soon=f"{soon.year - 10}-{soon:%m-%d}") for value in period]
+        v.set_relationship(uid[person], kind, uid[of], ACTOR, *period)
     if not any(k["entries"]["moment"] for k in v.contacts()):
-        for days, kind, title, (first, *others) in MOMENTS:
+        for days, kind, title, place, (first, *others) in MOMENTS:
             day = (date.today() - timedelta(days=days)).isoformat()
-            details = {"value": kind, "title": title, "date": day, "people": [uid[name] for name in others]}
+            details = {"value": kind, "title": title, "date": day, "place": place}
+            details["people"] = [uid[name] for name in others]
             v.set_entry(uid[first], "moment", details, ACTOR)
 
 
