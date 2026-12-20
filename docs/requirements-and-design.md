@@ -61,7 +61,7 @@ Rules:
 - Contact methods are in the vCard (`URL`, `IMPP`) and go to the devices. Entries, food and date of death stay in the app.
 - Circles (family, friends, work, custom ones) are categories of the vCard, so they go to the devices too.
 - "To complete" lists everyone who has neither an answer to "How do you know each other?" nor a relationship, is not deceased and was not skipped.
-- The network shows families as family trees by generation, with friends and work beside them. Pointing at someone only lights up existing lines. `network-layout.js` works out the arrangement, `network.js` draws it and handles the interaction.
+- The network shows families as family trees by generation, with friends and work beside them. Pointing at someone only lights up existing lines. `network-layout.js` works out the family trees, `network-lines.js` places everyone else and routes the curves around people and names, `network.js` draws it and handles the interaction.
 - The same person view (`person.html`) is used in all three views. Links and forms keep working without JavaScript, only the network needs it.
 - The note is in the vCard and is the same everywhere. How you met, gender, deceased and relationships exist only in the app.
 - The birthday calendar is computed completely from the contacts after every change and at start. Only what differs is written.

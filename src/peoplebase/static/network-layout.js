@@ -3,6 +3,8 @@
 // Families become family trees: one row per generation, couples side by side, siblings together.
 // Everyone else finds a free place around them, as close as possible to the people they know.
 
+import { placeBlocks, routeLines } from "./network-lines.js";
+
 export const R = 27; // Radius of a circle
 const PAIR_GAP = 88, SIBLING_GAP = 102, OTHER_GAP = 128; // Gaps within a row
 const ROW_GAP = { wide: 156, tall: 178 }; // Distance between generations, a phone has more room downwards
@@ -343,109 +345,8 @@ function familyTree(people, gen, edges, v, leaning, previous) {
   return { x, families: family };
 }
 
-/** Does someone at `p` stand on the straight line from `a` to `b`? */
-function liesOn(p, a, b) {
-  const lx = b.x - a.x, ly = b.y - a.y, t = ((p.x - a.x) * lx + (p.y - a.y) * ly) / (lx * lx + ly * ly || 1);
-  return t > 0 && t < 1 && Math.hypot(a.x + t * lx - p.x, a.y + t * ly - p.y) < R + 8;
-}
-
-/** Puts blocks on free places one by one, as close as possible to the people they know. */
-function distribute(blocks, edges, tall, row, previous) {
-  const [gx, gy] = [51, row / 2];
-  const stretch = tall ? 0.45 : 1.5;
-  const positions = new Map(), blockOf = new Map();
-  for (const b of blocks) for (const i of b.positions.keys()) blockOf.set(i, b);
-  const cells = new Map();
-  const cellKey = (x, y) => `${Math.floor(x / 200)},${Math.floor(y / 200)}`;
-  const isFree = (block, dx, dy) => {
-    for (const [i, o] of block.positions) {
-      const px = o.x + dx, py = o.y + dy;
-      for (let ix = -1; ix <= 1; ix++)
-        for (let iy = -1; iy <= 1; iy++)
-          for (const j of cells.get(cellKey(px + ix * 200, py + iy * 200)) ?? []) {
-            const other = blockOf.get(j), p = positions.get(j);
-            const tight = !block.family && !other.family && block.group === other.group;
-            // The name of a family is above it, so that needs more room.
-            const clearance = (block.family && py > p.y) || (other.family && py < p.y) ? 195 : 155;
-            if (Math.abs(px - p.x) < (tight ? 100 : 150) && Math.abs(py - p.y) < (tight ? 117 : clearance)) return false;
-          }
-    }
-    return true;
-  };
-  /** How often a line would pass through bystanders here: its own lines and those already drawn. */
-  const grazed = (block, anchors, drawn, dx, dy) => {
-    const here = [...block.positions].map(([i, o]) => [i, { x: o.x + dx, y: o.y + dy }]), own = new Map(here);
-    let count = 0;
-    for (const [i, j] of anchors) for (const [k, p] of positions) if (k !== j && liesOn(p, own.get(i), positions.get(j))) count++;
-    for (const [a, b] of drawn) for (const [, p] of here) if (liesOn(p, a, b)) count++;
-    return count;
-  };
-  const grid = [];
-  const reach = Math.ceil(Math.sqrt(blocks.reduce((n, b) => n + b.positions.size, 0)) * 3) + 12;
-  for (let ix = -reach; ix <= reach; ix++)
-    for (let iy = -reach; iy <= reach; iy++) grid.push([ix * gx, iy * gy, Math.hypot((ix * gx) / stretch, iy * gy)]);
-  grid.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
-
-  const links = new Map(blocks.map((b) => [b, []]));
-  for (const { a, b } of edges) {
-    if (blockOf.get(a) === blockOf.get(b)) continue;
-    links.get(blockOf.get(a)).push([a, b]);
-    links.get(blockOf.get(b)).push([b, a]);
-  }
-  const remaining = [...blocks];
-  while (remaining.length) {
-    const count = (b) => links.get(b).filter(([, j]) => positions.has(j)).length;
-    const values = new Map(remaining.map((b) => [b, (b.positions.size > 3 ? 1000 * b.positions.size : 0) + 10 * count(b) + b.positions.size]));
-    remaining.sort((a, b) => values.get(b) - values.get(a) || a.first - b.first);
-    const block = remaining.shift();
-    const anchors = links.get(block).filter(([, j]) => positions.has(j));
-    const target = anchors.length
-      ? { x: mean(anchors.map(([i, j]) => positions.get(j).x - block.positions.get(i).x)), y: mean(anchors.map(([i, j]) => positions.get(j).y - block.positions.get(i).y)) }
-      : { x: 0, y: 0 };
-    target.y = Math.round(target.y / gy) * gy;
-    // People who know the same person in the same way stand together: Jan's colleagues, for example.
-    const alike = block.family ? [] : [...positions.keys()].filter((i) => {
-      const b = blockOf.get(i);
-      return !b.family && b.group === block.group && links.get(b).some(([, j]) => anchors.some(([, k]) => k === j || k === i));
-    }).map((i) => positions.get(i));
-    // The whole network should fit on the screen, so it rather grows in the direction that is free.
-    const ys = [...positions.values()].map((p) => p.y), xs = [...positions.values()].map((p) => p.x);
-    const overshoot = (value, list) => (list.length ? Math.max(0, value - Math.max(...list), Math.min(...list) - value) : 0);
-    const drawn = edges.filter((k) => positions.has(k.a) && positions.has(k.b) && blockOf.get(k.a) !== blockOf.get(k.b)).map((k) => [positions.get(k.a), positions.get(k.b)]);
-    const score = (dx, dy, distance) => {
-      let value = distance + 0.45 * Math.hypot(dx / stretch, dy);
-      value += tall ? 1.5 * overshoot(dx, xs) + (dy < Math.min(...ys) ? 260 : 0) : 3 * overshoot(dy, ys);
-      if (alike.length) value += 1.2 * Math.min(400, ...alike.map((p) => Math.hypot(p.x - dx, p.y - dy)));
-      return value + 220 * grazed(block, anchors, drawn, dx, dy);
-    };
-    let best = null, tried = 0;
-    for (const [rx, ry, distance] of grid) {
-      if (best && (tried > 120 || distance > best.value)) break;
-      const dx = target.x + rx, dy = target.y + ry;
-      if (!isFree(block, dx, dy)) continue;
-      tried++;
-      const value = score(dx, dy, distance);
-      if (!best || value < best.value - 0.01) best = { value, dx, dy };
-    }
-    // The place in the last picture, relative to someone already placed. It counts unless it is much worse.
-    const reference = anchors.map(([, j]) => j).concat([...positions.keys()]).find((j) => previous(j)), self = block.first;
-    if (reference !== undefined && previous(self)) {
-      const dx = positions.get(reference).x + previous(self)[0] - previous(reference)[0] - block.positions.get(self).x, dy = positions.get(reference).y + previous(self)[1] - previous(reference)[1] - block.positions.get(self).y;
-      if (isFree(block, dx, dy) && (!best || score(dx, dy, Math.hypot((dx - target.x) / stretch, dy - target.y)) < best.value + 250)) best = { dx, dy };
-    }
-    best ??= { dx: (positions.size + 1) * 2000, dy: 0 };
-    for (const [i, o] of block.positions) {
-      const p = { x: o.x + best.dx, y: o.y + best.dy };
-      positions.set(i, p);
-      const s = cellKey(p.x, p.y);
-      cells.set(s, [...(cells.get(s) ?? []), i]);
-    }
-  }
-  return positions;
-}
-
 /** A polyline with round corners. */
-function polyline(points, r = 12) {
+function roundedLine(points, r = 12) {
   let d = `M${rounded(points[0][0])} ${rounded(points[0][1])}`;
   for (let n = 1; n < points.length; n++) {
     const [x, y] = points[n], next = points[n + 1];
@@ -464,12 +365,13 @@ export function arc(a, b, bend = 0.12) {
 }
 
 /**
- * The lines of the whole network: family trees as brackets, everything else as arcs.
- * `segments` says for every two people which part of them connects the two.
+ * The lines of the family tree. `segments` says for every two people which part of them connects the two,
+ * `strokes` has the corners of all lines, and `open` are the edges that still need a curve.
  */
-function drawLines(positions, gen, edges, families, v) {
-  const lines = [], segments = [], drawnPairs = new Set();
-  const below = R + 30;
+function drawTree(positions, gen, edges, families, v, tall) {
+  const lines = [], segments = [], drawnPairs = new Set(), strokes = [], open = [];
+  const polyline = (points) => { strokes.push(points); return roundedLine(points); };
+  const below = R + (tall ? 54 : 30); // The names are above it, in larger letters on a phone.
   const lanes = new Map();
   const brackets = [];
   for (const f of families) {
@@ -514,15 +416,18 @@ function drawLines(positions, gen, edges, families, v) {
       line = { d: polyline([[a.x, a.y], [b.x, b.y]]), group, kind: "pair" };
     else if (sameRow && k.kind === "sibling")
       line = { d: polyline([[a.x, a.y - R], [a.x, a.y - R - 16], [b.x, a.y - R - 16], [b.x, b.y - R]]), group, kind: "tree" };
-    else {
-      // If someone is in the way, the arc goes over them, upwards where there are no names.
-      const blocked = a.y === b.y && positions.some((p) => p !== a && p !== b && liesOn(p, a, b));
-      line = { d: blocked ? arc(a, b, (a.x > b.x ? 1 : -1) * Math.min(0.5, 100 / Math.abs(a.x - b.x))) : arc(a, b), group, kind: "thread" };
-    }
+    else { open.push(k); continue; }
     lines.push(line);
     segments.push({ a: k.a, b: k.b, d: line.d });
   }
-  return { lines, segments };
+  return { lines, segments, strokes, open };
+}
+
+/** Where the name of the family stands above a tree. Only the page knows how wide it gets. */
+function headingOf(people, positions, tall) {
+  if (people.length < 4) return undefined;
+  const y = Math.min(...people.map((i) => positions[i].y)), top = people.filter((i) => positions[i].y === y).map((i) => positions[i].x);
+  return { x: (Math.min(...top) + Math.max(...top)) / 2, y: y - 62, half: tall ? 130 : 70 };
 }
 
 /**
@@ -557,15 +462,29 @@ export function arrange(nodes, edges, { tall = false, previous = {} } = {}) {
     }
     const tree = familyTree(people, gen, ks, v, (i) => side(nodes[order[i]].slug), (i) => old(i)?.[0]);
     const heights = people.map((i) => gen[i]), center = Math.round(Math.max(...heights) + Math.min(...heights)) / 2;
-    blocks.push({ positions: new Map(people.map((i) => [i, { x: tree.x.get(i), y: (Math.ceil(center) - gen[i]) * row }])), family: true, group: 0, first });
+    const standing = new Map(people.map((i) => [i, { x: tree.x.get(i), y: (Math.ceil(center) - gen[i]) * row }])), plain = Object.fromEntries(standing);
+    const { strokes } = drawTree(plain, levels, ks.filter((k) => standing.has(k.a) && standing.has(k.b)), tree.families, v, tall);
+    blocks.push({ positions: standing, strokes, sign: headingOf(people, plain, tall), family: true, group: 0, first });
     families.push(...tree.families);
   }
-  const placed = distribute(blocks, ks, tall, row, old);
+  const name = (i) => nodes[order[i]].short;
+  const placed = placeBlocks({
+    blocks: blocks.map((b) => ({ people: [...b.positions].map(([id, o]) => ({ id, ...o, name: name(id) })), strokes: b.strokes ?? [], sign: b.sign, family: b.family, group: b.group, first: b.first })),
+    edges: ks.map((k) => [k.a, k.b]), rowHeight: row, tall, previous: old,
+  });
   const positions = Array.from({ length: n }, (_, i) => placed.get(i) ?? { x: 0, y: 0 });
   const xs = involved.map((i) => positions[i].x), ys = involved.map((i) => positions[i].y);
   const mx = involved.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0, my = involved.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
   for (const i of involved) positions[i] = { x: rounded(positions[i].x - mx), y: rounded(positions[i].y - my) };
-  const { lines, segments } = drawLines(positions, levels, ks, families, v);
+  const { lines, segments, strokes, open } = drawTree(positions, levels, ks, families, v, tall);
+  const curves = routeLines({
+    points: positions, names: positions.map((_, i) => name(i)), edges: open.map((k) => [k.a, k.b]), obstacles: strokes,
+    signs: blocks.filter((b) => b.sign).map((b) => headingOf([...b.positions.keys()], positions, tall)), used: involved, tall,
+  });
+  open.forEach(({ a, b, kind }, i) => {
+    lines.push({ d: curves[i], group: groupOf(kind), kind: "thread" });
+    segments.push({ a, b, d: curves[i] });
+  });
   return {
     positions: nodes.map((_, i) => positions[placeOf[i]]),
     lines,

@@ -422,15 +422,22 @@ def test_same_first_names_get_the_last_name_added():
     assert list(short_names(group).values()) == ["Anna M.", "Anna B.", "Ernst †", "Workshop"]
 
 
-def test_arc_goes_over_someone_standing_in_between(arrange):
+def test_arc_goes_over_someone_standing_in_between(arrange, browser):  # noqa: F811
     """Three friends in a row, and the outer two know each other too."""
     previous = {"A": [0, 0], "B": [102, 0], "C": [204, 0]}
     lines = arrange([("A", "friend", "B"), ("B", "friend", "C"), ("A", "friend", "C")], previous=previous)
     position = lines["position"]
     row = sorted("ABC", key=lambda n: position[n][0])
-    heights = [float(li["d"].split("Q")[1].split()[1]) - position[row[0]][1] for li in lines["lines"]]
+    middles = browser.evaluate(
+        """(paths) => paths.map((d) => {
+          const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          p.setAttribute("d", d);
+          return p.getPointAtLength(p.getTotalLength() / 2).y;
+        })""",
+        [li["d"] for li in lines["lines"]],
+    )
     assert len({y for _, y in position.values()}) == 1
-    assert min(heights) <= -70  # The top of the arc is at half of this height, so it is above the circle.
+    assert min(middles) - position[row[0]][1] <= -35  # Over the circle, not through it.
 
 
 ON_LINE = """() => {
