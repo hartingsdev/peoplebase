@@ -3,21 +3,23 @@
 import hashlib
 import io
 import json
+import logging
 import re
-import unicodedata
 import uuid
 import zipfile
 from collections import Counter
+from collections.abc import Iterable
 from datetime import date, timedelta
 
+from . import duplicates, merging, schema, vcard
 from . import entries as entry_types
 from . import relationships as rel
-from . import schema, vcard
 from .dates import parse_date
 from .dav import Conflict, Dav
 from .i18n import CATALOGUES, capitalized, current, in_all_languages, q, t
 from .photos import shrink
-from .store import AI, BROWSER, NO_EXTRAS, Store, to_json
+from .store import AI, BROWSER, NO_EXTRAS, Change, Store, to_json
+from .text import searchable
 from .vcard import FIELD_LABELS, InvalidInput
 
 # A contact with one of these doesn't need completing any more.
@@ -32,20 +34,15 @@ MORE_CIRCLES = (q("School"), q("University"), q("Neighbours"), q("Club"))
 # All other names in the history were chosen by the user.
 ACTORS = {BROWSER: q("Browser"), AI: q("AI (OAuth)")}
 
+log = logging.getLogger(__name__)
+
 
 class NotFound(LookupError):
     pass
 
 
-# Unicode doesn't split these letters into a base letter and a mark.
-BASE_LETTERS = str.maketrans(
-    {"ł": "l", "ø": "o", "đ": "d", "ð": "d", "þ": "th", "æ": "ae", "œ": "oe", "ı": "i"}
-)
-
-
-def searchable(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text.casefold()).translate(BASE_LETTERS)
-    return "".join(z for z in decomposed if not unicodedata.combining(z))
+class CircleExists(InvalidInput):
+    """Renaming a circle would make one out of two."""
 
 
 class ContactService:
@@ -53,6 +50,7 @@ class ContactService:
         self.dav, self.store = dav, store
         # (UID, ETag, language) -> parsed card. The common labels in it are already translated.
         self._parsed: dict[tuple[str, str, str], dict] = {}
+        self._finish()
 
     # --- Reading ---
 
@@ -349,10 +347,10 @@ class ContactService:
 
     # --- Changing ---
 
-    def create(self, fields: dict, actor: str) -> str:
-        fields, extras = self._split(fields)
+    def create(self, fields: dict, actor: str, someone_else: Iterable[str] = ()) -> str:
+        """Adds a contact. `someone_else` are the UIDs of similar ones that are not the same person."""
         uid = str(uuid.uuid4())
-        text = vcard.apply(None, {"first_name": "", **fields, "uid": uid})
+        text, extras = self._new_card(uid, fields)
         with self.dav.lock:
             self._check_met_through(uid, extras, {}, self.dav.cards())
             self.dav.save(uid, text, None, actor)
@@ -361,7 +359,13 @@ class ContactService:
             except Exception:
                 self.dav.delete(uid, self.dav.cards()[uid][1], actor)
                 raise
+            for existing in someone_else:
+                self.store.set_distinct(uid, existing)
         return uid
+
+    def _new_card(self, uid: str, fields: dict) -> tuple[str, dict]:
+        fields, extras = self._split(fields)
+        return vcard.apply(None, {"first_name": "", **fields, "uid": uid}), extras
 
     def update(self, uid: str, fields: dict, version: str | None, actor: str) -> dict:
         """Changes only the given fields. Does nothing if `version` no longer matches."""
@@ -392,9 +396,10 @@ class ContactService:
         """Parents and children still have to fit. What was wrong before can be changed step by step."""
         new = {**everyone, uid: {**everyone[uid], "birthday": birthday}}
         for b in self._connected(everyone):
-            if uid in (b["a"], b["b"]) and (problem := rel.too_young(b, new)):
-                if not rel.too_young(b, everyone):
-                    raise InvalidInput(problem)
+            if uid not in (b["a"], b["b"]) or rel.too_young(b, everyone):
+                continue
+            if problem := rel.too_young(b, new):
+                raise InvalidInput(problem)
 
     def set_photo(self, uid: str, image: bytes | None, actor: str) -> None:
         small = shrink(image) if image is not None else None
@@ -559,6 +564,213 @@ class ContactService:
                 return b
         raise NotFound(t("That relationship doesn’t exist."))
 
+    # --- Several changes at once ---
+
+    def _act(self, kind: str, details: dict, changes: list[Change], actor: str) -> int:
+        """Makes all changes or, after an interruption, completes them at the next start.
+
+        Returns the number in the history with which `restore` takes everything back."""
+        with self.dav.lock:
+            self._finish()
+            number = self.store.begin(kind, details, changes, actor)
+            self._finish()
+        return number
+
+    def _finish(self) -> None:
+        """Brings the cards of open actions to where the history says they are."""
+        for action in self.store.actions().values():
+            if action["done"]:
+                continue
+            with self.dav.lock:
+                _, changes = self.store.action(action["id"])
+                cards, untouched = self.dav.cards(), True
+                for c in changes:
+                    if c.kind != "contact":
+                        continue
+                    _, etag, text = cards.get(c.uid, (None, None, None))
+                    if vcard.same_card(text, c.after):
+                        continue
+                    if not vcard.same_card(text, c.before):
+                        log.warning("The contact %s was changed before an action was completed", c.uid)
+                        untouched = False
+                    elif c.after:
+                        self.dav.save(c.uid, c.after, etag, None)
+                    elif untouched:  # otherwise what it had might be nowhere
+                        self.dav.delete(c.uid, etag, None)
+                self.store.finish(action["id"])
+
+    def _undo(self, number: int, actor: str) -> int:
+        action, changes = self.store.action(number)
+        cards = self.dav.cards()
+        changed = self.store.changed_since(changes) + [
+            c
+            for c in changes
+            if c.kind == "contact" and not vcard.same_card(cards.get(c.uid, (None, None, None))[2], c.after)
+        ]
+        if changed:
+            names = self._names(changes)
+            texts = dict.fromkeys(merging.described(c, names) for c in changed)
+            raise InvalidInput(
+                t(
+                    "This can’t be undone any more, something has changed since then: {changes}.",
+                    changes="; ".join(texts),
+                )
+            )
+        details = {**action["details"], "undone": not action["details"].get("undone", False)}
+        return self._act(action["kind"], details, merging.opposite(changes), actor)
+
+    def _names(self, changes: list[Change] = ()) -> dict[str, str]:
+        """The names of all contacts, and of deleted ones as far as the changes know them."""
+        names = {d["uid"]: d["name"] for d in self.deleted_contacts()}
+        for c in changes:
+            if c.kind == "contact":
+                names[c.uid] = vcard.display_name(vcard.parse(c.before or c.after))
+        return names | {u: vcard.display_name(vcard.parse(k)) for u, (_, _, k) in self.dav.cards().items()}
+
+    # --- Duplicates ---
+
+    def duplicates(self) -> list[dict]:
+        """Pairs that are probably the same person, with the reasons in words."""
+        everyone = self._everyone()
+        known = {frozenset((b["a"], b["b"])) for b in self.store.relationships()}
+        known |= {frozenset(pair) for pair in self.store.distinct()}
+        return [
+            {
+                "contacts": [self._public(everyone[uid]) for uid in self.who_stays(a["uid"], b["uid"])],
+                "reasons": [t(reason) for reason in reasons],
+            }
+            for a, b, reasons in duplicates.pairs(
+                sorted(everyone.values(), key=lambda k: searchable(k["name"]))
+            )
+            if frozenset((a["uid"], b["uid"])) not in known
+        ]
+
+    def similar(self, fields: dict) -> list[dict]:
+        """Who is probably meant already, before a contact with these fields is added."""
+        card, _ = self._new_card("new", fields)
+        new = vcard.as_dict(vcard.parse(card))
+        return [
+            {**self._public(k), "reasons": [t(reason) for reason in reasons]}
+            for k in self._everyone().values()
+            if (reasons := duplicates.reasons(new, k))
+        ]
+
+    def set_distinct(self, a: str, b: str, actor: str) -> int | None:
+        """Remembers that these two aren't the same person. Returns None if that was known."""
+        pair = tuple(sorted((a, b)))
+        if a == b or not {a, b} <= self.dav.cards().keys():
+            raise NotFound(t("At least one of the two people doesn’t exist."))
+        if pair in self.store.distinct():
+            return None
+        changes = [Change("distinct", pair[0], None, to_json(pair))]
+        return self._act("distinct", {"keep": a, "other": b}, changes, actor)
+
+    def who_stays(self, a: str, b: str) -> tuple[str, str]:
+        """Which UID should stay, then the other one.
+
+        The owner, otherwise the one with more connections: then less has to move and change. If that
+        is the same, the older one, because devices and links have known it for longer."""
+        me, created = self.store.me(), self.store.created()
+        links = Counter(uid for r in self.store.relationships() for uid in (r["a"], r["b"]))
+        links += Counter(uid for e in self.store.entries() for uid in entry_types.participants(e))
+        links += Counter(extra["met_through"] for extra in self.store.extras().values())
+        # Without an entry in the history it is from before that.
+        first, second = sorted(
+            (a, b), key=lambda u: (u != me, -links[u], created[u]["number"] if u in created else 0)
+        )
+        return first, second
+
+    def compare(self, keep: str, other: str, values: dict | None = None) -> merging.Plan:
+        """What becomes of these two as one contact. Without `values` with the suggested ones."""
+        return self._merged(keep, other, values)[0]
+
+    def merge(
+        self, keep: str, other: str, values: dict, actor: str, versions: dict[str, str] | None = None
+    ) -> int:
+        """Makes one contact out of two. `values` decides about the single values that differ, for the
+        photo it is the UID of the contact whose photo stays."""
+        with self.dav.lock:
+            everyone = self._everyone()
+            for uid, version in (versions or {}).items():
+                if uid in everyone and everyone[uid]["version"] != version:
+                    raise Conflict(
+                        t("One of the two has changed in the meantime. Please look at them again.")
+                    )
+            plan, text, extras = self._merged(keep, other, values)
+            if plan.problem:
+                raise InvalidInput(plan.problem)
+            ours, theirs, stored = everyone[keep], everyone[other], self.store.extras()
+            before, after = to_json(stored.get(keep, NO_EXTRAS)), to_json(extras)
+            changes = [Change("contact", keep, *map(vcard.as_stored, (ours["_text"], text)))]
+            changes += [Change("extras", keep, before, after)] + plan.moving
+            changes = [c for c in changes if c.before != c.after]
+            # Last, so that the other one only disappears when everything it had is in its new place.
+            changes.append(Change("contact", other, vcard.as_stored(theirs["_text"]), None))
+            return self._act("merge", {"keep": keep, "other": other}, changes, actor)
+
+    def _merged(self, keep: str, other: str, values: dict | None) -> tuple[merging.Plan, str, dict]:
+        """The plan, and the card and the extras of the one that stays."""
+        everyone = self._everyone()
+        if not {keep, other} <= everyone.keys():
+            raise NotFound(t("At least one of the two people doesn’t exist."))
+        if keep == other:
+            raise InvalidInput(t("Merging needs two different contacts."))
+        ours, theirs = everyone[keep], everyone[other]
+        photos = tuple(vcard.photo(vcard.parse(k["_text"])) for k in (ours, theirs))
+        plan = merging.compare(self._public(ours), self._public(theirs), everyone, photos)
+        values = plan.suggested() if values is None else values
+        fields = merging.new_fields(plan, values)
+        taken = {f for f in vcard.SIMPLE if f in fields and fields[f] == theirs[f]}
+        if values.get("photo", keep if ours["photo"] else other) == other:
+            taken.add("photo")
+        card, plan.notes = vcard.merge(ours["_text"], theirs["_text"], taken)
+        text, extras = self._changed({**ours, **plan.keep, "_text": card}, fields)
+        name = vcard.display_name(vcard.parse(text))
+        for lost in dict.fromkeys(vcard.own_name(k["_text"]) for k in (ours, theirs)):
+            if lost and lost != name:
+                plan.notes.append(t("The name “{name}” is dropped", name=lost))
+        birthday = str(fields.get("birthday", ours["birthday"])).strip()
+        merging.move(plan, birthday, everyone, self.store)
+        return plan, text, extras
+
+    # --- Circles ---
+
+    def rename_circle(self, name: str, new_name: str, actor: str, merge: bool = False) -> int | None:
+        """Everywhere at once. With `merge` the new name may be one that exists already."""
+        new = vcard.check("circles", new_name)
+        if not new:
+            raise InvalidInput(t("Please enter a name."))
+        others = [c for c, n in self.circles() if n and c != name]
+        if same := next((c for c in others if c.casefold() == new.casefold()), None):
+            new = same
+            if not merge:
+                raise CircleExists(
+                    t(
+                        "“{new}” already exists. If “{old}” gets the same name, the two become one circle.",
+                        new=new,
+                        old=name,
+                    )
+                )
+        return self._replace_circle(name, new, actor)
+
+    def remove_circle(self, name: str, actor: str) -> int | None:
+        """From all contacts. The contacts stay."""
+        return self._replace_circle(name, "", actor)
+
+    def _replace_circle(self, old: str, new: str, actor: str) -> int | None:
+        with self.dav.lock:
+            members = [k for k in self._everyone().values() if old in k["circles"]]
+            if not members:
+                raise NotFound(t("That circle doesn’t exist."))
+            if old == new:
+                return None
+            changes = []
+            for k in members:
+                circles = [c for c in (new if c == old else c for c in k["circles"]) if c]
+                text = vcard.apply(k["_text"], {"circles": circles})
+                changes.append(Change("contact", k["uid"], *map(vcard.as_stored, (k["_text"], text))))
+            return self._act("circle", {"old": old, "new": new}, changes, actor)
+
     # --- Yourself ---
 
     def set_me(self, uid: str | None) -> None:
@@ -580,8 +792,7 @@ class ContactService:
     # --- History ---
 
     def history(self, uid: str | None = None, limit: int = 100) -> list[dict]:
-        entries = self.store.history(uid, limit)
-        names = {u: vcard.display_name(vcard.parse(k)) for u, (_, _, k) in self.dav.cards().items()}
+        entries, actions, names = self.store.history(uid, limit), self.store.actions(), self._names()
         for e in entries:
             if e["kind"] == "contact":
                 names.setdefault(e["uid"], vcard.display_name(vcard.parse(e["before"] or e["after"])))
@@ -590,19 +801,20 @@ class ContactService:
                 "id": e["id"],
                 "time": e["time"],
                 "actor": _actor_name(e["actor"]),
-                "uid": e["uid"],
-                "name": names.get(e["uid"], t("Deleted contact")),
-                "text": _description(e, names),
+                **_subject(e, actions.get(e["action"]), names),
             }
             for e in entries
         ]
 
-    def restore(self, number: int, actor: str) -> None:
+    def restore(self, number: int, actor: str) -> int | None:
         """Brings back how things were before this change. That shows up in the history too."""
         with self.dav.lock:
             e = self.store.history_entry(number)
             if e is None:
                 raise NotFound(t("That entry doesn’t exist."))
+            if e["action"]:
+                return self._undo(e["action"], actor)
+            self._check_not_merged(e)
             uid = e["uid"]
             if e["kind"] == "extras":
                 self.store.set_extras(uid, {**NO_EXTRAS, **json.loads(e["before"])}, actor)
@@ -623,6 +835,27 @@ class ContactService:
                     self.dav.save(uid, e["before"], card and card[1], actor)
                 elif card:
                     self.dav.delete(uid, card[1], actor)
+        return None
+
+    def _check_not_merged(self, e: dict) -> None:
+        """What belonged to someone who was merged is with the other contact now. Bringing back one
+        piece of it would hide that piece together with the deleted contact."""
+        merged = {
+            a["details"]["other"]: a["details"]["keep"]
+            for a in self.store.actions().values()
+            if a["kind"] == "merge" and not a["details"].get("undone")
+        }
+        about = {e["uid"]}
+        if e["kind"] in ("entry", "relationship") and e["before"]:
+            before = json.loads(e["before"])
+            about |= entry_types.participants(before) if e["kind"] == "entry" else {before["a"], before["b"]}
+        elif e["kind"] == "extras":
+            about.add(json.loads(e["before"]).get("met_through", ""))
+        for uid in about & merged.keys() - self.dav.cards().keys():
+            name = self._names().get(merged[uid], t("Deleted contact"))
+            raise InvalidInput(
+                t("This belonged to a contact that was merged with {name}. Undo that first.", name=name)
+            )
 
     # --- Export ---
 
@@ -662,6 +895,31 @@ def _has_ended(b: dict) -> bool:
 
 def _actor_name(stored: str) -> str:
     return t(ACTORS[stored]) if stored in ACTORS else stored
+
+
+def _subject(e: dict, action: dict | None, names: dict) -> dict:
+    """Whom a line in the history is about, and what happened."""
+    unknown = t("Deleted contact")
+    if action is None:
+        return {"uid": e["uid"], "name": names.get(e["uid"], unknown), "text": _description(e, names)}
+    details = action["details"]
+    if action["kind"] == "circle":
+        text = (
+            t("“{old}” is now “{new}”", **details)
+            if details["new"]
+            else t("“{old}” has been removed", **details)
+        )
+        about = {"uid": "", "name": t("Circles")}
+    else:
+        a, b = (names.get(details[k], unknown) for k in ("keep", "other"))
+        both = {"a": a, "b": b}
+        text = (
+            t("Merged: {a} and {b}", **both)
+            if action["kind"] == "merge"
+            else t("Not the same person: {a} and {b}", **both)
+        )
+        about = {"uid": details["keep"], "name": a}
+    return {**about, "text": t("Undone: {text}", text=text) if details.get("undone") else text}
 
 
 def _description(e: dict, names: dict) -> str:

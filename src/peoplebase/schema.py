@@ -126,7 +126,21 @@ def _period_and_place(db: sqlite3.Connection) -> None:
     add_columns(db, "entry", place=text)
 
 
-STEPS = (_baseline, _photos_once, _numbers_once, _period_and_place)
+def _actions(db: sqlite3.Connection) -> None:
+    """Several changes that belong together, and pairs who look like the same person but aren't."""
+    db.execute(
+        "CREATE TABLE action (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL,"
+        " details TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)"
+    )
+    add_columns(db, "history", action="INTEGER")
+    db.execute("CREATE INDEX history_action ON history (action)")
+    db.execute(
+        "CREATE TABLE distinct_pair (a TEXT NOT NULL, b TEXT NOT NULL, PRIMARY KEY (a, b), CHECK (a < b))"
+        " WITHOUT ROWID"
+    )
+
+
+STEPS = (_baseline, _photos_once, _numbers_once, _period_and_place, _actions)
 
 
 def upgrade(file: Path) -> None:

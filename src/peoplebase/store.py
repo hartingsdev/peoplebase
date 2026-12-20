@@ -5,6 +5,7 @@ import json
 import secrets
 import sqlite3
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -54,6 +55,16 @@ NO_EXTRAS = {
 
 def to_json(value) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+@dataclass(frozen=True)
+class Change:
+    """One change inside an action, the way the history stores it. None means that it doesn't exist."""
+
+    kind: str  # contact, extras, entry, relationship, me or distinct
+    uid: str
+    before: str | None
+    after: str | None
 
 
 class Store:
@@ -188,13 +199,17 @@ class Store:
         if old == new:
             return
         with self.db() as db:
-            columns = ("uid", *NO_EXTRAS)
-            db.execute(
-                f"INSERT OR REPLACE INTO extras ({', '.join(columns)})"
-                f" VALUES ({', '.join(':' + x for x in columns)})",
-                {"uid": uid, **new},
-            )
+            self._put_extras(db, uid, new)
             self._record(db, actor, "extras", uid, to_json(old), to_json(new))
+
+    @staticmethod
+    def _put_extras(db, uid: str, new: dict) -> None:
+        columns = ("uid", *NO_EXTRAS)
+        db.execute(
+            f"INSERT OR REPLACE INTO extras ({', '.join(columns)})"
+            f" VALUES ({', '.join(':' + x for x in columns)})",
+            {"uid": uid, **new},
+        )
 
     # --- Entries ---
 
@@ -214,13 +229,17 @@ class Store:
             old = old and self._entry(old)
             if old == new:
                 return
-            number = db.execute(
-                "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, people, place)"
-                " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :people, :place)",
-                {"id": None, **new, "people": to_json(new["people"])},
-            ).lastrowid
+            number = self._put_entry(db, new)
             after = to_json({**new, "id": number})
             self._record(db, actor, "entry", new["uid"], to_json(old) if old else None, after)
+
+    @staticmethod
+    def _put_entry(db, new: dict) -> int:
+        return db.execute(
+            "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, people, place)"
+            " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :people, :place)",
+            {"id": None, **new, "people": to_json(new["people"])},
+        ).lastrowid
 
     def remove_entry(self, number: int, actor: str) -> None:
         with self.db() as db:
@@ -244,12 +263,16 @@ class Store:
             old = self._relationship(db, a, kind, b)
             if old == new:
                 return
-            db.execute(
-                "INSERT INTO relationship (a, kind, b, since, until) VALUES (:a, :kind, :b, :since, :until)"
-                " ON CONFLICT (a, kind, b) DO UPDATE SET since = :since, until = :until",
-                new,
-            )
+            self._put_relationship(db, new)
             self._record(db, actor, "relationship", a, to_json(old) if old else None, to_json(new))
+
+    @staticmethod
+    def _put_relationship(db, new: dict) -> None:
+        db.execute(
+            "INSERT INTO relationship (a, kind, b, since, until) VALUES (:a, :kind, :b, :since, :until)"
+            " ON CONFLICT (a, kind, b) DO UPDATE SET since = :since, until = :until",
+            {"since": "", "until": "", **new},
+        )
 
     def remove_relationship(self, a: str, kind: str, b: str, actor: str) -> None:
         with self.db() as db:
@@ -265,23 +288,117 @@ class Store:
         ).fetchone()
         return row and dict(row)
 
+    # --- Not the same person ---
+
+    def distinct(self) -> set[tuple[str, str]]:
+        with self.db() as db:
+            return {tuple(z) for z in db.execute("SELECT a, b FROM distinct_pair")}
+
+    def set_distinct(self, a: str, b: str) -> None:
+        with self.db() as db:
+            db.execute("INSERT OR IGNORE INTO distinct_pair VALUES (?, ?)", sorted((a, b)))
+
+    # --- Actions: several changes that belong together ---
+    # The database takes all of them at once, the cards in their files can only follow one by one. So
+    # the history is written first, cards included, and the action is open until every card is as it
+    # says. Whatever an interruption leaves open is completed later, see `ContactService._finish`.
+
+    def begin(self, kind: str, details: dict, changes: list[Change], actor: str) -> int:
+        """Makes all changes except those to cards. Returns the number in the history that undoes them."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if any(c.kind != "contact" and not self._is(db, c, c.before) for c in changes):
+                raise RuntimeError("Something else changed at the same time")
+            action = db.execute(
+                "INSERT INTO action (kind, details) VALUES (?, ?)", (kind, to_json(details))
+            ).lastrowid
+            for c in changes:
+                self._put(db, c)
+                number = self._record(db, actor, c.kind, c.uid, c.before, c.after, action)
+            return number
+
+    def _put(self, db, c: Change) -> None:
+        new, value = c.after is not None, json.loads(c.after or c.before) if c.kind != "contact" else None
+        if c.kind == "extras":
+            self._put_extras(db, c.uid, {**NO_EXTRAS, **value})
+        elif c.kind == "entry" and new:
+            self._put_entry(db, value)
+        elif c.kind == "entry":
+            db.execute("DELETE FROM entry WHERE id = ?", (value["id"],))
+        elif c.kind == "relationship" and new:
+            self._put_relationship(db, value)
+        elif c.kind == "relationship":
+            db.execute("DELETE FROM relationship WHERE a = :a AND kind = :kind AND b = :b", value)
+        elif c.kind == "distinct" and new:
+            db.execute("INSERT OR IGNORE INTO distinct_pair VALUES (?, ?)", value)
+        elif c.kind == "distinct":
+            db.execute("DELETE FROM distinct_pair WHERE a = ? AND b = ?", value)
+        elif c.kind == "me":
+            db.execute("INSERT OR REPLACE INTO setting VALUES ('me', ?)", (value,))
+
+    def _is(self, db, c: Change, expected: str | None) -> bool:
+        """Whether what `c` is about looks like this at the moment. Cards aren't here."""
+        value = json.loads(c.after or c.before)
+        if c.kind == "extras":
+            row = db.execute("SELECT * FROM extras WHERE uid = ?", (c.uid,)).fetchone()
+            stored = {f: type(w)(row[f]) if row else w for f, w in NO_EXTRAS.items()}
+            return stored == {**NO_EXTRAS, **json.loads(expected)}
+        if c.kind == "entry":
+            row = db.execute("SELECT * FROM entry WHERE id = ?", (value["id"],)).fetchone()
+            stored = row and self._entry(row)
+        elif c.kind == "relationship":
+            stored = self._relationship(db, value["a"], value["kind"], value["b"])
+        elif c.kind == "distinct":
+            row = db.execute("SELECT a, b FROM distinct_pair WHERE a = ? AND b = ?", value).fetchone()
+            stored = row and list(row)
+        else:
+            row = db.execute("SELECT value FROM setting WHERE name = 'me'").fetchone()
+            stored = row["value"] if row else ""
+        return stored == (None if expected is None else json.loads(expected))
+
+    def action(self, number: int) -> tuple[dict, list[Change]]:
+        """What an action is, and its changes in the order they were made."""
+        with self.db() as db:
+            action = db.execute("SELECT * FROM action WHERE id = ?", (number,)).fetchone()
+            rows = db.execute("SELECT * FROM history WHERE action = ? ORDER BY id", (number,)).fetchall()
+            changes = [Change(*(z[f] for f in ("kind", "uid", *SIDES))) for z in with_photos(db, rows)]
+            return {**dict(action), "details": json.loads(action["details"])}, changes
+
+    def actions(self) -> dict[int, dict]:
+        with self.db() as db:
+            rows = db.execute("SELECT * FROM action").fetchall()
+            return {z["id"]: {**dict(z), "details": json.loads(z["details"])} for z in rows}
+
+    def changed_since(self, changes: list[Change]) -> list[Change]:
+        with self.db() as db:
+            return [c for c in changes if c.kind != "contact" and not self._is(db, c, c.after)]
+
+    def finish(self, number: int) -> None:
+        with self.db() as db:
+            db.execute("UPDATE action SET done = 1 WHERE id = ?", (number,))
+
     # --- History ---
 
     @staticmethod
-    def _record(db, actor: str, kind: str, uid: str, before: str | None, after: str | None) -> None:
+    def _record(
+        db, actor: str, kind: str, uid: str, before: str | None, after: str | None, action: int | None = None
+    ) -> int:
         number = db.execute(
-            "INSERT INTO history (time, actor, kind, uid) VALUES (?, ?, ?, ?)", (now(), actor, kind, uid)
+            "INSERT INTO history (time, actor, kind, uid, action) VALUES (?, ?, ?, ?, ?)",
+            (now(), actor, kind, uid, action),
         ).lastrowid
         if kind == "contact":
             before, after = (store_photos(db, number, *x) for x in zip(SIDES, (before, after), strict=True))
         db.execute("UPDATE history SET before = ?, after = ? WHERE id = ?", (before, after, number))
+        return number
 
     def record(self, actor: str, kind: str, uid: str, before: str | None, after: str | None) -> None:
         with self.db() as db:
             self._record(db, actor, kind, uid, before, after)
 
     def history(self, uid: str | None = None, limit: int = 100) -> list[dict]:
-        """Changes, newest first. Relationships belong to both people, moments to everyone who was there."""
+        """Changes, newest first. Relationships belong to both people, moments to everyone who was there.
+        Of an action there is only the last change."""
         where, values = "", []
         if uid:
             where = (
@@ -289,19 +406,27 @@ class Store:
                 " OR (kind = 'entry' AND (json_extract(before, '$.uid') = ? OR EXISTS ("
                 "SELECT 1 FROM json_each(coalesce(before, '{}'), '$.people') WHERE value = ?"
                 " UNION SELECT 1 FROM json_each(coalesce(after, '{}'), '$.people') WHERE value = ?)))"
+                " OR (kind = 'distinct'"
+                " AND EXISTS (SELECT 1 FROM json_each(coalesce(before, after)) WHERE value = ?))"
             )
-            values = [uid] * 5
+            values = [uid] * 6
         with self.db() as db:
-            rows = db.execute(f"SELECT * FROM history {where} ORDER BY id DESC LIMIT ?", [*values, limit])
+            rows = db.execute(
+                "SELECT * FROM history WHERE id IN (SELECT max(id) FROM history WHERE coalesce(action, -id)"
+                f" IN (SELECT coalesce(action, -id) FROM history {where}) GROUP BY coalesce(action, -id))"
+                " ORDER BY id DESC LIMIT ?",
+                [*values, limit],
+            )
             return with_photos(db, rows.fetchall())
 
     def created(self) -> dict[str, dict]:
-        """When and by whom each contact was last created."""
+        """When and by whom each contact was last created. Undoing an action creates nobody."""
         with self.db() as db:
             return {
                 z["uid"]: {"since": z["time"], "by": z["actor"], "number": z["id"]}
                 for z in db.execute(
-                    "SELECT id, uid, time, actor FROM history WHERE kind = 'contact' AND before IS NULL ORDER BY id"
+                    "SELECT id, uid, time, actor FROM history"
+                    " WHERE kind = 'contact' AND before IS NULL AND action IS NULL ORDER BY id"
                 )
             }
 
@@ -321,6 +446,7 @@ class Store:
             db.execute("UPDATE extras SET met_through = '' WHERE met_through = ?", (uid,))
             db.execute("DELETE FROM relationship WHERE ? IN (a, b)", (uid,))
             db.execute("DELETE FROM setting WHERE name = 'me' AND value = ?", (uid,))
+            db.execute("DELETE FROM distinct_pair WHERE ? IN (a, b)", (uid,))
             for e in map(self._entry, db.execute("SELECT * FROM entry").fetchall()):
                 if uid not in participants(e):
                     continue
@@ -335,7 +461,22 @@ class Store:
 
     @staticmethod
     def _erase_from_history(db, uid: str) -> None:
-        db.execute("DELETE FROM history WHERE uid = ? AND kind <> 'entry'", (uid,))
+        # An action about them can't be undone any more. What it changed for others stays in the
+        # history as single changes.
+        for action in db.execute("SELECT id, details FROM action").fetchall():
+            details = json.loads(action["details"])
+            if uid in (details.get("keep"), details.get("other")):
+                db.execute("DELETE FROM action WHERE id = ?", (action["id"],))
+                db.execute(
+                    "DELETE FROM history WHERE action = ? AND kind IN ('me', 'distinct')", (action["id"],)
+                )
+                db.execute("UPDATE history SET action = NULL WHERE action = ?", (action["id"],))
+        db.execute(
+            "DELETE FROM history WHERE kind = 'distinct'"
+            " AND EXISTS (SELECT 1 FROM json_each(coalesce(before, after)) WHERE value = ?)",
+            (uid,),
+        )
+        db.execute("DELETE FROM history WHERE uid = ? AND kind NOT IN ('entry', 'distinct')", (uid,))
         db.execute(
             "DELETE FROM history WHERE kind = 'relationship'"
             " AND json_extract(coalesce(before, after), '$.b') = ?",

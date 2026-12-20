@@ -99,6 +99,12 @@ def period(since: str, until: str) -> str:
     return t("since {date}", date=format_date(since)) if since else ""
 
 
+def combined_period(a: dict, b: dict) -> dict:
+    """One period for the same relationship known twice: the more precise dates, if in doubt those of `a`."""
+    new = {f: b[f] if b[f].startswith(a[f]) else a[f] for f in ("since", "until")}
+    return {f: a[f] for f in new} if is_before(new["until"], new["since"]) else new
+
+
 def full_sentence(b: dict, names: dict[str, str]) -> str:
     """A stored relationship with both names and its period."""
     text = sentence(names.get(b["a"], "?"), b["kind"], names.get(b["b"], "?"))

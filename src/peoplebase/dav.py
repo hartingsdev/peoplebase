@@ -151,8 +151,9 @@ class Dav:
             result[uid] = (path, etag, text)
         return result
 
-    def save(self, uid: str, text: str, etag: str | None, actor: str) -> None:
-        """Writes a contact. `etag=None` means that it must not exist yet."""
+    def save(self, uid: str, text: str, etag: str | None, actor: str | None) -> None:
+        """Writes a contact. `etag=None` means that it must not exist yet. Without an `actor` the change
+        is in the history already."""
         with self.lock:
             existing = self.cards().get(uid)
             path = (
@@ -163,7 +164,7 @@ class Dav:
             condition = {"HTTP_IF_MATCH": etag} if etag else {"HTTP_IF_NONE_MATCH": "*"}
             self._internal("PUT", path, text, actor, CONTENT_TYPE="text/vcard; charset=utf-8", **condition)
 
-    def delete(self, uid: str, etag: str, actor: str) -> None:
+    def delete(self, uid: str, etag: str, actor: str | None) -> None:
         with self.lock:
             existing = self.cards().get(uid)
             if existing is None:
@@ -207,7 +208,7 @@ class Dav:
 
     # --- Internals ---
 
-    def _execute(self, environ, actor: str) -> tuple[str, list, bytes]:
+    def _execute(self, environ, actor: str | None) -> tuple[str, list, bytes]:
         method, path = environ["REQUEST_METHOD"], environ.get("PATH_INFO", "")
         if method not in ("PUT", "DELETE") or not path.startswith(ADDRESS_BOOK):
             return self._raw(environ)
@@ -223,7 +224,8 @@ class Dav:
                     uid = vcard.parse(after or before).uid.value
                     # The contact is saved. The device must not see a later failure as an error.
                     try:
-                        self.store.record(actor, "contact", uid, before, after)
+                        if actor is not None:
+                            self.store.record(actor, "contact", uid, before, after)
                     except Exception:
                         log.exception("A change to %s is missing from the history", uid)
                     try:
@@ -268,7 +270,9 @@ class Dav:
         _with_body(environ, content.encode())
         return environ
 
-    def _internal(self, method: str, path: str, content: str = "", actor: str = INTERNAL, **extra) -> bytes:
+    def _internal(
+        self, method: str, path: str, content: str = "", actor: str | None = INTERNAL, **extra
+    ) -> bytes:
         status, _, response = self._execute(self._request(method, path, content, **extra), actor)
         if status.startswith(("409", "412")):
             raise Conflict(t("This contact has changed in the meantime. Please reload and try again."))

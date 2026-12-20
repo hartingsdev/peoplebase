@@ -299,7 +299,9 @@ def test_parents_are_old_enough(service, people, relate):
     relate("Anna", "parent", "David")
 
 
-def test_a_changed_birthday_has_to_fit_parents_and_children_too(me, server, store, service, people, relate, pc):
+def test_a_changed_birthday_has_to_fit_parents_and_children_too(
+    me, server, store, service, people, relate, pc
+):
     relate("Anna", "parent", "Ben")
     service.update(people["Anna"], {"birthday": "1990-05-06"}, None, ACTOR)
     error = "A parent is at least 12 years older."
