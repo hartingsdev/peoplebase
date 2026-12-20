@@ -197,3 +197,40 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.matches("[data-sofort]") && e.target.files.length) e.target.form.submit();
 });
+
+// --- Formulare in der Personenansicht, ohne Seitenwechsel ---
+
+document.addEventListener("submit", async (e) => {
+  const formular = e.target.closest("#person form[data-teil]");
+  if (!formular || e.defaultPrevented) return;
+  e.preventDefault();
+  const person = formular.closest("#person");
+  formular.querySelector(".fehler")?.remove();
+  const knopf = $("button", formular);
+  knopf.disabled = true;
+  try {
+    const antwort = await fetch(formular.action, {
+      method: "POST",
+      body: new URLSearchParams(new FormData(formular)),
+      headers: { "X-Teil": "person" },
+    });
+    if (new URL(antwort.url).pathname.startsWith("/anmelden")) return location.reload();
+    const text = await antwort.text();
+    if (!antwort.ok) throw new Error(text);
+    geaendert = true;
+    const huelle = document.createElement("div");
+    huelle.innerHTML = text;
+    person.replaceWith($("#person", huelle));
+  } catch (fehler) {
+    knopf.disabled = false;
+    const meldung = fehler instanceof TypeError ? "Keine Verbindung. Deine Eingabe steht noch hier." : fehler.message;
+    const hinweis = Object.assign(document.createElement("p"), { className: "fehler", textContent: meldung });
+    hinweis.setAttribute("role", "alert");
+    knopf.before(hinweis);
+  }
+});
+document.addEventListener("toggle", (e) => {
+  if (e.target.open && e.target.matches?.(".dazu details, .eintragszeile details")) {
+    e.target.querySelector("input:not([type=hidden]), textarea")?.focus();
+  }
+}, true);

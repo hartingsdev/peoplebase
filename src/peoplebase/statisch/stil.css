@@ -185,6 +185,39 @@ a.wert { cursor: pointer; }
 .neue summary:hover { background: var(--akz-f); }
 .neue form { display: grid; gap: 10px; margin-top: 8px; padding: 14px; border-radius: 14px; background: var(--feld); }
 .neue label { display: flex; align-items: center; gap: 10px; }
+.umstaende { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-top: 2px; font-size: 13px; color: light-dark(#47557c, #aebcdd); }
+.umstaende a { color: inherit; }
+.umstaende .dazu-link { font-weight: 570; text-decoration: none; }
+.umstaende .dazu-link:hover { text-decoration: underline; }
+.hinweis { font-size: 12.5px; color: var(--t2); }
+.eintraege { display: grid; }
+.eintragszeile { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--l); }
+.breit .eintraege { margin-top: 12px; }
+section:not(.breit) > .eintraege > .eintragszeile:first-child { border-top: 0; padding-top: 2px; }
+.eintragszeile > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.eintragszeile .titel { display: block; font-weight: 570; }
+.eintragszeile a.titel { color: var(--akz); text-decoration: none; }
+.eintragszeile a.titel:hover { text-decoration: underline; }
+.eintragszeile p { white-space: pre-line; }
+.eintragszeile small { display: block; color: var(--t2); }
+.erledigt .titel { color: var(--t2); text-decoration: line-through; }
+.eintragszeile details[open] { flex-basis: 100%; }
+.eintragszeile details[open] > summary { display: none; }
+@media (hover: hover) { .eintragszeile .weg { opacity: 0; } .eintragszeile:hover .weg, .eintragszeile .weg:focus-visible { opacity: 1; } }
+.feldkasten { display: grid; gap: 10px; margin-top: 8px; padding: 16px; border-radius: 14px; background: var(--feld); }
+.eintragsform { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.eintragsform label { display: grid; gap: 5px; font-weight: 550; align-content: start; }
+.eintragsform .ganz, .eintragsform .knopf, .eintragsform .fehler, .paare .ganz { grid-column: 1 / -1; }
+.eintragsform .haken { display: flex; align-items: center; gap: 9px; }
+.eintragsform .knopf { justify-self: start; }
+.entfernen { min-height: 36px; color: var(--rot); font-weight: 560; }
+.entfernen:hover { text-decoration: underline; }
+.dazu { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 34px; }
+.dazu summary, .dazu > a { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px 0 11px; border: 1px dashed var(--l2); border-radius: 20px; color: var(--t2); font-weight: 560; text-decoration: none; }
+.dazu summary:hover, .dazu > a:hover, .dazu details[open] > summary { border-style: solid; border-color: var(--akz); color: var(--akz); background: var(--akz-f); }
+.dazu h2 { flex-basis: 100%; font-size: 13px; font-weight: 620; color: var(--t2); }
+.dazu .ic { width: 16px; height: 16px; }
+.dazu details[open] { flex-basis: 100%; order: 1; }
 .zuletzt { margin-top: 34px; padding-top: 14px; border-top: 1px solid var(--l); color: var(--t2); }
 .zuletzt summary { width: fit-content; min-height: 32px; font-weight: 570; }
 .zuletzt summary:hover { color: var(--t); }
@@ -412,3 +445,5 @@ a.wert { cursor: pointer; }
   .zoom button { width: 44px; }
   .formular .adresse details summary { min-height: 44px; display: flex; align-items: center; }
 }
+@container (max-width: 560px) { .eintragsform { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .dazu summary, .dazu > a, .entfernen, .umstaende .dazu-link { min-height: 44px; display: inline-flex; align-items: center; } .eintragszeile a.titel { padding: 12px 0; } .haken { min-height: 44px !important; } }

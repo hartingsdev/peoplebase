@@ -20,7 +20,7 @@ ADRESSE = {
     "region": "region",
     "land": "country",
 }
-FELDER = {*EINFACH, *NAMEN, *LISTEN, "geburtstag", "notiz", "kreise"}
+FELDER = {*EINFACH, *NAMEN, *LISTEN, "geburtstag", "notiz", "kreise", "kontaktwege"}
 
 TYP_ZU_LABEL = {"cell": "Mobil", "mobile": "Mobil", "fax": "Fax", "home": "Privat", "work": "Arbeit"}
 LABEL_ZU_TYP = {"Mobil": "CELL", "Fax": "FAX", "Privat": "HOME", "Arbeit": "WORK"}
@@ -155,6 +155,15 @@ def _kreise(karte) -> list[str]:
     return list(dict.fromkeys(name for liste in werte for w in liste if (name := _text(w))))
 
 
+def _kontaktweg(karte, zeile) -> dict:
+    wert, label = _text(zeile.value), _label(karte, zeile)
+    if zeile.name == "IMPP":
+        schema, _, rest = wert.partition(":")
+        wert = rest or wert
+        label = next(iter(zeile.params.get("X-SERVICE-TYPE", [])), "") or label or schema.capitalize()
+    return {"wert": wert, "label": label}
+
+
 def als_dict(karte) -> dict:
     def eintraege(art):
         return [(_wert(z), _label(karte, z)) for z in karte.contents.get(art, [])]
@@ -168,6 +177,8 @@ def als_dict(karte) -> dict:
     ergebnis["geburtstag"] = geburtstag(karte) or ""
     ergebnis["notiz"] = _notiz(karte)
     ergebnis["kreise"] = _kreise(karte)
+    wege = karte.contents.get("url", []) + karte.contents.get("impp", [])
+    ergebnis["kontaktwege"] = [weg for z in wege if (weg := _kontaktweg(karte, z))["wert"]]
     ergebnis["telefone"] = [{"wert": w, "label": label} for w, label in eintraege("tel")]
     ergebnis["emails"] = [{"wert": w, "label": label} for w, label in eintraege("email")]
     ergebnis["adressen"] = [{**w, "label": label} for w, label in eintraege("adr")]
@@ -221,6 +232,8 @@ def anwenden(text: str | None, felder: dict) -> str:
         karte.contents.pop("note", None)
         if notiz:
             karte.add("note").value = notiz
+    if "kontaktwege" in felder:
+        _kontaktwege_setzen(karte, felder["kontaktwege"])
     if "kreise" in felder:
         _kreise_setzen(karte, felder["kreise"])
     if "geburtstag" in felder:
@@ -280,6 +293,33 @@ def _name_setzen(karte, teile: dict, alte_firma: str) -> None:
     karte.contents.pop("sort-string", None)  # eM Client bildet ihn neu
     anzeige = _voller_name(karte) if any(nachher.values()) else vorher["firma"]
     (getattr(karte, "fn", None) or karte.add("fn")).value = anzeige
+
+
+def _kontaktwege_setzen(karte, wege) -> None:
+    """Webadressen werden zu URL, alles andere zu IMPP mit dem Namen des Dienstes."""
+    uebrig = karte.contents.pop("url", []) + karte.contents.pop("impp", [])
+    for eintrag in wege:
+        wert, label = _eintrag("kontaktwege", eintrag)
+        zeile = next((z for z in uebrig if _kontaktweg(karte, z) == {"wert": wert, "label": label}), None)
+        if zeile is not None:
+            uebrig.remove(zeile)
+            karte.contents.setdefault(zeile.name.lower(), []).append(zeile)
+            continue
+        if re.fullmatch(r"[^\s@:/]+\.[a-zA-Z]{2,}(/\S*)?", wert):
+            wert = "https://" + wert
+        ist_adresse = re.match(r"https?://\S+$", wert)
+        if not ist_adresse and not re.fullmatch(r"[^\";:,]+", label):
+            raise Ungueltig("Kontaktweg: Schreib unter „Art“ den Namen des Dienstes, zum Beispiel Signal.")
+        zeile = karte.add("url" if ist_adresse else "impp")
+        zeile.encoded = True  # wird unverändert ausgegeben
+        if ist_adresse:
+            zeile.value = wert
+            _label_setzen(karte, zeile, label)
+        else:
+            zeile.value = f"{re.sub('[^a-z0-9]', '', label.lower()) or 'x'}:{wert}"
+            zeile.params["X-SERVICE-TYPE"] = [label]
+    for zeile in uebrig:
+        _label_entfernen(karte, zeile)
 
 
 def _kreise_setzen(karte, kreise) -> None:

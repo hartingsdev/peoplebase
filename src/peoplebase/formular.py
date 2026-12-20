@@ -2,6 +2,8 @@
 
 from itertools import zip_longest
 
+from .daten import als_text
+from .eintraege import ARTEN
 from .vcard import Ungueltig
 
 TEXTE = (
@@ -12,9 +14,13 @@ TEXTE = (
     "firma",
     "beruf",
     "kennengelernt",
+    "kennengelernt_ort",
+    "kennengelernt_ueber",
+    "essen",
     "notiz",
     "geschlecht",
 )
+DATEN = ("kennengelernt_am", "todestag")
 ADRESSTEILE = ("strasse", "zusatz", "postfach", "plz", "ort", "region", "land", "label")
 
 
@@ -25,6 +31,7 @@ def aus_kontakt(k: dict) -> dict:
         jahr, monat, tag = k["geburtstag"][:-6].strip("-"), k["geburtstag"][-5:-3], k["geburtstag"][-2:]
     return {
         **{f: k[f] for f in TEXTE},
+        **{f: als_text(k[f]) for f in DATEN},
         "tag": tag.lstrip("0"),
         "monat": monat.lstrip("0"),
         "jahr": jahr,
@@ -33,12 +40,13 @@ def aus_kontakt(k: dict) -> dict:
         "emails": k["emails"],
         "adressen": k["adressen"],
         "kreise": k["kreise"],
+        "kontaktwege": k["kontaktwege"],
     }
 
 
 LEER = aus_kontakt(
-    {**dict.fromkeys(TEXTE, ""), "geburtstag": "", "verstorben": False}
-    | {"telefone": [], "emails": [], "adressen": [], "kreise": []}
+    {**dict.fromkeys((*TEXTE, *DATEN), ""), "geburtstag": "", "verstorben": False}
+    | {"telefone": [], "emails": [], "adressen": [], "kreise": [], "kontaktwege": []}
 )
 
 
@@ -55,11 +63,12 @@ def aus_formular(f) -> dict:
     for a in adressen:
         a["strasse"] = a["strasse"].replace("\r\n", "\n")
     return {
-        **{t: f.get(t, "").replace("\r\n", "\n").strip() for t in (*TEXTE, "tag", "monat", "jahr")},
+        **{t: f.get(t, "").replace("\r\n", "\n").strip() for t in (*TEXTE, *DATEN, "tag", "monat", "jahr")},
         "verstorben": f.get("verstorben") == "ja",
         "telefone": zeilen("telefon", ("wert", "label")),
         "emails": zeilen("email", ("wert", "label")),
         "adressen": adressen,
+        "kontaktwege": zeilen("kontaktweg", ("wert", "label")),
         "kreise": [w for w in (*f.getlist("kreise"), f.get("kreis_neu", "").strip()) if w],
     }
 
@@ -70,9 +79,20 @@ def felder(eingabe: dict) -> dict:
     return {**rest, "geburtstag": _geburtstag(eingabe["tag"], eingabe["monat"], eingabe["jahr"])}
 
 
+def eintrag(f) -> tuple[str, dict, int | None]:
+    """Art, Angaben und Nummer eines Eintrags aus seinem Formular."""
+    art, nummer = f.get("art", ""), f.get("nummer", "")
+    if art not in ARTEN:
+        raise Ungueltig("Diese Art von Eintrag gibt es nicht.")
+    angaben = {feld: f.get(feld, "") for feld in ARTEN[art].felder}
+    if "erledigt" in angaben:
+        angaben["erledigt"] = angaben["erledigt"] == "ja"
+    return art, angaben, int(nummer) if nummer else None
+
+
 def einzeln(k: dict, feld: str, nr: str, wert: str) -> dict:
     """Ein einzelner, direkt auf der Seite geänderter Wert als Feld für die Verwaltung."""
-    if feld in ("kennengelernt", "notiz", "beruf", "firma", "spitzname"):
+    if feld in ("kennengelernt", "notiz", "essen", "beruf", "firma", "spitzname"):
         return {feld: wert}
     if feld not in ("telefone", "emails") or not nr.isdecimal() or int(nr) > len(k[feld]):
         raise Ungueltig("Dieses Feld lässt sich hier nicht ändern.")

@@ -33,13 +33,18 @@ CREATE TABLE IF NOT EXISTS sitzung (
     sub TEXT NOT NULL,
     bis TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS zusatz (
-    uid TEXT PRIMARY KEY,
-    kennengelernt TEXT NOT NULL DEFAULT '',
-    geschlecht TEXT NOT NULL DEFAULT '' CHECK (geschlecht IN ('', 'm', 'w', 'd')),
-    verstorben INTEGER NOT NULL DEFAULT 0,
-    uebersprungen INTEGER NOT NULL DEFAULT 0
+CREATE TABLE IF NOT EXISTS zusatz (uid TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS eintrag (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid TEXT NOT NULL,
+    art TEXT NOT NULL,
+    titel TEXT NOT NULL,
+    datum TEXT NOT NULL,
+    wert TEXT NOT NULL,
+    text TEXT NOT NULL,
+    erledigt INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS eintrag_uid ON eintrag (uid);
 CREATE TABLE IF NOT EXISTS beziehung (
     id INTEGER PRIMARY KEY,
     a TEXT NOT NULL,
@@ -60,7 +65,18 @@ def _hash(klartext: str) -> str:
     return hashlib.sha256(klartext.encode()).hexdigest()
 
 
-LEER = {"kennengelernt": "", "geschlecht": "", "verstorben": False, "uebersprungen": False}
+# Einzelne Angaben zu einer Person. Für jede gibt es eine Spalte, neue entstehen beim Start.
+LEER = {
+    "kennengelernt": "",
+    "kennengelernt_am": "",
+    "kennengelernt_ort": "",
+    "kennengelernt_ueber": "",
+    "essen": "",
+    "geschlecht": "",
+    "verstorben": False,
+    "todestag": "",
+    "uebersprungen": False,
+}
 
 
 def als_json(wert) -> str:
@@ -73,8 +89,13 @@ class Store:
         self.datei = ordner / "peoplebase.sqlite"
         with self.db() as db:
             db.executescript(SCHEMA)
-            if "uebersprungen" not in {z["name"] for z in db.execute("PRAGMA table_info(zusatz)")}:
-                db.execute("ALTER TABLE zusatz ADD COLUMN uebersprungen INTEGER NOT NULL DEFAULT 0")
+            vorhanden = {z["name"] for z in db.execute("PRAGMA table_info(zusatz)")}
+            for spalte, leer in LEER.items():
+                if spalte not in vorhanden:
+                    typ = (
+                        "INTEGER NOT NULL DEFAULT 0" if isinstance(leer, bool) else "TEXT NOT NULL DEFAULT ''"
+                    )
+                    db.execute(f"ALTER TABLE zusatz ADD COLUMN {spalte} {typ}")
 
     @contextmanager
     def db(self):
@@ -162,12 +183,45 @@ class Store:
         if alt == neu:
             return
         with self.db() as db:
+            spalten = ("uid", *LEER)
             db.execute(
-                "INSERT OR REPLACE INTO zusatz (uid, kennengelernt, geschlecht, verstorben, uebersprungen)"
-                " VALUES (:uid, :kennengelernt, :geschlecht, :verstorben, :uebersprungen)",
+                f"INSERT OR REPLACE INTO zusatz ({', '.join(spalten)})"
+                f" VALUES ({', '.join(':' + x for x in spalten)})",
                 {"uid": uid, **neu},
             )
             self._merken(db, wer, "zusatz", uid, als_json(alt), als_json(neu))
+
+    # --- Einträge ---
+
+    def eintraege(self) -> list[dict]:
+        with self.db() as db:
+            return [self._eintrag(z) for z in db.execute("SELECT * FROM eintrag ORDER BY id")]
+
+    @staticmethod
+    def _eintrag(zeile) -> dict:
+        return {**dict(zeile), "erledigt": bool(zeile["erledigt"])}
+
+    def eintrag_setzen(self, neu: dict, wer: str) -> None:
+        """Legt an oder ersetzt. Ohne `id` entsteht ein neuer Eintrag."""
+        with self.db() as db:
+            alt = db.execute("SELECT * FROM eintrag WHERE id = ?", (neu.get("id"),)).fetchone()
+            alt = alt and self._eintrag(alt)
+            if alt == neu:
+                return
+            nummer = db.execute(
+                "INSERT OR REPLACE INTO eintrag (id, uid, art, titel, datum, wert, text, erledigt)"
+                " VALUES (:id, :uid, :art, :titel, :datum, :wert, :text, :erledigt)",
+                {"id": None, **neu},
+            ).lastrowid
+            nachher = als_json({**neu, "id": nummer})
+            self._merken(db, wer, "eintrag", neu["uid"], als_json(alt) if alt else None, nachher)
+
+    def eintrag_entfernen(self, nummer: int, wer: str) -> None:
+        with self.db() as db:
+            alt = db.execute("SELECT * FROM eintrag WHERE id = ?", (nummer,)).fetchone()
+            if alt:
+                db.execute("DELETE FROM eintrag WHERE id = ?", (nummer,))
+                self._merken(db, wer, "eintrag", alt["uid"], als_json(self._eintrag(alt)), None)
 
     # --- Beziehungen ---
 

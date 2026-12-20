@@ -6,7 +6,7 @@ import zlib
 from datetime import UTC, date, datetime, timedelta
 from itertools import groupby
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -21,7 +21,10 @@ from starlette.staticfiles import StaticFiles
 from . import beziehungen as bez
 from . import formular
 from .auth import AnmeldungFehlgeschlagen, Oidc, Pruefer
+from .daten import MONATE
+from .daten import als_text as genau
 from .dav import BENUTZER, Konflikt
+from .eintraege import ARTEN as EINTRAGSARTEN
 from .service import BEZEICHNUNGEN, NichtGefunden, Verwaltung, suchform
 from .store import Store
 from .vcard import Ungueltig, bildart
@@ -30,7 +33,6 @@ SITZUNGSDAUER = timedelta(days=30)
 WER = "Weboberfläche"
 GROESSTES_FOTO = 20_000_000
 ZEITZONE = ZoneInfo("Europe/Berlin")
-MONATE = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
 # Nach Generationen, die älteste zuerst.
 FAMILIE = (
     *("grosselternteil", "elternteil", "stiefelternteil", "onkel_tante", "pate"),
@@ -98,12 +100,14 @@ def als_text(feld: str, wert) -> str:
     """Ein gespeicherter Wert in einer Zeile, für den Vergleich nach einer Änderung von woanders."""
     if feld == "geburtstag":
         wert = wert and datum(wert)
+    elif feld in formular.DATEN:
+        wert = genau(wert)
     elif feld == "geschlecht":
         wert = {"w": "weiblich", "m": "männlich", "d": "divers"}.get(wert, "")
     elif isinstance(wert, bool):
         wert = "ja" if wert else "nein"
     elif isinstance(wert, list):
-        wert = "; ".join(", ".join(t for t in e.values() if t) for e in wert)
+        wert = "; ".join(e if isinstance(e, str) else ", ".join(t for t in e.values() if t) for e in wert)
     return wert or "leer"
 
 
@@ -150,6 +154,11 @@ def nach_tagen(verlauf: list[dict]) -> list[tuple[str, list[dict]]]:
 
     namen = {heute: "Heute", heute - timedelta(days=1): "Gestern"}
     return [(namen.get(t) or datum(t.isoformat()), list(g)) for t, g in groupby(verlauf, tag)]
+
+
+def rechner(adresse: str) -> str:
+    """`https://fotos.example.org/p/1` wird zu `fotos.example.org`."""
+    return urlsplit(adresse).hostname or adresse
 
 
 def farbe(k: dict) -> str:
@@ -214,6 +223,8 @@ def routen(
         "initialen": initialen,
         "uhrzeit": uhrzeit,
         "farbe": farbe,
+        "genau": genau,
+        "rechner": rechner,
         "seit": seit,
         "unterzeile": unterzeile,
     }
@@ -258,12 +269,11 @@ def routen(
                 f = FormData([(k, w if isinstance(w, str) else await w.read()) for k, w in werte])
             try:
                 return await run_in_threadpool(funktion, request, f)
-            except NichtGefunden as fehler:
-                return meldung(str(fehler), 404)
-            except Konflikt as fehler:
-                return meldung(str(fehler), 409)
-            except (Ungueltig, KeyError, ValueError) as fehler:
-                return meldung(str(fehler), 400)
+            except (NichtGefunden, Konflikt, Ungueltig, KeyError, ValueError) as fehler:
+                status = {NichtGefunden: 404, Konflikt: 409}.get(type(fehler), 400)
+                if request.headers.get("x-teil"):
+                    return PlainTextResponse(str(fehler), status)
+                return meldung(str(fehler), status)
 
         return endpunkt
 
@@ -363,6 +373,7 @@ def routen(
             "andere": andere,
             "umfeld": umfeld(k["beziehungen"], {a["uid"]: a for a in andere}),
             "artengruppen": artengruppen(),
+            "eintragsarten": EINTRAGSARTEN,
             "verlauf": verwaltung.verlauf(uid, 10),
         }
 
@@ -381,6 +392,17 @@ def routen(
         except (Ungueltig, Konflikt) as fehler:
             return PlainTextResponse(str(fehler), 409 if isinstance(fehler, Konflikt) else 400)
         return seite("person.html", hinweis=None, **personendaten(uid))
+
+    def eintrag(request, f):
+        uid = uid_aus(request.path_params["uid"])
+        art, angaben, nummer = formular.eintrag(f)
+        verwaltung.eintrag_setzen(uid, art, angaben, WER, nummer, f.get("stand"))
+        return zurueck(f"/kontakt/{kennung(uid)}")
+
+    def eintrag_weg(request, _):
+        uid = uid_aus(request.path_params["uid"])
+        verwaltung.eintrag_entfernen(uid, request.path_params["nummer"], WER)
+        return zurueck(f"/kontakt/{kennung(uid)}")
 
     def ergaenzen(request, f):
         uid = uid_aus(request.path_params["uid"])
@@ -435,6 +457,8 @@ def routen(
             anders=anders,
             monate=list(enumerate(MONATE, 1)),
             labels=["Mobil", "Privat", "Arbeit", "Fax"],
+            dienste=["Website", "Signal", "Telegram", "Threema", "WhatsApp", "Matrix", "Instagram"],
+            personen=[p for p in verwaltung.liste() if not k or p["uid"] != k["uid"]],
         )
 
     def neu(request, f):
@@ -565,6 +589,8 @@ def routen(
         Route("/netz", geschuetzt(netz)),
         Route(uid, geschuetzt(kontakt)),
         Route(uid + "/feld", geschuetzt(feld), methods=["POST"]),
+        Route(uid + "/eintrag", geschuetzt(eintrag), methods=["POST"]),
+        Route(uid + "/eintrag/{nummer:int}/entfernen", geschuetzt(eintrag_weg), methods=["POST"]),
         Route(uid + "/ergaenzen", geschuetzt(ergaenzen), methods=["POST"]),
         Route(uid + "/bearbeiten", geschuetzt(bearbeiten), methods=["GET", "POST"]),
         Route(uid + "/loeschen", geschuetzt(loeschen), methods=["POST"]),

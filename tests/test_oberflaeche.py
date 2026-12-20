@@ -59,9 +59,10 @@ def browser(server):
         seite.on("console", lambda m: fehler.append(m.text) if m.type == "error" else None)
         seite.on("pageerror", lambda e: fehler.append(str(e)))
         seite.goto("/anmelden")
+        seite.erlaubte_fehler = ()
         yield seite
         chromium.close()
-    assert fehler == []
+    assert [f for f in fehler if not any(e in f for e in seite.erlaubte_fehler)] == []
 
 
 @pytest.fixture
@@ -131,6 +132,33 @@ def test_startseite_merkt_woher_und_zeigt_person_als_blatt(browser, verwaltung, 
     browser.locator("#blatt #person h1", has_text="Anna").wait_for()
     browser.keyboard.press("Escape")
     assert not browser.locator("#blatt").is_visible()
+
+
+def test_eintrag_hinzufuegen_aendern_und_fehler_ohne_seitenwechsel(browser, verwaltung, anna):
+    browser.goto("/")
+    browser.locator(".galerie a", has_text="Anna").click()
+    browser.locator(".dazu summary", has_text="Ereignis").click()
+    expect(browser.locator(".dazu details[open] [name=titel]")).to_be_focused()
+    browser.keyboard.type("Umzug nach Köln")
+    datum = browser.locator(".dazu details[open] [name=datum]")
+    datum.fill("irgendwann")
+    browser.keyboard.press("Enter")
+    browser.locator(".dazu .fehler", has_text="ist kein Datum").wait_for()
+    datum.fill("9.2020")
+    browser.keyboard.press("Enter")
+    zeile = browser.locator("#blatt .eintragszeile", has_text="Umzug nach Köln")
+    expect(zeile).to_contain_text("September 2020")
+    zeile.hover()
+    zeile.locator("summary").click()
+    expect(zeile.locator("[name=titel]")).to_be_focused()
+    browser.keyboard.press("Control+A")
+    browser.keyboard.type("Umzug nach Bonn")
+    browser.keyboard.press("Enter")
+    expect(browser.locator("#blatt .eintragszeile")).to_contain_text("Umzug nach Bonn")
+    (e,) = verwaltung.kontakt(anna)["eintraege"]["ereignis"]
+    assert (e["titel"], e["datum"]) == ("Umzug nach Bonn", "2020-09")
+    # Die Antwort auf den ersten Versuch war ein Fehler 400, den meldet auch die Konsole.
+    browser.erlaubte_fehler = ("400",)
 
 
 def test_netz_auswaehlen(browser, verwaltung, anna):

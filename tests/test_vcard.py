@@ -33,6 +33,7 @@ def test_liest_alle_felder():
         "geburtstag": "1990-05-06",
         "notiz": "",
         "kreise": [],
+        "kontaktwege": [],
         "telefone": [{"wert": "+49 111", "label": "Garten"}, {"wert": "+49 222", "label": "Mobil"}],
         "emails": [{"wert": "anna@example.org", "label": "Arbeit"}],
         "adressen": [

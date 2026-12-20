@@ -18,3 +18,4 @@ Mit erfundenen Kontakten, vor dem Umzug. Beide Geräte sind mit eigenem App-Pass
 | 12 | Termin im Geburtstagskalender ändern | Wird abgelehnt oder zurückgesetzt | | |
 | 13 | Foto in eM Client setzen | Erscheint am Handy und im Browser | | |
 | 14 | Im Browser einen Kreis vergeben, in eM Client die Kategorie ändern | Kategorie erscheint und ändert sich auf beiden Seiten | | |
+| 15 | Im Browser Website und Signal eintragen, danach in eM Client etwas anderes am Kontakt ändern | Beide Kontaktwege sind noch da | | |

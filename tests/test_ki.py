@@ -96,6 +96,32 @@ def test_loeschen_braucht_den_richtigen_namen_und_laesst_sich_zuruecknehmen(serv
     assert len(verwaltung.liste()) == 1
 
 
+def test_eintraege_anlegen_aendern_entfernen(server, schluessel, verwaltung):
+    uid = verwaltung.anlegen({"vorname": "Anna"}, "Test")
+
+    def eintrag(e, nr=0):
+        return e[nr]["eintraege"]["geschenk"][0]
+
+    e = ki(
+        server,
+        schluessel,
+        ("eintrag_setzen", {"uid": uid, "art": "geschenk", "angaben": {"titel": "Buch", "wert": "20 €"}}),
+        lambda e: (
+            "eintrag_setzen",
+            {
+                "uid": uid,
+                "art": "geschenk",
+                "angaben": {"titel": "Buch", "erledigt": True},
+                "eintrag_id": eintrag(e)["id"],
+                "stand": eintrag(e)["stand"],
+            },
+        ),
+        lambda e: ("eintrag_entfernen", {"uid": uid, "eintrag_id": eintrag(e)["id"]}),
+        ("kontakt_lesen", {"uid": uid}),
+    )
+    assert eintrag(e, 1)["erledigt"] is True and e[3]["eintraege"]["geschenk"] == []
+
+
 def test_verstaendliche_fehler(server, schluessel):
     a, b = ki(
         server,
@@ -121,6 +147,8 @@ def test_lesender_schluessel_darf_nur_lesen(server, store, verwaltung):
         ("kontakt_loeschen", {"uid": uid, "name_zur_bestaetigung": "Anna"}),
         ("beziehung_setzen", {"person": uid, "art": "freund", "von": uid}),
         ("beziehung_entfernen", {"beziehung_id": 1}),
+        ("eintrag_setzen", {"uid": uid, "art": "notiz", "angaben": {"text": "x"}}),
+        ("eintrag_entfernen", {"uid": uid, "eintrag_id": 1}),
         ("wiederherstellen", {"verlauf_id": 1}),
     )
     assert [k["name"] for k in e[0]] == ["Anna"]

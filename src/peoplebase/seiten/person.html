@@ -1,5 +1,5 @@
 {# Eine Person. Dieselbe Ansicht in Menschen, als Blatt auf der Startseite und im Netz. #}
-{% from "teile.html" import ic, bild, kreuz, erfolg %}
+{% from "teile.html" import ic, bild, kreuz, erfolg, eintragsform, eintragszeile %}
 {% set pfad = "/kontakt/" ~ (k.uid|kennung) %}
 {% set rufname = k.vorname or k.name %}
 {% macro wert(feld, inhalt, leer, nr="", typ="text", lang=False) %}
@@ -47,7 +47,12 @@
     </div>
   </header>
 
-  <section class="woher">{{ ic("herz") }}<div><h2>Woher ihr euch kennt</h2>{{ wert("kennengelernt", k.kennengelernt, "Wo habt ihr euch kennengelernt?", lang=True) }}</div></section>
+  <section class="woher">{{ ic("herz") }}<div><h2>Woher ihr euch kennt</h2>{{ wert("kennengelernt", k.kennengelernt, "Wo habt ihr euch kennengelernt?", lang=True) }}
+    <p class="umstaende">{% if k.kennengelernt_am or k.kennengelernt_ort or k.ueber_name %}
+      {% if k.kennengelernt_am %}<span>Seit {{ k.kennengelernt_am|genau }}</span>{% endif %}
+      {% if k.kennengelernt_ort %}<span>Ort: {{ k.kennengelernt_ort }}</span>{% endif %}
+      {% if k.ueber_name %}<span>Über <a data-person href="/kontakt/{{ k.kennengelernt_ueber|kennung }}">{{ k.ueber_name }}</a></span>{% endif %}
+      <a class="dazu-link" href="{{ pfad }}/bearbeiten#woher">Ändern</a>{% else %}<a class="dazu-link" href="{{ pfad }}/bearbeiten#woher">Datum, Ort und über wen ergänzen</a>{% endif %}</p></div></section>
 
   <div class="spalten">
     <section>
@@ -57,8 +62,11 @@
         <div{% if k.telefone %} class="mehr"{% endif %}><dt>{% if k.telefone %}<span class="nur-vorlesen">Weitere Nummer</span>{% else %}Telefon{% endif %}</dt><dd>{{ wert("telefone", "", "Weitere Nummer" if k.telefone else "Nummer hinzufügen", k.telefone|length, "tel") }}</dd></div>
         {% for m in k.emails %}<div><dt>{{ m.label or "E-Mail" }}</dt><dd>{{ wert("emails", m.wert, "E-Mail", loop.index0, "email") }}</dd></div>{% endfor %}
         {% if not k.emails %}<div><dt>E-Mail</dt><dd>{{ wert("emails", "", "E-Mail hinzufügen", 0, "email") }}</dd></div>{% endif %}
+        {% for weg in k.kontaktwege %}<div><dt>{{ weg.label or "Website" }}</dt><dd>{% if weg.wert.startswith(("https://", "http://")) %}<a class="wert" href="{{ weg.wert }}" target="_blank" rel="noreferrer">{{ weg.wert.split("://", 1)[1].rstrip("/") }}</a>{% else %}<a class="wert" href="{{ pfad }}/bearbeiten#kontaktwege">{{ weg.wert }}</a>{% endif %}</dd></div>{% endfor %}
         {% for a in k.adressen %}<div><dt>{{ a.label or "Adresse" }}</dt><dd><a class="wert" href="{{ pfad }}/bearbeiten#adresse">{% for zeile in ([a.zusatz, a.postfach] + a.strasse.split("\n") + [[a.plz, a.ort]|select|join(" "), a.region, a.land])|select %}{{ zeile }}{% if not loop.last %}<br>{% endif %}{% endfor %}</a></dd></div>{% else %}<div><dt>Adresse</dt><dd><a class="wert leer" href="{{ pfad }}/bearbeiten#adresse">Adresse hinzufügen</a></dd></div>{% endfor %}
         <div><dt>Geburtstag</dt><dd><a class="wert{% if not k.geburtstag %} leer{% endif %}" href="{{ pfad }}/bearbeiten#geburtstag">{% if k.geburtstag %}{{ k.geburtstag|datum }}{% if not k.verstorben and (k.geburtstag|alter) is not none %} <small>{{ k.geburtstag|alter }} Jahre</small>{% endif %}{% else %}Geburtstag hinzufügen{% endif %}</a></dd></div>
+        {% if k.todestag %}<div><dt>Todestag</dt><dd><a class="wert" href="{{ pfad }}/bearbeiten#persoenliches">{{ k.todestag|genau }}</a></dd></div>{% endif %}
+        {% if k.essen %}<div><dt>Essen</dt><dd>{{ wert("essen", k.essen, "Essen", lang=True) }}</dd></div>{% endif %}
       </dl>
     </section>
 
@@ -87,10 +95,26 @@
     </section>
 
     <section class="breit">
-      <h2>Notiz</h2>
+      <h2>Notizen</h2>
       {{ wert("notiz", k.notiz, "Etwas, das du dir merken willst", lang=True) }}
+      <p class="hinweis">Diese Notiz siehst du auch am Handy und in eM Client.</p>
+      {% if k.eintraege.notiz %}<ul class="eintraege">{% for e in k.eintraege.notiz %}{{ eintragszeile(pfad, "notiz", eintragsarten.notiz, e) }}{% endfor %}</ul>{% endif %}
     </section>
+    {% for art, a in eintragsarten.items() if art != "notiz" and k.eintraege[art] %}
+    <section>
+      <h2>{{ a.mehrzahl }}</h2>
+      <ul class="eintraege">{% for e in k.eintraege[art] %}{{ eintragszeile(pfad, art, a, e) }}{% endfor %}</ul>
+    </section>
+    {% endfor %}
   </div>
+
+  <section class="dazu">
+    <h2>Hinzufügen</h2>
+    {% for art, a in eintragsarten.items() %}
+    <details name="dazu"><summary>{{ ic(a.symbol) }}{{ a.name }}</summary><div class="feldkasten">{{ eintragsform(pfad, art, a) }}</div></details>
+    {% endfor %}
+    {% if not k.essen %}<a href="{{ pfad }}/bearbeiten#persoenliches">{{ ic("besteck") }}Essen</a>{% endif %}
+  </section>
 
   <details class="zuletzt">
     <summary>Letzte Änderungen</summary>

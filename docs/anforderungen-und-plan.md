@@ -27,7 +27,7 @@ Kontakte entstehen dort, wo man gerade ist, oft am Handy. Am Desktop pflegt man 
 6. Export aller Daten in offenem Format.
 7. KI kann suchen, lesen, anlegen, ändern und Beziehungen pflegen.
 
-Dazu: „Woher kenne ich die Person“, Notiz, Geschlecht, verstorben.
+Dazu: „Woher kenne ich die Person“ mit Datum, Ort und über wen, Notiz, Geschlecht, verstorben mit Todestag, Essen, weitere Kontaktwege (Website, Signal und andere). Mehrfach je Person: Notizen mit Datum, Ereignisse, Geschenkideen, Haustiere, Links (zum Beispiel zu Immich). Wunsch des Nutzers vom 20.12.2026.
 
 ## Nicht in dieser Version
 
@@ -43,6 +43,7 @@ Ein Python-Dienst, ein Datenordner.
 | `dav.py` | Prüft App-Passwörter, protokolliert jede Änderung, gleicht den Geburtstagskalender ab. |
 | `vcard.py` | Liest und ändert vCards, ohne unbekannte Felder anzutasten. |
 | `store.py` (SQLite) | Beziehungen, Zusatzangaben, Verlauf, Schlüssel. |
+| `eintraege.py`, `daten.py` | Arten von Einträgen an einer Stelle beschrieben, ungenaue Datumsangaben. |
 | `formular.py`, `fotos.py` | Bearbeiten-Formular und Verkleinern hochgeladener Fotos. |
 | `service.py` | Alle Aktionen. Web und KI benutzen dieselben. |
 | `ki.py` | MCP-Schnittstelle unter `/mcp`. |
@@ -50,6 +51,8 @@ Ein Python-Dienst, ein Datenordner.
 
 Regeln:
 
+- Eine neue Art von Eintrag braucht nur eine Zeile in `eintraege.py`. Formular, Verlauf, Suche, Export und KI kennen sie dann.
+- Kontaktwege stehen in der vCard (`URL`, `IMPP`) und gehen an die Geräte. Einträge, Essen und Todestag bleiben in der Anwendung.
 - Kreise (Familie, Freunde, Arbeit, eigene) sind Kategorien der vCard und gehen deshalb an die Geräte mit.
 - „Zu ergänzen“ ist, wer weder „Woher“ noch eine Beziehung hat, nicht verstorben ist und nicht übersprungen wurde.
 - Dieselbe Personenansicht (`person.html`) steht in allen drei Ansichten. Ohne JavaScript bleiben Links und Formulare benutzbar, nur das Netz braucht es.
