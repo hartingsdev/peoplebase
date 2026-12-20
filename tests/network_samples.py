@@ -1,5 +1,10 @@
 """Made-up networks for tests and screenshots: (people, relationships), a relationship reads `a is the kind of b`."""
 
+import os
+
+# How much longer a layout may take than on our own computer. The machines of GitHub are slower and shared.
+PATIENCE = 4 if os.environ.get("CI") else 1
+
 # First name: (last name, gender, circle)
 FAMILIES = {
     **dict.fromkeys(("Walter", "Klaus", "Paul"), ("Berger", "m", "Family")),

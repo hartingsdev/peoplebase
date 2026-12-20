@@ -171,7 +171,7 @@ def test_many_people(arrange, count, at_most):
     names, edges = samples.many(count)
     result = arrange(edges, names)
     assert len(result["position"]) == count and no_overlap(result["position"].values())
-    assert result["duration"] < at_most
+    assert result["duration"] < at_most * samples.PATIENCE
 
 
 def test_derived_relationships_are_not_drawn(arrange):

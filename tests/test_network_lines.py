@@ -1,7 +1,6 @@
 """How lines run in the network: past people and names, with few crossings, clearly apart. All in the browser."""
 
 import json
-import os
 import random
 
 import network_samples as samples
@@ -251,7 +250,7 @@ def test_200_people_are_fast_and_mostly_clear(lay_out):
         (result,) = lay_out((data, tall))
         assert result["hit"] <= 0.15 * result["curves"]
         assert result["crossings"] + result["tree_crossings"] <= result["curves"]
-        assert result["time"] < (5000 if os.environ.get("CI") else 1500)  # the machines there are slower
+        assert result["time"] < 1500 * samples.PATIENCE
 
 
 def test_random_networks(lay_out):
