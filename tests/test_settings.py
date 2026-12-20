@@ -271,6 +271,7 @@ def test_long_names_fit_on_a_phone(browser, store, name):  # noqa: F811
     browser.set_viewport_size({"width": 360, "height": 800})
     browser.goto("/settings")
     for number in (0, 1):
+        browser.reload()  # a question hides the other buttons of its line until it is cancelled
         browser.locator(".rows summary").nth(number).click()
         assert browser.evaluate("document.documentElement.scrollWidth") == 360
         button = browser.locator(".rows details[open] .button")

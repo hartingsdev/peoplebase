@@ -224,6 +224,6 @@ def test_older_changes_are_a_page_further(me, service):
         service.update(uid, {"job": f"Job {n}"}, None, "Test")
     page = me.get("/history").text
     assert "Job 104" in page and ">Job 0<" not in page and "Older changes" in page
-    older = page.split('class="older" href="')[1].split('"')[0]
+    older = page.split('class="older secondary" href="')[1].split('"')[0]
     page = me.get(older.replace("&amp;", "&")).text
     assert ">Job 0<" in page and "Job 104" not in page and "Older changes" not in page
