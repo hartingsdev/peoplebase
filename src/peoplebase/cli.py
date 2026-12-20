@@ -2,13 +2,16 @@
 
 import argparse
 import os
+import secrets
 import signal
 import sys
+from getpass import getpass
 from pathlib import Path
 
 import uvicorn
 
 from .accounts import Account, Accounts
+from .admin import hash_token
 from .app import Settings, create_app
 from .i18n import select_language
 from .schema import STEPS
@@ -37,6 +40,7 @@ def main(arguments: list[str] | None = None) -> None:
     export = commands.add_parser("export", help="write all data of an account to a ZIP file")
     export.add_argument("target", type=Path)
     export.add_argument("--account", help="which one, if there are several")
+    commands.add_parser("admin-token", help="make a hash of a token for ADMIN_TOKEN")
     a = p.parse_args(arguments)
 
     if a.command == "serve":
@@ -45,6 +49,12 @@ def main(arguments: list[str] | None = None) -> None:
         app = create_app(settings)
         print(f"Peoplebase {settings.version}, database version {len(STEPS)}", flush=True)
         uvicorn.run(app, host=a.host, port=a.port, timeout_graceful_shutdown=STOP_WITHIN)
+    elif a.command == "admin-token":
+        token = getpass("Token (empty for a random one): ")
+        if not token:
+            token = secrets.token_urlsafe(32)
+            print(f"Token: {token}\nKeep it in your password manager, it is only shown now.")
+        print(f"For ADMIN_TOKEN (in a Compose file, write every $ as $$):\n{hash_token(token)}")
     else:
         account = _account(a.account)
         select_language(account.store.language)

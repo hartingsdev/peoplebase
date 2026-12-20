@@ -555,12 +555,13 @@ class ContactService:
             if d["uid"] not in existing
         ]
 
-    def erase_expired(self, now: datetime | None = None) -> None:
-        """Erases for good who was deleted more than `KEPT_DELETED` ago."""
+    def erase_expired(self, now: datetime | None = None) -> int:
+        """Erases for good who was deleted more than `KEPT_DELETED` ago. Returns how many."""
         now = now or datetime.now(UTC)
-        for d in self.deleted_contacts():
-            if _erased_at(d["time"]) <= now:
-                self.erase(d["uid"])
+        expired = [d["uid"] for d in self.deleted_contacts() if _erased_at(d["time"]) <= now]
+        for uid in expired:
+            self.erase(uid)
+        return len(expired)
 
     def erase(self, uid: str) -> None:
         """Removes a deleted contact for good, from the history too. Not offered to an AI."""

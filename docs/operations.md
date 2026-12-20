@@ -9,6 +9,7 @@ One container, one data folder (`/data`), port 8000, behind a reverse proxy with
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Confidential client at the identity provider |
 | `MCP_OIDC_ISSUER`, `MCP_OIDC_CLIENT_ID` | Optional: a client of their own for AI agents, see below. Set both or neither. |
 | `DATA_DIR` | Data folder, `/data` in the container |
+| `ADMIN_TOKEN` | Optional: switches on the admin page, see [below](#admin-page) |
 | `APP_VERSION` | Comes with the image, don't set it |
 
 **Who gets in is decided by the identity provider.** Everyone it lets through to this application gets an account of their own at the first sign-in, empty at first. So restrict the application there to the people who should have one.
@@ -54,6 +55,20 @@ In DAVx5, set "Contact group method" to "Groups are per-contact categories". The
 Everything is in the data folder. Every account has a folder there, `accounts/<id>/`: the vCards under `radicale/`, the rest in `peoplebase.sqlite`. Stop the service briefly for a file backup. An export contains all contacts, extras and relationships, but neither history nor access keys. On the command line `peoplebase export <file>` does the same, with `--account <id>` if there are several. Without that it lists them with their names.
 
 A deleted contact is erased for good after 30 days, when the app starts and every night at three. Before that, it can be brought back on the page "History", which names the day. Someone you erase for good, by hand or after these 30 days, is gone from the data folder at once, but stays in backups and exports made before, until those are deleted. Restoring such a backup brings them back.
+
+## Admin page
+
+`<ORIGIN>/admin` shows every account with the number of contacts, devices and keys, the last activity and the size of its folder, nothing of what is in the contacts. Below that the jobs, today only erasing deleted contacts, with the next planned time, a button "Run now", and the last 50 runs with what they did. The runs are kept in `jobs.json` in the data folder.
+
+The page has no account. Like Vaultwarden it is opened with a token of its own, `ADMIN_TOKEN`, and without that variable it doesn't exist (404). Make a hash of the token, so that it isn't in the environment in plain text:
+
+```sh
+docker compose run --rm peoplebase peoplebase admin-token   # or: uv run peoplebase admin-token
+```
+
+It asks for a token, or makes a random one if you just press Enter, and prints a line `scrypt$…` for `ADMIN_TOKEN`. In a Compose file every `$` has to be written as `$$`; in an env file it stays as it is. A token in plain text works too, but the log warns about it at the start.
+
+Signing in as admin opens no account, and an account's session doesn't open the admin page. The admin session ends after an hour, on "Sign out" or when the app restarts. After 5 wrong tokens from the same address within 15 minutes, that address has to wait. Behind a reverse proxy, that is the address of the proxy unless it passes on the client's.
 
 ## Removing an account
 
