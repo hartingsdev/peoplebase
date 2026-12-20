@@ -422,7 +422,7 @@
   "Add a device or app": "Neuer Zugang",
   "for example My phone": "zum Beispiel Handy",
   "What for": "Wofür",
-  "App password for a phone or eM Client": "App-Passwort für Handy oder eM Client",
+  "App password (phone, eM Client)": "App-Passwort für Handy oder eM Client",
   "Create access": "Zugang anlegen",
   "Connect Claude": "Claude verbinden",
   "Claude doesn’t need a key. Add this address there as a connector and sign in:": "Claude braucht keinen Schlüssel. Trage dort diese Adresse als Connector ein und melde dich an:",

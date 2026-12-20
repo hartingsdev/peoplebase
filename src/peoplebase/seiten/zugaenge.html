@@ -54,7 +54,7 @@
     <label>{{ t("Name") }} <input name="name" required maxlength="60" placeholder="{{ t("for example My phone") }}" autocomplete="off"></label>
     <label>{{ t("What for") }}
       <select name="art">
-        <option value="dav">{{ t("App password for a phone or eM Client") }}</option>
+        <option value="dav">{{ t("App password (phone, eM Client)") }}</option>
         <option value="api">{{ t("API key, read and edit") }}</option>
         <option value="api-lesen">{{ t("API key, read only") }}</option>
       </select></label>
@@ -72,7 +72,7 @@
   <h2 id="sprache">{{ t("Language") }}</h2>
   <form class="karte reihe" method="post" action="/sprache">
     <p>{{ t("Applies to the whole app and the birthday calendar.") }}</p>
-    <div class="filter">{% for kuerzel, name in sprachen.items() %}<button name="sprache" value="{{ kuerzel }}" lang="{{ kuerzel }}"{% if kuerzel == sprache() %} aria-current="true"{% endif %}>{{ name }}</button>{% endfor %}</div>
+    <div class="sprachen">{% for kuerzel, name in sprachen.items() %}<button name="sprache" value="{{ kuerzel }}" lang="{{ kuerzel }}"{% if kuerzel == sprache() %} aria-current="true"{% endif %}>{{ name }}</button>{% endfor %}</div>
   </form>
 </section>
 
