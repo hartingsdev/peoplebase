@@ -91,7 +91,20 @@ def overview(accounts: Accounts) -> list[dict]:
     return sorted(rows, key=lambda row: row["name"].casefold())
 
 
-def admin_routes(configured: str, accounts: Accounts, jobs: Jobs, https: bool) -> list[Route]:
+def client_address(request, trusted_proxies: int) -> str:
+    """Who is asking. Each trusted proxy adds one address at the end of X-Forwarded-For, so only these
+    count: what comes before them the client can write itself."""
+    direct = request.client.host if request.client else ""
+    if not trusted_proxies:
+        return direct
+    added = [a.strip() for value in request.headers.getlist("x-forwarded-for") for a in value.split(",")]
+    added = [a for a in added if a]
+    return added[-trusted_proxies] if len(added) >= trusted_proxies else direct
+
+
+def admin_routes(
+    configured: str, accounts: Accounts, jobs: Jobs, https: bool, trusted_proxies: int = 0
+) -> list[Route]:
     async def not_found(_):
         return PlainTextResponse("Not Found", 404)
 
@@ -144,7 +157,7 @@ def admin_routes(configured: str, accounts: Accounts, jobs: Jobs, https: bool) -
         )
 
     async def login(request):
-        address = request.client.host if request.client else ""
+        address = client_address(request, trusted_proxies)
         recent = [moment for moment in failures.get(address, []) if moment > time.time() - FAILURE_WINDOW]
         failures[address] = recent
         if len(recent) >= MAX_FAILURES:

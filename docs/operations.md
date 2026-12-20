@@ -8,6 +8,7 @@ One container, one data folder (`/data`), port 8000, behind a reverse proxy with
 | `OIDC_ISSUER` | Issuer, exactly as in the discovery document, including the trailing slash |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Confidential client at the identity provider |
 | `MCP_OIDC_ISSUER`, `MCP_OIDC_CLIENT_ID` | Optional: a client of their own for AI agents, see below. Set both or neither. |
+| `TRUSTED_PROXIES` | How many reverse proxies stand in front of the app, usually 1. The admin page then counts wrong tokens per visitor from the last entries of `X-Forwarded-For`. Without it, all visitors share the proxy's address. |
 | `DATA_DIR` | Data folder, `/data` in the container |
 | `ADMIN_TOKEN` | Optional: switches on the admin page, see [below](#admin-page) |
 | `APP_VERSION` | Comes with the image, don't set it |
@@ -68,7 +69,7 @@ docker compose run --rm peoplebase peoplebase admin-token   # or: uv run peopleb
 
 It asks for a token, or makes a random one if you just press Enter, and prints a line `scrypt$…` for `ADMIN_TOKEN`. In a Compose file every `$` has to be written as `$$`; in an env file it stays as it is. A token in plain text works too, but the log warns about it at the start.
 
-Signing in as admin opens no account, and an account's session doesn't open the admin page. The admin session ends after an hour, on "Sign out" or when the app restarts. After 5 wrong tokens from the same address within 15 minutes, that address has to wait. Behind a reverse proxy, that is the address of the proxy unless it passes on the client's.
+Signing in as admin opens no account, and an account's session doesn't open the admin page. The admin session ends after an hour, on "Sign out" or when the app restarts. After 5 wrong tokens from the same address within 15 minutes, that address has to wait. Behind a reverse proxy, set `TRUSTED_PROXIES` to the number of proxies (usually 1). Otherwise every visitor has the proxy's address, and somebody guessing would lock you out too. The app only believes the entries that these proxies add at the end of `X-Forwarded-For`.
 
 ## Removing an account
 

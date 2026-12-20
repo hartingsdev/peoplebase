@@ -57,7 +57,7 @@ def test_the_log_starts_with_both_versions(tmp_path, monkeypatch, capsys):
         monkeypatch.setenv(name, value)
     main(["serve"])
     assert capsys.readouterr().out == f"Peoplebase 1.0.0, database version {len(STEPS)}\n"
-    assert len(started) == 1
+    assert len(started) == 1 and started[0]["proxy_headers"] is False  # TRUSTED_PROXIES decides
 
 
 def test_stopping_does_not_wait_for_a_stuck_device(tmp_path, store):

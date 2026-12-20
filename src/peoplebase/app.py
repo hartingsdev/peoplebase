@@ -42,6 +42,7 @@ class Settings:
     mcp_oidc_client_id: str = ""
     version: str = "development"
     admin_token: str = ""  # the admin page is off without it
+    trusted_proxies: int = 0  # how many proxies in front add to X-Forwarded-For
 
     @classmethod
     def from_env(cls, env=os.environ) -> "Settings":
@@ -73,6 +74,7 @@ class Settings:
             mcp_oidc_client_id=agent_client_id,
             version=env.get("APP_VERSION") or cls.version,
             admin_token=env.get("ADMIN_TOKEN", ""),
+            trusted_proxies=_number(env, "TRUSTED_PROXIES"),
         )
 
 
@@ -123,7 +125,7 @@ def create_app(settings: Settings, accounts: Accounts | None = None) -> Starlett
     return Starlette(
         routes=[
             Route("/healthz", health),
-            *admin_routes(settings.admin_token, accounts, jobs, https),
+            *admin_routes(settings.admin_token, accounts, jobs, https, settings.trusted_proxies),
             Route("/.well-known/carddav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
             Route("/.well-known/caldav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
             Mount("/dav", WSGIMiddleware(accounts.sync)),
@@ -189,6 +191,13 @@ async def every_night(job) -> None:
         await run_in_threadpool(job)
         now = datetime.now(TIMEZONE)
         await asyncio.sleep((next_three(now) - now).total_seconds())
+
+
+def _number(env, name: str) -> int:
+    value = env.get(name, "0").strip() or "0"
+    if not value.isdecimal():
+        raise SystemExit(f"{name} has to be a number, for example 1.")
+    return int(value)
 
 
 def _session_secret(folder: Path) -> str:

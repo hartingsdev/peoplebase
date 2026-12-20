@@ -48,7 +48,8 @@ def main(arguments: list[str] | None = None) -> None:
         settings = Settings.from_env()
         app = create_app(settings)
         print(f"Peoplebase {settings.version}, database version {len(STEPS)}", flush=True)
-        uvicorn.run(app, host=a.host, port=a.port, timeout_graceful_shutdown=STOP_WITHIN)
+        # Which proxy to believe is decided by TRUSTED_PROXIES, uvicorn would trust 127.0.0.1 by itself.
+        uvicorn.run(app, host=a.host, port=a.port, timeout_graceful_shutdown=STOP_WITHIN, proxy_headers=False)
     elif a.command == "admin-token":
         token = getpass("Token (empty for a random one): ")
         if not token:

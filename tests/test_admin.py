@@ -22,8 +22,13 @@ def admin_token():
 
 
 @pytest.fixture
-def settings(settings, admin_token):
-    return replace(settings, admin_token=admin_token)
+def trusted_proxies():
+    return 0
+
+
+@pytest.fixture
+def settings(settings, admin_token, trusted_proxies):
+    return replace(settings, admin_token=admin_token, trusted_proxies=trusted_proxies)
 
 
 @pytest.fixture
@@ -171,3 +176,38 @@ def test_a_failing_job_records_the_error_and_only_the_last_runs_stay(tmp_path):
         jobs.run("broken", "hand")
     assert len(jobs.finished()) == 50 and jobs.finished()[0]["error"] == "ZeroDivisionError"
     assert len(Jobs(tmp_path, []).finished()) == 50  # survives a restart
+
+
+def wrong_tries(guest, forwarded, n=5):
+    for _ in range(n):
+        guest.post("/admin/login", data={"token": "guess"}, headers={"X-Forwarded-For": forwarded})
+
+
+def test_without_a_trusted_proxy_its_header_is_ignored(guest):
+    """Otherwise anybody could choose a new address for every try."""
+    for n in range(5):
+        guest.post("/admin/login", data={"token": "guess"}, headers={"X-Forwarded-For": f"10.0.0.{n}"})
+    assert guest.post("/admin/login", data={"token": TOKEN}).status_code == 429
+
+
+@pytest.mark.parametrize("trusted_proxies", [1])
+def test_behind_the_proxy_every_visitor_has_tries_of_their_own(guest):
+    wrong_tries(guest, "203.0.113.9")
+    blocked = guest.post("/admin/login", data={"token": TOKEN}, headers={"X-Forwarded-For": "203.0.113.9"})
+    assert blocked.status_code == 429
+    # An attacker can't lock out the owner, and a value they add in front doesn't count.
+    page = guest.post(
+        "/admin/login", data={"token": TOKEN}, headers={"X-Forwarded-For": "203.0.113.9, 198.51.100.7"}
+    )
+    assert page.status_code == 200 and "Accounts" in page.text
+
+
+def test_the_number_of_proxies_is_read(monkeypatch):
+    from test_cli import ENV
+
+    from peoplebase.app import Settings
+
+    assert Settings.from_env(ENV).trusted_proxies == 0
+    assert Settings.from_env(ENV | {"TRUSTED_PROXIES": "1"}).trusted_proxies == 1
+    with pytest.raises(SystemExit, match="TRUSTED_PROXIES"):
+        Settings.from_env(ENV | {"TRUSTED_PROXIES": "many"})
