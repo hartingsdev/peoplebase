@@ -81,6 +81,8 @@ NETWORK_TEXTS = {
     "more": q("Show more"),
     "less": q("Show less"),
 }
+# How long access can be valid, in days
+PERIODS = {30: q("30 days"), 90: q("90 days"), 365: q("1 year")}
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none';"
     " form-action 'self'; frame-ancestors 'none'",
@@ -214,6 +216,10 @@ def recent_day(iso: str) -> str:
     return names.get(iso) or format_date(iso)
 
 
+def local_day(value: str) -> str:
+    return datetime.fromisoformat(value).astimezone(TIMEZONE).date().isoformat()
+
+
 def dialable(number: str) -> str:
     """A phone number for links: `+49 (0) 171 23-45` becomes `+491712345`."""
     digits = re.sub(r"[^\d+*#]", "", number.replace("(0)", ""))
@@ -308,6 +314,7 @@ def routes(
         "color": color,
         "format_date": format_date,
         "hostname": hostname,
+        "local_day": local_day,
         "summary": summary,
         "recent_day": recent_day,
         "dialable": dialable,
@@ -328,6 +335,7 @@ def routes(
             "incomplete": len(service.contacts_to_complete()),
             "birthdays": len(service.upcoming_birthdays(30)),
             "circles": service.circles(),
+            "expiring": sum(k["days_left"] is not None and k["days_left"] < 14 for k in access()),
         }
         return page(name, status, section=section, sidebar=sidebar, **values)
 
@@ -654,7 +662,7 @@ def routes(
         media_type = image_type(image)
         return Response(image, media_type=media_type) if media_type else PlainTextResponse(t("No photo"), 404)
 
-    # --- History, devices, export ---
+    # --- History, settings, export ---
 
     def history(request, _):
         return view(
@@ -670,11 +678,30 @@ def routes(
         flash(request, t("Change undone."))
         return redirect("/history")
 
-    def devices_page(request, new: dict | None = None):
+    def access() -> list[dict]:
+        """All access, with the days it is still valid. Expired access stays until it is renewed or revoked."""
+        current = datetime.now(UTC)
+        result = []
+        for key in store.list_keys():
+            end = key["expires"] and datetime.fromisoformat(key["expires"])
+            days = (
+                (end.astimezone(TIMEZONE).date() - current.astimezone(TIMEZONE).date()).days if end else None
+            )
+            result.append({**key, "days_left": days, "expired": bool(end and end <= current)})
+        return result
+
+    def valid_days(f) -> int | None:
+        value = f.get("valid_days", "")
+        if value and value not in map(str, PERIODS):
+            raise InvalidInput(t("Please choose one of the offered periods."))
+        return int(value) if value else None
+
+    def settings_page(request, new: dict | None = None):
         return view(
-            "devices.html",
-            "devices",
-            devices=store.list_keys(),
+            "settings.html",
+            "settings",
+            devices=access(),
+            periods=PERIODS,
             new=new,
             origin=origin,
             username=USER,
@@ -682,25 +709,30 @@ def routes(
             notice=notice(request),
         )
 
-    def devices(request, f):
+    def settings(request, f):
         if request.method == "GET":
-            return devices_page(request)
+            return settings_page(request)
         name = " ".join(f.get("name", "").split())[:60]
         if not name or f.get("kind") not in ("dav", "api", "api-read"):
             raise InvalidInput(t("Please enter a name."))
-        return devices_page(
-            request, {"name": name, "kind": f["kind"], "secret": store.create_key(name, f["kind"])}
-        )
+        secret = store.create_key(name, f["kind"], valid_days(f))
+        return settings_page(request, {"name": name, "kind": f["kind"], "secret": secret})
+
+    def renew(request, f):
+        new = store.renew_key(request.path_params["number"], valid_days(f))
+        if new is None:
+            raise NotFound(t("That access doesn’t exist any more."))
+        return settings_page(request, new)
 
     def revoke(request, _):
         store.revoke_key(request.path_params["number"])
         flash(request, t("Access revoked."))
-        return redirect("/devices")
+        return redirect("/settings")
 
     def set_language(request, f):
         service.set_language(f.get("language", ""))
         flash(request, t("The language is now English."))
-        return redirect("/devices")
+        return redirect("/settings")
 
     def export(request):
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
@@ -741,8 +773,9 @@ def routes(
         ),
         Route("/history", protected(history)),
         Route("/history/{number:int}/restore", protected(restore), methods=["POST"]),
-        Route("/devices", protected(devices), methods=["GET", "POST"]),
-        Route("/devices/{number:int}/revoke", protected(revoke), methods=["POST"]),
+        Route("/settings", protected(settings), methods=["GET", "POST"]),
+        Route("/settings/access/{number:int}/renew", protected(renew), methods=["POST"]),
+        Route("/settings/access/{number:int}/revoke", protected(revoke), methods=["POST"]),
         Route("/language", protected(set_language), methods=["POST"]),
         Route("/export", export),
     ]

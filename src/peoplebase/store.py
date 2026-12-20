@@ -18,7 +18,9 @@ CREATE TABLE IF NOT EXISTS access_key (
     hash TEXT NOT NULL UNIQUE,
     created TEXT NOT NULL,
     last_used TEXT,
-    revoked TEXT
+    revoked TEXT,
+    expires TEXT, -- empty: no end
+    valid_days INTEGER
 );
 CREATE TABLE IF NOT EXISTS history (
     id INTEGER PRIMARY KEY,
@@ -69,6 +71,10 @@ def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+def _days_from_now(days: int | None) -> str | None:
+    return days and (datetime.now(UTC) + timedelta(days=days)).isoformat(timespec="seconds")
+
+
 def _hash(secret: str) -> str:
     # The keys are random and long, so a slow password hash wouldn't help.
     return hashlib.sha256(secret.encode()).hexdigest()
@@ -107,6 +113,10 @@ class Store:
                         else "TEXT NOT NULL DEFAULT ''"
                     )
                     db.execute(f"ALTER TABLE extras ADD COLUMN {column} {column_type}")
+            keys = {z["name"] for z in db.execute("PRAGMA table_info(access_key)")}
+            for column, column_type in (("expires", "TEXT"), ("valid_days", "INTEGER")):
+                if column not in keys:
+                    db.execute(f"ALTER TABLE access_key ADD COLUMN {column} {column_type}")
             if "people" not in {z["name"] for z in db.execute("PRAGMA table_info(entry)")}:
                 db.execute("ALTER TABLE entry ADD COLUMN people TEXT NOT NULL DEFAULT '[]'")
             saved = db.execute("SELECT value FROM setting WHERE name = 'language'").fetchone()
@@ -129,26 +139,45 @@ class Store:
 
     # --- Keys ---
 
-    def create_key(self, name: str, kind: str) -> str:
-        """Creates a key and returns it in plain text, only this once."""
+    @staticmethod
+    def _secret(kind: str) -> str:
         if kind == "dav":
             alphabet = "abcdefghijkmnpqrstuvwxyz23456789"  # without characters that are easily mixed up
-            secret = "-".join("".join(secrets.choice(alphabet) for _ in range(5)) for _ in range(4))
-        else:
-            secret = "pb_" + secrets.token_urlsafe(32)
+            return "-".join("".join(secrets.choice(alphabet) for _ in range(5)) for _ in range(4))
+        return "pb_" + secrets.token_urlsafe(32)
+
+    def create_key(self, name: str, kind: str, valid_days: int | None = None) -> str:
+        """Creates a key and returns it in plain text, only this once."""
+        secret = self._secret(kind)
         with self.db() as db:
             db.execute(
-                "INSERT INTO access_key (name, kind, hash, created) VALUES (?, ?, ?, ?)",
-                (name, kind, _hash(secret), now()),
+                "INSERT INTO access_key (name, kind, hash, created, expires, valid_days) VALUES (?, ?, ?, ?, ?, ?)",
+                (name, kind, _hash(secret), now(), _days_from_now(valid_days), valid_days),
             )
         return secret
+
+    def renew_key(self, number: int, valid_days: int | None) -> dict | None:
+        """A new secret for the same access. The old one is worthless from now on."""
+        with self.db() as db:
+            key = db.execute(
+                "SELECT name, kind FROM access_key WHERE id = ? AND revoked IS NULL", (number,)
+            ).fetchone()
+            if key is None:
+                return None
+            secret = self._secret(key["kind"])
+            db.execute(
+                "UPDATE access_key SET hash = ?, created = ?, last_used = NULL, expires = ?, valid_days = ?"
+                " WHERE id = ?",
+                (_hash(secret), now(), _days_from_now(valid_days), valid_days, number),
+            )
+            return {**dict(key), "secret": secret}
 
     def check_key(self, secret: str, *kinds: str) -> dict | None:
         with self.db() as db:
             row = db.execute(
                 "SELECT * FROM access_key WHERE hash = ? AND revoked IS NULL", (_hash(secret),)
             ).fetchone()
-            if row is None or row["kind"] not in kinds:
+            if row is None or row["kind"] not in kinds or (row["expires"] and row["expires"] <= now()):
                 return None
             an_hour_ago = (datetime.now(UTC) - timedelta(hours=1)).isoformat(timespec="seconds")
             if (row["last_used"] or "") < an_hour_ago:
@@ -160,7 +189,8 @@ class Store:
             return [
                 dict(z)
                 for z in db.execute(
-                    "SELECT id, name, kind, created, last_used FROM access_key WHERE revoked IS NULL ORDER BY id"
+                    "SELECT id, name, kind, created, last_used, expires, valid_days FROM access_key"
+                    " WHERE revoked IS NULL ORDER BY id"
                 )
             ]
 

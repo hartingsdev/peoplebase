@@ -60,6 +60,7 @@ Rules:
 - A new kind of entry needs only one line in `entries.py`. Form, history, search, export and AI then know it.
 - A moment is one entry for everyone in it. It is stored once (`entry.people` holds the others) and looks the same from every participant's page. Changing or removing it concerns all of them, and the history shows it for all of them.
 - The message button opens the first messenger among the contact methods (Signal, WhatsApp, Telegram, Threema), otherwise a text message, preferably to the mobile number.
+- App passwords and API keys can have an end (30 days, 90 days, 1 year, or none). Expired access is refused but stays listed until it is renewed or revoked. Renewing gives the same access a new secret, the old one stops working at once. The menu shows a number when something has expired or will within 14 days.
 - There is one language for the whole installation. Texts are translated only when shown: the common labels are types of the vCard, the history stores only values. So switching changes no data, only the titles in the birthday calendar are computed again. What the user entered is never translated.
 - Tools and field names of the MCP endpoint are the same in every language, their descriptions are in English.
 - Contact methods are in the vCard (`URL`, `IMPP`) and go to the devices. Entries, food and date of death stay in the app.

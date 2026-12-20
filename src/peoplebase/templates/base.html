@@ -11,18 +11,20 @@
 <link rel="apple-touch-icon" href="/static/logo.png">
 <link rel="preload" href="/static/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
+<script src="/static/menu.js"></script>
 <script src="/static/app.js" defer></script>
 {% block scripts %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}" data-no-connection="{{ t("No connection. What you typed is still here.") }}">
 <a class="skip-link" href="#content">{{ t("Skip to content") }}</a>
 {% block navigation %}
-{% macro nav_item(path, icon, text, active, count=0, new=False, suffix="") %}
-<a class="nav-item" href="{{ path }}"{% if active %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ text }}{% if suffix %}<i class="suffix"> {{ suffix }}</i>{% endif %}</span>{% if count %}<b{% if new %} class="new"{% endif %}>{{ count }}</b>{% endif %}</a>
+{% macro nav_item(path, icon, text, active, count=0, new=False, hint="") %}
+<a class="nav-item" href="{{ path }}"{% if active %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ text }}</span>{% if count %}<b{% if new %} class="new"{% endif %}{% if hint %} title="{{ hint }}"{% endif %}>{{ count }}</b>{% endif %}</a>
 {% endmacro %}
 {% set view = w.view if w is defined else "" %}{% set current_circle = w.circle if w is defined else "" %}
 <nav class="sidebar" aria-label="{{ t("Main menu") }}">
-  <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="26" height="26"><span>Peoplebase</span></a>
+  <div class="menu-head"><a class="brand" href="/" aria-label="Peoplebase"><img src="/static/logo.svg" alt="" width="26" height="26"><span>Peoplebase</span></a>
+    <button type="button" id="menu-toggle" data-fold="{{ t("Fold the menu") }}" data-unfold="{{ t("Unfold the menu") }}" hidden>{{ ic("sidebar") }}</button></div>
   <div class="primary-nav">
     {{ nav_item("/", "home", t("Today"), section == "today") }}
     {{ nav_item("/people", "people", t("People"), section == "people" and not view and not current_circle, sidebar.everyone) }}
@@ -38,7 +40,7 @@
   </div>
   <div class="bottom">
     {{ nav_item("/history", "history", t("History"), section == "history") }}
-    {{ nav_item("/devices", "key", t("Devices"), section == "devices", suffix=t("and AI")) }}
+    {{ nav_item("/settings", "settings", t("Settings"), section == "settings", sidebar.expiring, True, t("Expired or expiring soon")) }}
   </div>
 </nav>
 {% endblock %}

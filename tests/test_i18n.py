@@ -185,11 +185,11 @@ def test_browser_language_does_not_matter(me):
 
 
 def test_switching_on_the_page(me):
-    page = me.get("/devices").text
+    page = me.get("/settings").text
     assert re.search(r'value="en" lang="en" aria-current="true">English<', page)
     assert re.search(r'value="de" lang="de">Deutsch<', page)
     page = me.post("/language", data={"language": "de"}).text
-    assert "Die Sprache ist jetzt Deutsch." in page and "Geräte und KI" in page
+    assert "Die Sprache ist jetzt Deutsch." in page and "Einstellungen" in page
     assert '<html lang="de">' in page
     assert "Du bist abgemeldet." in me.post("/logout").text
     assert "Diese Anmeldung ist abgelaufen" in me.get("/login/callback").text
@@ -424,7 +424,7 @@ def test_texts_from_javascript_follow_the_language(server, service, store):
             context.set_offline(False)
             page.goto(f"/network?person={anna}")
             expect(page.locator(".role:not(:empty)")).to_have_text(role)
-            page.goto("/devices")
+            page.goto("/settings")
             button = page.locator("[data-copy]").first
             expect(button).to_have_text(copy)
             button.click()
@@ -439,7 +439,7 @@ def test_texts_from_javascript_follow_the_language(server, service, store):
             "Son",
         )
         page.locator("button", has_text="Deutsch").click()
-        expect(page.locator("h1")).to_have_text("Geräte und KI")
+        expect(page.locator("h1")).to_have_text("Einstellungen")
         check(
             "Keine Verbindung. Deine Eingabe steht noch hier.",
             "Etwas, das du dir merken willst",

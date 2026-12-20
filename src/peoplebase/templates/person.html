@@ -21,7 +21,7 @@
         <details class="delete">
           <summary class="row destructive">{{ t("Delete contact") }}</summary>
           <form method="post" action="{{ path }}/delete">
-            <p>{{ t("{name} will also disappear from your phone and eM Client. You can undo this from the history.", name=k.name) }}</p>
+            <p>{{ t("{name} will also disappear from your devices. You can undo this from the history.", name=k.name) }}</p>
             <button class="button danger">{{ t("Delete {name}", name=short_name) }}</button>
           </form>
         </details>
@@ -108,7 +108,7 @@
     <section class="wide">
       <h2>{{ t("Notes") }}</h2>
       {{ value("note", k.note, t("Something you want to remember"), long=True) }}
-      <p class="notice">{{ t("You’ll also see this note on your phone and in eM Client.") }}</p>
+      <p class="notice">{{ t("You’ll also see this note on your devices.") }}</p>
       {% if k.entries.note %}<ul class="entries">{% for e in k.entries.note %}{{ entry_row(path, "note", entry_kinds.note, e) }}{% endfor %}</ul>{% endif %}
     </section>
     {% for kind, a in entry_kinds.items() if kind not in ("note", "moment") and k.entries[kind] %}

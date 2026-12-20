@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "macros.html" import ic, success %}
+{% block body_class %}standalone settings{% endblock %}
+{% block title %}{{ t("Settings") }} · Peoplebase{% endblock %}
+{% block scripts %}<script src="/static/copy.js" defer></script>{% endblock %}
+{% macro value(name, content) %}
+<div><dt>{{ name }}</dt><dd><code>{{ content }}</code><button type="button" class="secondary" data-copy data-copied="{{ t("Copied") }}" hidden>{{ t("Copy") }}</button></dd></div>
+{% endmacro %}
+{% macro validity(current=None) %}
+<label>{{ t("Valid for") }} <select name="valid_days"><option value="">{{ t("No end") }}</option>{% for days, name in periods.items() %}<option value="{{ days }}"{% if days == current %} selected{% endif %}>{{ t(name) }}</option>{% endfor %}</select></label>
+{% endmacro %}
+{% set kinds = {"dav": t("App password"), "api": t("API key, read and edit"), "api-read": t("API key, read only")} %}
+{% block content %}
+<div class="page narrow">
+<header class="page-header">
+  {{ success(notice) }}
+  <h1>{{ t("Settings") }}</h1>
+  {% if new %}
+  <div class="key" role="status">
+    <h2>{{ t("{name} is ready", name=new.name) }}</h2>
+    <p>{% if new.kind == "dav" %}{{ t("The password is only shown now. Enter these details on your device straight away.") }}{% else %}{{ t("The key is only shown now. Enter these details in your app straight away.") }}{% endif %}</p>
+    <dl>
+      {% if new.kind == "dav" %}
+      {{ value(t("Password"), new.secret) }}{{ value(t("Address"), origin ~ "/dav/") }}{{ value(t("Username"), username) }}
+      {% else %}
+      {{ value(t("Key"), new.secret) }}{{ value(t("Address for AI apps"), origin ~ "/mcp") }}
+      {% endif %}
+    </dl>
+  </div>
+  {% endif %}
+</header>
+
+<section aria-labelledby="devices">
+  <div><h2 id="devices">{{ t("Devices and apps") }}</h2>
+    <p>{{ t("Everything that reaches your contacts without you signing in. Each gets access of its own, so you can end one without touching the others.") }}</p></div>
+  <div class="card">
+    {% if devices %}
+    <ul class="rows">
+      {% for z in devices %}
+      <li><span><span class="name">{{ z.name }}</span> {{ kinds[z.kind] }}
+        <small>{{ t("Last used: {when}", when=z.last_used|timestamp) }}</small>
+        {% if z.expires %}<small{% if z.days_left < 14 %} class="expiring"{% endif %}>{% set day = z.expires|local_day|format_date %}{% if z.expired %}{{ t("Expired on {date}", date=day) }}{% elif z.days_left < 14 %}{{ t("Valid until {date}, expires {when}", date=day, when=z.days_left|in_days) }}{% else %}{{ t("Valid until {date}", date=day) }}{% endif %}</small>{% endif %}</span>
+        <details name="access-{{ z.id }}">
+          <summary class="secondary" aria-label="{{ t("Renew") }}: {{ z.name }}">{{ t("Renew") }}</summary>
+          <form class="unfolded" method="post" action="/settings/access/{{ z.id }}/renew">
+            <p>{% if z.kind == "dav" %}{{ t("{name} gets a new password. The old one stops working right away.", name=z.name) }}{% else %}{{ t("{name} gets a new key. The old one stops working right away.", name=z.name) }}{% endif %}</p>
+            {{ validity(z.valid_days) }}
+            <button class="button">{{ t("Renew {name}", name=z.name) }}</button>
+          </form>
+        </details>
+        <details name="access-{{ z.id }}">
+          <summary class="secondary" aria-label="{{ t("Revoke") }}: {{ z.name }}">{{ t("Revoke") }}</summary>
+          <form class="unfolded" method="post" action="/settings/access/{{ z.id }}/revoke">
+            <p>{{ t("{name} will no longer be able to reach your data. You can’t undo this, but you can always create new access.", name=z.name) }}</p>
+            <button class="button danger">{{ t("Revoke {name}", name=z.name) }}</button>
+          </form>
+        </details></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <details class="add-access"{% if not devices %} open{% endif %}>
+      <summary>{{ ic("plus") }}{{ t("Add a device or app") }}</summary>
+      <form class="fields" method="post">
+        <label>{{ t("Name") }} <input name="name" required maxlength="60" placeholder="{{ t("for example My phone") }}" autocomplete="off"></label>
+        <fieldset class="options"><legend>{{ t("What for") }}</legend>
+          <label><input type="radio" name="kind" value="dav" checked><span><strong>{{ t("Phone or computer") }}</strong><small>{{ t("Syncs contacts and birthdays with an app password (CardDAV and CalDAV)") }}</small></span></label>
+          <label><input type="radio" name="kind" value="api"><span><strong>{{ t("Agent or script, read and edit") }}</strong><small>{{ t("API key that can also change and delete") }}</small></span></label>
+          <label><input type="radio" name="kind" value="api-read"><span><strong>{{ t("Agent or script, read only") }}</strong><small>{{ t("API key that can only look things up") }}</small></span></label>
+        </fieldset>
+        {{ validity() }}
+        <button class="button">{{ t("Create access") }}</button>
+      </form>
+    </details>
+  </div>
+</section>
+
+<section aria-labelledby="agents">
+  <div><h2 id="agents">{{ t("Connect an AI agent") }}</h2>
+    <p>{{ t("An agent such as Claude can look things up for you and maintain your contacts.") }}</p></div>
+  <div class="card padded">
+    <ol class="steps">
+      <li>{{ t("In the agent, add a connector with this address (often called an MCP server):") }}
+        <dl>{{ value(t("Address"), origin ~ "/mcp") }}</dl></li>
+      <li>{{ t("Sign in with your own account when it asks you to. No key needed.") }}</li>
+    </ol>
+    <p>{{ t("If an agent can’t sign in like that, add it above and give it the API key.") }}</p>
+  </div>
+</section>
+
+<section aria-labelledby="language">
+  <div><h2 id="language">{{ t("Language") }}</h2>
+    <p>{{ t("Applies to the whole app and the birthday calendar.") }}</p></div>
+  <form class="card padded languages" method="post" action="/language">{% for code, name in languages.items() %}<button name="language" value="{{ code }}" lang="{{ code }}"{% if code == language() %} aria-current="true"{% endif %}>{{ name }}</button>{% endfor %}</form>
+</section>
+
+<section aria-labelledby="data">
+  <div><h2 id="data">{{ t("Your data") }}</h2>
+    <p>{{ t("All contacts, relationships and notes as a ZIP with vCard and JSON.") }}</p></div>
+  <div class="card padded"><a class="secondary" href="/export">{{ t("Export") }}</a></div>
+</section>
+
+<section aria-labelledby="account">
+  <div><h2 id="account">{{ t("Account") }}</h2>
+    <p>{{ t("Signs you out in this browser only. Your devices keep syncing.") }}</p></div>
+  <form class="card padded" method="post" action="/logout"><button class="secondary">{{ t("Sign out") }}</button></form>
+</section>
+</div>
+{% endblock %}

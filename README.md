@@ -24,7 +24,7 @@ Starts <http://localhost:8000> with made-up contacts and a test identity provide
 
 ### Languages
 
-There is one language for the whole installation. The default is English, and you switch it on the page "Devices and AI". The English texts are in the code and in the templates as `t("…")` or `q("…")`, every other language is a file in `src/peoplebase/locales`.
+There is one language for the whole installation. The default is English, and you switch it on the page "Settings". The English texts are in the code and in the templates as `t("…")` or `q("…")`, every other language is a file in `src/peoplebase/locales`.
 
 To add a language, copy `de.json`, for example to `fr.json`, and translate the right-hand sides. The entry `English` says what the language calls itself. That is all, the switch then offers it. `uv run pytest tests/test_i18n.py` reports missing and unused texts and wrong placeholders.
 
@@ -54,7 +54,7 @@ In the identity provider (Authentik) the client needs:
 | Who | Address | Sign-in |
 |---|---|---|
 | Browser | `<ORIGIN>` | OAuth |
-| eM Client, DAVx5 | `<ORIGIN>/dav/` | User `me`, app password from "Devices and AI" |
+| eM Client, DAVx5 | `<ORIGIN>/dav/` | User `me`, app password from "Settings" |
 | Claude | `<ORIGIN>/mcp` | OAuth with client ID and secret |
 | Other AI programs | `<ORIGIN>/mcp` | API key as a bearer token |
 | Scripts | `<ORIGIN>/export` | API key as a bearer token |

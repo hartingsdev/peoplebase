@@ -26,7 +26,7 @@ PNG = base64.b64decode(
         "/contacts/a1/edit",
         "/contacts/a1/photo",
         "/history",
-        "/devices",
+        "/settings",
         "/export",
     ],
 )
@@ -44,7 +44,7 @@ def test_nothing_is_visible_without_sign_in(guest, service, path):
         "/contacts/a1/edit",
         "/contacts/a1/delete",
         "/contacts/a1/photo",
-        "/devices",
+        "/settings",
         "/history/1/restore",
     ],
 )
@@ -72,7 +72,7 @@ def test_signing_out(me):
 
 def test_forms_from_other_sites_are_rejected(me, store):
     for headers in ({"Origin": "https://evil.example"}, {"Origin": "null"}):
-        response = me.post("/devices", data={"name": "x", "kind": "api"}, headers=headers)
+        response = me.post("/settings", data={"name": "x", "kind": "api"}, headers=headers)
         assert response.status_code == 403
     assert store.list_keys() == []
 
@@ -148,16 +148,16 @@ def test_history_and_restoring(me, service):
 
 
 def test_creating_access_shows_the_password_once(me, server):
-    page = me.post("/devices", data={"name": "Phone", "kind": "dav"}).text
+    page = me.post("/settings", data={"name": "Phone", "kind": "dav"}).text
     password = re.search(r"<code[^>]*>([a-z2-9]{5}(?:-[a-z2-9]{5}){3})</code>", page)[1]
     assert httpx.request("PROPFIND", server + "/dav/me/", auth=("me", password)).status_code == 207
-    afterwards = me.get("/devices").text
+    afterwards = me.get("/settings").text
     assert "Phone" in afterwards and password not in afterwards
 
 
 def test_revoking_access(me, store):
     store.create_key("Phone", "dav")
-    me.post(f"/devices/{store.list_keys()[0]['id']}/revoke")
+    me.post(f"/settings/access/{store.list_keys()[0]['id']}/revoke")
     assert store.list_keys() == []
 
 

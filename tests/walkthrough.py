@@ -5,7 +5,7 @@ has to come from the texts of the interface.
 """
 
 import io
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from helpers import read_form
 from PIL import Image
@@ -76,7 +76,11 @@ def populate(v, store) -> dict[str, str]:
     gone = v.create({"first_name": "Vex", "last_name": "Krill"}, ACTOR)
     v.delete(gone, ACTOR)
     for kind in ("dav", "api", "api-read"):
-        store.create_key("Sonde", kind)
+        store.create_key("Sonde", kind, 30)
+    with store.db() as db:
+        for kind, days in (("dav", -3), ("api", 5), ("api-read", 60)):
+            end = (datetime.now(UTC) + timedelta(days=days)).isoformat(timespec="seconds")
+            db.execute("UPDATE access_key SET expires = ? WHERE name = 'Sonde' AND kind = ?", (end, kind))
     return uid
 
 
@@ -92,7 +96,7 @@ def visit(http, uid: dict[str, str]) -> dict[str, object]:
         "selected": f"/network?person={uid['zora']}",
         "edit": z + "/edit",
         "history": "/history",
-        "devices": "/devices",
+        "settings": "/settings",
         "nobody": "/people?search=qqq",
         "open": "/people?view=to-complete",
         "birthdays": "/people?view=birthdays",
@@ -176,10 +180,13 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
         "remove_relationship": http.post(z + "/relationships/999/delete"),
         "history_gone": http.post("/history/999999/restore"),
         "undone": http.post(f"/history/{v.history()[0]['id']}/restore"),
-        "device_without_name": http.post("/devices", data={"name": "", "kind": "dav"}),
-        "device_dav": http.post("/devices", data={"name": "Sonde", "kind": "dav"}),
-        "device_api": http.post("/devices", data={"name": "Sonde", "kind": "api"}),
-        "revoked": http.post("/devices/1/revoke"),
+        "device_without_name": http.post("/settings", data={"name": "", "kind": "dav"}),
+        "device_dav": http.post("/settings", data={"name": "Sonde", "kind": "dav"}),
+        "device_api": http.post("/settings", data={"name": "Sonde", "kind": "api"}),
+        "device_period": http.post("/settings", data={"name": "Sonde", "kind": "dav", "valid_days": "5"}),
+        "renewed": http.post("/settings/access/2/renew", data={"valid_days": "90"}),
+        "renewed_gone": http.post("/settings/access/999/renew"),
+        "revoked": http.post("/settings/access/1/revoke"),
         "deleted": http.post(f"/contacts/{uid['thud']}/delete"),
         "too_big": http.post(z + "/photo", content=b"x" * 20_000_001),
         "foreign_page": http.post("/new", headers={"Origin": "https://example.org"}),
@@ -190,6 +197,6 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
 
 def empty_pages(http) -> dict[str, object]:
     """What there is to see before the first contact."""
-    paths = ("/", "/people", "/network", "/history", "/devices", "/people?view=to-complete")
+    paths = ("/", "/people", "/network", "/history", "/settings", "/people?view=to-complete")
     paths += ("/people?view=birthdays", "/new")
     return {f"empty {p}": http.get(p) for p in paths}
