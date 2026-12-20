@@ -107,6 +107,11 @@ SECURITY_HEADERS = {
 }
 
 
+def for_programs(path: str) -> bool:
+    """Sync, tools for an AI and what they ask first. Everything else is a page."""
+    return path == "/mcp" or path.startswith(("/dav/", "/.well-known/"))
+
+
 class SecurityMiddleware:
     """Security headers for all responses, and only our own forms may change anything.
 
@@ -116,7 +121,7 @@ class SecurityMiddleware:
         self.app, self.origin = app, origin
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["path"].startswith(("/dav", "/mcp", "/.well-known")):
+        if scope["type"] != "http" or for_programs(scope["path"]):
             return await self.app(scope, receive, send)
 
         async def with_headers(message):
@@ -1039,7 +1044,9 @@ def site(
         )
 
     def forget(request) -> None:
-        """Nothing of the old session stays, only the language for the pages without an account."""
+        """Ends the session. Only the language stays, for the pages without an account."""
+        if account := signed_in(request):
+            account.store.end_session(request.session["session"])
         language = request.session.get("language", DEFAULT)
         request.session.clear()
         request.session["language"] = language
@@ -1069,8 +1076,6 @@ def site(
         return redirect("/")
 
     def sign_out(request):
-        if account := signed_in(request):
-            account.store.end_session(request.session["session"])
         forget(request)
         return message_page(t("You’re signed out."), 200, sign_in=True)
 
@@ -1094,7 +1099,7 @@ def site(
         return account_pages(account, origin, version, agent_client_id)
 
     async def own_pages(scope, receive, send):
-        account = signed_in(Request(scope))
+        account = await run_in_threadpool(signed_in, Request(scope))  # the database can make it wait
         if account is None:
             return await redirect("/login")(scope, receive, send)
         scope["session"]["language"] = account.store.language

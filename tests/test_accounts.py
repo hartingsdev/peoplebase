@@ -1,7 +1,9 @@
 """Several people in one installation. Nobody sees or changes anything of somebody else, on no way in."""
 
 import io
+import sqlite3
 import threading
+import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -208,3 +210,98 @@ def test_the_export_command_asks_which_account(tmp_path, monkeypatch):
     main(["export", str(tmp_path / "two.zip"), "--account", other.id])
     with zipfile.ZipFile(tmp_path / "two.zip") as z:
         assert b"Anna" not in z.read("contacts.vcf")
+
+
+def test_changing_the_person_ends_the_session_before(server, me, identity_provider):
+    """Otherwise an old cookie, or a slow response that sets it again, would open the old account."""
+    add(me, "Anna")
+    before = dict(me.cookies)
+    identity_provider.sub = "ben"
+    assert me.get("/login").url.path == "/"
+    old = httpx.get(server + "/people", cookies=before)
+    assert old.headers.get("location") == "/login" and "Anna" not in old.text
+
+
+def test_a_busy_account_does_not_stop_the_others(server, me, ben, accounts):
+    with sqlite3.connect(accounts.known("ben").store.file, isolation_level=None) as db:
+        db.execute("BEGIN EXCLUSIVE")
+        with ThreadPoolExecutor(1) as pool:
+            waiting = pool.submit(ben.get, "/people", timeout=30)
+            time.sleep(0.3)
+            assert me.get("/people", timeout=5).status_code == 200
+            assert not waiting.done()
+            db.execute("ROLLBACK")
+            assert waiting.result().status_code == 200
+    db.close()
+
+
+def test_a_damaged_account_does_not_stop_the_others(tmp_path):
+    accounts = Accounts(tmp_path)
+    first, last = sorted((accounts.open("ben"), accounts.open("the-owner")), key=lambda a: a.id)
+    key = last.store.create_key("Phone", "dav")
+    first.store.file.write_bytes(b"damaged" * 1000)
+    assert accounts.with_key(key, "dav")[0] is last
+    with pytest.raises(sqlite3.Error):  # it may be one of the damaged account, so it isn't called wrong
+        accounts.with_key("unknown", "dav")
+    again = Accounts(tmp_path)
+    assert [a.id for a in again.all()] == [last.id]
+    with pytest.raises(sqlite3.Error):  # no empty account in its place
+        again.open("ben" if first.id == accounts.known("ben").id else "the-owner")
+
+
+def test_only_folders_of_accounts_are_accounts(tmp_path):
+    accounts = Accounts(tmp_path)
+    account = accounts.open("ben")
+    key = account.store.create_key("Phone", "dav")
+    folder = accounts.folder / account.id
+    folder.rename(folder.with_name(f"{folder.name}.removed"))
+    (accounts.folder / "lost+found").mkdir()
+    again = Accounts(tmp_path)
+    assert again.all() == [] and again.with_key(key, "dav") is None
+
+
+def test_an_interrupted_action_is_completed_at_the_start(tmp_path, monkeypatch):
+    """Not only when somebody opens a page: until then the devices would see one half of it."""
+    account = Accounts(tmp_path).open("ben")
+    keep, other = (account.service.create({"first_name": n}, "Test") for n in ("Anna", "Bert"))
+
+    def cut(*_):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(account.dav, "delete", cut)
+        account.service.merge(keep, other, {"first_name": "Anna"}, "Test")
+    assert len(account.dav.cards()) == 2
+    assert len(Accounts(tmp_path).open("ben").dav.cards()) == 1
+
+
+@pytest.mark.parametrize("sub", ["", " ", "\ud800"])
+def test_an_unusable_id_is_nobody(server, identity_provider, accounts, sub):
+    """Everyone with an empty ID would share one account."""
+    identity_provider.sub = sub
+    before = len(accounts.all())
+    with httpx.Client(base_url=server, follow_redirects=True) as client:
+        assert client.get("/login").status_code == 400
+    assert status(server, identity_provider.sign()).status_code == 401
+    assert len(accounts.all()) == before
+
+
+def test_the_export_command_uses_the_language_of_the_account(tmp_path, monkeypatch):
+    accounts = Accounts(tmp_path)
+    first, last = sorted((accounts.open("ben"), accounts.open("the-owner")), key=lambda a: a.id)
+    last.service.set_language("de")  # loaded last
+    first.store.set_language("en")
+    first.service.create({"first_name": "Anna", "phones": [{"value": "1", "label": "Mobile"}]}, "Test")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    main(["export", str(tmp_path / "one.zip"), "--account", first.id])
+    with zipfile.ZipFile(tmp_path / "one.zip") as z:
+        assert b'"Mobile"' in z.read("contacts.json")
+
+
+@pytest.mark.parametrize("path", ["/mcp/", "/mcpx", "/davx", "/dav", "/.well-knownx"])
+def test_only_the_addresses_for_programs_have_no_security_headers(me, path):
+    response = me.get(path, follow_redirects=False)
+    assert (
+        response.headers.get("cache-control") == "no-store" and "content-security-policy" in response.headers
+    )
+    assert me.post(path, headers={"Origin": "https://evil.example.org"}).status_code == 403

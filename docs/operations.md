@@ -13,6 +13,8 @@ One container, one data folder (`/data`), port 8000, behind a reverse proxy with
 
 **Who gets in is decided by the identity provider.** Everyone it lets through to this application gets an account of their own at the first sign-in, empty at first. So restrict the application there to the people who should have one.
 
+The ID of a person there (`sub`) is all that connects them to their account. If it changes, for example because of another provider or subject mode, they get a new, empty account at the next sign-in. If somebody else ever gets the same ID, they get the account.
+
 In the identity provider (Authentik) the client needs:
 
 - the redirect URI `<ORIGIN>/login/callback`
@@ -47,13 +49,17 @@ Without these two variables, agents use the first client. It then also needs the
 
 ## Backup
 
-Everything is in the data folder. Every account has a folder there, `accounts/<id>/`: the vCards under `radicale/`, the rest in `peoplebase.sqlite`. Stop the service briefly for a file backup. An export contains all contacts, extras and relationships, but neither history nor access keys. On the command line `peoplebase export <file>` does the same, with `--account <id>` if there are several. Without it, it lists them with their names.
+Everything is in the data folder. Every account has a folder there, `accounts/<id>/`: the vCards under `radicale/`, the rest in `peoplebase.sqlite`. Stop the service briefly for a file backup. An export contains all contacts, extras and relationships, but neither history nor access keys. On the command line `peoplebase export <file>` does the same, with `--account <id>` if there are several. Without that it lists them with their names.
 
 Someone you erase for good on the page "History" is gone from the data folder at once, but stays in backups and exports made before, until those are deleted. Restoring such a backup brings them back.
 
 ## Removing an account
 
-Taking somebody out of the application at the identity provider keeps them from signing in again. Their browser session (up to 30 days), app passwords and API keys still work until then. To end everything, stop the service, move the folder of the account away and start again. `peoplebase export` without `--account` says which folder belongs to whom.
+Taking somebody out of the application at the identity provider only keeps them from signing in again. Their browser session still works for up to 30 days, an agent as long as the identity provider renews its token, and app passwords and API keys until they expire, which many never do. To end everything, stop the service, move the folder of the account out of `accounts/` and start again. If there are several accounts, `peoplebase export <file>` without `--account` says which folder belongs to whom.
+
+## A damaged account
+
+An account whose data can't be read at the start is left out, and the log says which one and why (`The account <id> can't be opened`). Everyone else can go on working. Devices and agents of that account are turned away until it is repaired, for example from the backup, and the service has been started again. A database of a newer version still stops the whole app, see [Going back](#going-back).
 
 ## The image
 

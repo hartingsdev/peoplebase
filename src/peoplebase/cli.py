@@ -10,6 +10,7 @@ import uvicorn
 
 from .accounts import Account, Accounts
 from .app import Settings, create_app
+from .i18n import select_language
 from .schema import STEPS
 
 STOP_WITHIN = 3  # seconds that open requests get to finish
@@ -45,4 +46,6 @@ def main(arguments: list[str] | None = None) -> None:
         print(f"Peoplebase {settings.version}, database version {len(STEPS)}", flush=True)
         uvicorn.run(app, host=a.host, port=a.port, timeout_graceful_shutdown=STOP_WITHIN)
     else:
-        a.target.write_bytes(_account(a.account).service.export())
+        account = _account(a.account)
+        select_language(account.store.language)
+        a.target.write_bytes(account.service.export())

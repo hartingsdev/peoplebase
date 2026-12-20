@@ -5,8 +5,10 @@ objects of this one. Nothing below this module knows that there are others.
 """
 
 import hashlib
+import logging
+import re
+import sqlite3
 import threading
-from functools import cached_property
 from pathlib import Path
 
 from .dav import Dav, password_from, unauthorized
@@ -14,14 +16,15 @@ from .i18n import select_language
 from .service import ContactService
 from .store import Store
 
+ACCOUNT_ID = re.compile(r"[0-9a-f]{32}")  # see `account_id`. Any other folder is none of ours
+
+log = logging.getLogger(__name__)
+
 
 class Account:
     def __init__(self, number: str, store: Store, dav: Dav):
         self.id, self.store, self.dav = number, store, dav
-
-    @cached_property
-    def service(self) -> ContactService:
-        return ContactService(self.dav, self.store)
+        self.service = ContactService(dav, store)  # also completes what an interruption left open
 
 
 class Accounts:
@@ -29,7 +32,12 @@ class Accounts:
         self.folder = folder / "accounts"
         self.folder.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._accounts = {f.name: self._load(f.name) for f in sorted(self.folder.iterdir()) if f.is_dir()}
+        self._accounts = {}
+        for number in sorted(f.name for f in self.folder.iterdir() if ACCOUNT_ID.fullmatch(f.name)):
+            try:
+                self._accounts[number] = self._load(number)
+            except Exception:  # the others should still get in
+                log.exception("The account %s can't be opened", number)
 
     def _load(self, number: str) -> Account:
         store = Store(self.folder / number)
@@ -57,9 +65,16 @@ class Accounts:
 
     def with_key(self, secret: str, *kinds: str) -> tuple[Account, dict] | None:
         """Whose key or app password this is."""
+        failed = None
         for account in self.all():
-            if key := account.store.check_key(secret, *kinds):
-                return account, key
+            try:
+                if key := account.store.check_key(secret, *kinds):
+                    return account, key
+            except sqlite3.Error as error:
+                log.exception("The keys of the account %s can't be read", account.id)
+                failed = error
+        if failed:  # it may be a key of that account, so nobody should hear that it is wrong
+            raise failed
         return None
 
     def sync(self, environ, start_response):

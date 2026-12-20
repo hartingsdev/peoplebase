@@ -18,7 +18,7 @@ from starlette.routing import Mount, Route
 from .accounts import Accounts
 from .auth import Oidc, TokenVerifier
 from .mcp_server import create_mcp_server
-from .web import SESSION_DURATION, SecurityMiddleware, site
+from .web import SESSION_DURATION, SecurityMiddleware, for_programs, site
 
 
 @dataclass(frozen=True)
@@ -90,8 +90,7 @@ def create_app(settings: Settings, accounts: Accounts | None = None) -> Starlett
         return RedirectResponse(settings.origin + "/dav/", 308)
 
     async def everything_else(scope, receive, send):
-        for_programs = scope["path"] == "/mcp" or scope["path"].startswith("/.well-known/")
-        await (mcp_app if for_programs else pages)(scope, receive, send)
+        await (mcp_app if for_programs(scope["path"]) else pages)(scope, receive, send)
 
     async def health(_):
         return JSONResponse({"ok": True})
