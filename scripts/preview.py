@@ -14,6 +14,7 @@ import threading
 from datetime import date, timedelta
 from html import escape
 from pathlib import Path
+from typing import ClassVar
 
 import uvicorn
 from starlette.responses import HTMLResponse
@@ -112,7 +113,7 @@ def samples(v: ContactService) -> None:
 class Choice(IdentityProvider):
     """Asks who you are, to try out several accounts. The first one has the sample people."""
 
-    people = {"the-owner": "Robin Sample", "somebody-else": "Kim Sample"}
+    people: ClassVar = {"the-owner": "Robin Sample", "somebody-else": "Kim Sample"}
 
     async def authorize(self, request):
         chosen = request.query_params.get("as")
