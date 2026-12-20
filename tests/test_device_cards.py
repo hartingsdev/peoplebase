@@ -111,3 +111,26 @@ def test_merging_keeps_the_same_name_with_another_label():
     new = lines(merge(DAVX5, other, set())[0])
     assert sum("X-ABRELATEDNAMES:Otto" in z for z in new) == 2
     assert sum("Friend" in z for z in new) == 1
+
+
+# --- Addresses ---
+
+
+def test_the_second_line_of_a_street_from_the_phone_stays_a_line():
+    """DAVx5 writes the lines as a list, with a comma in between."""
+    (address,) = as_dict(parse(DAVX5))["addresses"]
+    assert address["street"] == "Street 1\nCourtyard"
+    new = apply(DAVX5, {"addresses": [{**address, "city": "New"}]})
+    assert [z for z in changed(DAVX5, new)[1] if "ADR" in z] == [
+        "ADR;TYPE=home:Box 9;c/o Otto;Street 1,Courtyard;New;;12345;Germany"
+    ]
+    new = apply(DAVX5, {"addresses": [{**address, "street": "Street 2\nRear, left"}]})
+    assert "ADR;TYPE=home:Box 9;c/o Otto;Street 2\\nRear\\, left;Town;;12345;Germany" in lines(new)
+
+
+def test_changed_address_drops_the_old_one_written_out():
+    """Phones show the text in LABEL instead of the parts."""
+    card = vcard("a1", "A", "B", 'ADR;TYPE=home;LABEL="Street 1\\nTown":;;Street 1;Town;;;')
+    (address,) = as_dict(parse(card))["addresses"]
+    new = apply(card, {"addresses": [{**address, "street": "Street 2"}]})
+    assert "ADR;TYPE=home:;;Street 2;Town;;;" in lines(new)

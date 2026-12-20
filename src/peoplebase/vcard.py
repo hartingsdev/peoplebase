@@ -212,9 +212,15 @@ def _has_label(card, line, label: str) -> bool:
     return current == label or (vcard_type is not None and LABEL_TO_TYPE.get(label) == vcard_type)
 
 
+def _address_part(address: Address, part: str) -> str:
+    """DAVx5 writes the lines of a street as a list."""
+    value = getattr(address, part)
+    return "\n".join(map(_text, value)) if part == "street" and isinstance(value, list) else _text(value)
+
+
 def _value(line):
     if line.name == "ADR":
-        return {field: _text(getattr(line.value, part)) for field, part in ADDRESS_PARTS.items()}
+        return {field: _address_part(line.value, part) for field, part in ADDRESS_PARTS.items()}
     return _text(line.value)
 
 
@@ -614,6 +620,13 @@ def _set_birthday(card, value: str) -> None:
         line.value = value
 
 
+def _set_address(line, value: dict) -> None:
+    before = _value(line)
+    for field in (f for f in ADDRESS_PARTS if value[f] != before[f]):
+        setattr(line.value, ADDRESS_PARTS[field], value[field])
+        line.params.pop("LABEL", None)  # the whole old address as text
+
+
 def _matching(remaining: list, items: list, *tests) -> list:
     """The line of each item, or None. A test is only used for what the ones before didn't find.
 
@@ -643,10 +656,11 @@ def _set_list(card, field: str, items) -> None:
     for (value, label), line in zip(items, lines, strict=True):
         if line is None:
             line = card.add(prop)
-        if _value(line) != value:
-            line.value = (
-                Address(**{ADDRESS_PARTS[f]: w for f, w in value.items()}) if prop == "adr" else value
-            )
+            line.value = Address() if prop == "adr" else value
+        if prop == "adr":
+            _set_address(line, value)
+        elif _value(line) != value:
+            line.value = value
         if not _has_label(card, line, label):
             _set_label(card, line, label)
         new.append(line)
