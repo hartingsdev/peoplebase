@@ -84,6 +84,7 @@ class ContactFields(TypedDict, total=False):
     last_name: Annotated[str, Field(description="Last name")]
     nickname: Annotated[str, Field(description="Nickname")]
     company: Annotated[str, Field(description="Company")]
+    department: Annotated[str, Field(description="Department in the company")]
     job: Annotated[str, Field(description="Job")]
     birthday: Annotated[
         str,

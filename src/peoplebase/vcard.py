@@ -16,6 +16,7 @@ FIELD_LABELS = {
     "last_name": q("Last name"),
     "nickname": q("Nickname"),
     "company": q("Company"),
+    "department": q("Department"),
     "job": q("Job"),
     "birthday": q("Birthday"),
     "phones": q("Phone"),
@@ -39,7 +40,8 @@ FIELD_LABELS = {
 # Can also be in stored cards, in the language of that time.
 NO_NAME = q("No name")
 UNREADABLE = q("Unreadable contact")
-SIMPLE = {"nickname": "nickname", "job": "title", "company": "org"}
+SIMPLE = {"nickname": "nickname", "job": "title", "company": "org", "department": "org"}
+ORGANIZATION = ("company", "department")  # both are in the same line, separated by a semicolon
 NAME_PARTS = {"first_name": "given", "middle_name": "additional", "last_name": "family"}
 LISTS = {"phones": "tel", "emails": "email", "addresses": "adr"}
 ADDRESS_PARTS = {
@@ -113,8 +115,8 @@ def cleaned(text: str, uid: str) -> str:
         card.add("uid").value = uid
     if _is_nameless(current := _display_name(card)):
         card.contents.pop("fn", None)
-        company = _text(getattr(getattr(card, "org", None), "value", ""))
-        card.add("fn").value = _full_name(card) or company or current or t(NO_NAME)
+        company, department = _organization(card)
+        card.add("fn").value = _full_name(card) or company or department or current or t(NO_NAME)
     after = FORBIDDEN_CHARS.sub("", card.serialize())
     return text if after == before else after
 
@@ -221,6 +223,13 @@ def _note(card) -> str:
     return "\n".join(text for text in texts if text)
 
 
+def _organization(card) -> tuple[str, str]:
+    """Company and department. Whatever comes after the first department belongs to it."""
+    value = getattr(getattr(card, "org", None), "value", "")
+    company, *units = value if isinstance(value, list) else [value]
+    return _text(company), _text(units)
+
+
 def _circles(card) -> list[str]:
     """The categories of the vCard, each one once."""
     values = (
@@ -248,6 +257,7 @@ def as_dict(card) -> dict:
     for field, prop in SIMPLE.items():
         line = getattr(card, prop, None)
         result[field] = _text(line.value) if line else ""
+    result |= zip(ORGANIZATION, _organization(card), strict=True)
     result["birthday"] = birthday(card) or ""
     result["note"] = _note(card)
     result["circles"] = _circles(card)
@@ -300,8 +310,10 @@ def apply(text: str | None, fields: dict) -> str:
         raise InvalidInput(t("Unknown fields: {fields}", fields=", ".join(sorted(unknown))))
 
     old_company = as_dict(card)["company"]
-    for field in SIMPLE.keys() & fields.keys():
+    for field in SIMPLE.keys() - {*ORGANIZATION} & fields.keys():
         _set(card, SIMPLE[field], check(field, fields[field]))
+    if {*ORGANIZATION} & fields.keys():
+        _set_organization(card, {f: check(f, fields[f]) for f in ORGANIZATION if f in fields})
     if "note" in fields and (note := check("note", fields["note"], multiline=True)) != _note(card):
         card.contents.pop("note", None)
         if note:
@@ -352,7 +364,7 @@ def merge(text: str, other_text: str, taken: set[str]) -> tuple[str, list[str]]:
     card, other = parse(text), parse(other_text)
     notes: list[str] = []
     _rename_groups(card, other)
-    for field in (SIMPLE.keys() | {"photo"}) & taken:
+    for field in (SIMPLE.keys() - {*ORGANIZATION} | {"photo"}) & taken:
         prop = SIMPLE.get(field, field)
         card.contents.pop(prop, None)
         for line in other.contents.get(prop, []):
@@ -500,8 +512,22 @@ def _set(card, prop: str, value: str) -> None:
     if not value:
         card.contents.pop(prop, None)
         return
-    line = getattr(card, prop, None) or card.add(prop)
-    line.value = [value] if prop == "org" else value
+    (getattr(card, prop, None) or card.add(prop)).value = value
+
+
+def _set_organization(card, new: dict) -> None:
+    before = dict(zip(ORGANIZATION, _organization(card), strict=True))
+    after = before | new
+    if after == before:
+        return
+    if not any(after.values()):
+        card.contents.pop("org", None)
+        return
+    line = getattr(card, "org", None) or card.add("org")
+    units = line.value[1:] if isinstance(line.value, list) else []
+    if after["department"] != before["department"]:
+        units = [after["department"]] if after["department"] else []
+    line.value = [after["company"], *units]
 
 
 def _set_name(card, parts: dict, old_company: str) -> None:
@@ -589,14 +615,21 @@ def _set_birthday(card, value: str) -> None:
 def _set_list(card, field: str, items) -> None:
     prop = LISTS[field]
     remaining = list(card.contents.get(prop, []))
+    items = [_checked(field, item) for item in items]
+    lines = []
+    for value, _ in items:
+        lines.append(next((z for z in remaining if _value(z) == value), None))
+        if lines[-1] is not None:
+            remaining.remove(lines[-1])
     new = []
-    for item in items:
-        value, label = _checked(field, item)
-        line = next((z for z in remaining if _value(z) == value), None)
-        if line is not None:
-            remaining.remove(line)
-        else:
-            line = card.add(prop)
+    for (value, label), line in zip(items, lines, strict=True):
+        if line is None:
+            # Probably a changed value: its line knows things that only the device shows.
+            line = next((z for z in remaining if _has_label(card, z, label)), None)
+            if line is None:
+                line = card.add(prop)
+            else:
+                remaining.remove(line)
             line.value = (
                 Address(**{ADDRESS_PARTS[f]: w for f, w in value.items()}) if prop == "adr" else value
             )

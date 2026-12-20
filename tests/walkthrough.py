@@ -36,6 +36,7 @@ def populate(v, store) -> dict[str, str]:
             "nickname": "Quux",
             "job": "Plonk",
             "company": "Fnord",
+            "department": "Blip",
             "birthday": upcoming,
             "gender": "f",
             "note": "Grault",

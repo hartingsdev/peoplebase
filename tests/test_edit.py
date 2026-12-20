@@ -55,6 +55,7 @@ def test_all_fields_can_be_changed(me, anna, service, pc):
         "last_name": "New",
         "nickname": "Än",
         "company": "New AG",
+        "department": "Sales",
         "job": "Boss",
         "day": "29",
         "month": "2",
@@ -79,6 +80,7 @@ def test_all_fields_can_be_changed(me, anna, service, pc):
     assert me.post(anna + "/edit", data=f).status_code == 200
     k = service.contact("a1")
     assert (k["name"], k["nickname"], k["company"], k["job"]) == ("Änne Maria New", "Än", "New AG", "Boss")
+    assert k["department"] == "Sales" and "Boss, Sales, New AG" in me.get(anna).text
     assert k["birthday"] == "--02-29"
     assert k["phones"] == [{"value": "+49 222", "label": "Mobile"}, {"value": "+49 333", "label": "Boat"}]
     assert k["emails"] == [{"value": "new@example.org", "label": "Home"}]

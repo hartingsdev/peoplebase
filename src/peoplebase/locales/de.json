@@ -650,5 +650,6 @@
   "Codex reads the key from this variable every time it starts. Set it permanently, for example in your shell’s profile.": "Codex liest den Schlüssel bei jedem Start aus dieser Variable. Setze sie dauerhaft, zum Beispiel im Profil deiner Shell.",
   "Others": "Andere",
   "The address of the MCP server, and the header it needs:": "Die Adresse des MCP-Servers und der Header, den er braucht:",
-  "YOUR_KEY": "DEIN_KEY"
+  "YOUR_KEY": "DEIN_KEY",
+  "Department": "Abteilung"
 }

@@ -613,3 +613,12 @@ def test_merging_over_mcp(server, key, service, two):  # noqa: F811
     assert done["job"] == "Pilot and carpenter" and done["notes"] == []
     call_tools(server, key, ("restore", {"history_id": history[0]["id"]}))
     assert len(service.contacts()) == 2
+
+
+def test_company_and_department_are_merged_one_by_one(service):
+    """The company of the one and the department of the other, nothing disappears with the line."""
+    a = service.create({"first_name": "Cem", "company": "Old", "department": "Research"}, "Test")
+    b = service.create({"first_name": "Cem", "company": "New"}, "Test", someone_else=[a])
+    service.merge(a, b, {"company": "New"}, "Test")
+    k = service.contact(a)
+    assert (k["company"], k["department"]) == ("New", "Research")

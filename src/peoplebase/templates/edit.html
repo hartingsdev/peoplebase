@@ -148,10 +148,11 @@
 {{ e.note }}</textarea></label>
   </fieldset>
 
-  <details class="fold"{% if e.job or e.company or e.work_url %} open{% endif %}><summary>{{ t("Work") }}</summary><div>
+  <details class="fold"{% if e.job or e.company or e.department or e.work_url %} open{% endif %}><summary>{{ t("Work") }}</summary><div>
     <div class="pairs">
       {{ field("job", t("Job")) }}
       {{ field("company", t("Company")) }}
+      {{ field("department", t("Department")) }}
     </div>
     <label>{{ t("Website of the company") }} <input name="work_url" type="text" inputmode="url" value="{{ e.work_url }}" placeholder="https://" autocomplete="off"></label>
     <input type="hidden" name="work_url_label" value="{{ e.work_url_label }}"><input type="hidden" name="work_url_position" value="{{ e.work_url_position }}">

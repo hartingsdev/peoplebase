@@ -38,7 +38,7 @@
     {{ avatar(k, "xl") }}
     <div>
       <h1>{{ k.name }}{{ cross(k) }}{% if k.me %} <span class="you">{{ t("You") }}</span>{% endif %}</h1>
-      {% set job = [k.job, k.company]|select|join(", ") %}
+      {% set job = [k.job, k.department, k.company]|select|join(", ") %}
       {% if k.nickname or job %}<p>{% if k.nickname %}{{ t("“{name}”", name=k.nickname) }}{% if job %}, {% endif %}{% endif %}{{ job }}</p>{% endif %}
       {% if k.circles %}<p class="tags">{% for name in k.circles %}<a href="/people?{{ {"circle": name}|urlencode }}">{{ name }}</a>{% endfor %}</p>{% endif %}
       {% set message = k|message_link %}
