@@ -164,6 +164,7 @@ main { min-width: 0; overflow: auto; }
 .how-met { display: flex; gap: 14px; margin-bottom: 32px; padding: 15px 18px 12px; border: 1px solid var(--accent-line); border-radius: 15px; background: var(--accent-fill); }
 .how-met > .ic { margin-top: 1px; color: var(--accent); }
 .how-met > div { flex: 1; min-width: 0; }
+.how-met .skip { align-self: flex-start; margin: -6px -8px 0 0; } .how-met .skip .quiet { color: var(--text-2); font-size: 13px; }
 .how-met h2 { margin: 0; font-size: 13px; font-weight: 500; color: light-dark(#47557c, #aebcdd); }
 .how-met .value { font-size: 15.5px; font-weight: 570; }
 .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 48px; }

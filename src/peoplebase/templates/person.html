@@ -59,7 +59,11 @@
       {% if k.met_on %}<span>{{ t("Since {date}", date=k.met_on|format_date) }}</span>{% endif %}
       {% if k.met_place %}<span>{{ t("Place: {place}", place=k.met_place) }}</span>{% endif %}
       {% if k.met_through_name %}<span>{{ t("Through") }} <a data-person href="/contacts/{{ k.met_through|slug }}">{{ k.met_through_name }}</a></span>{% endif %}
-      <a class="add-link" href="{{ path }}/edit#how-met">{{ t("Change") }}</a>{% else %}<a class="add-link" href="{{ path }}/edit#how-met">{{ t("Add date, place and who introduced you") }}</a>{% endif %}</p></div></section>
+      <a class="add-link" href="{{ path }}/edit#how-met">{{ t("Change") }}</a>{% else %}<a class="add-link" href="{{ path }}/edit#how-met">{{ t("Add date, place and who introduced you") }}</a>{% endif %}</p></div>
+    {% if not k.how_met and not k.met_on and not k.met_place and not k.met_through and not k.skipped and not k.deceased %}
+    <form class="skip" method="post" action="{{ path }}/complete"><input type="hidden" name="version" value="{{ k.version }}"><input type="hidden" name="back" value="/people?view=to-complete">
+      <button class="quiet" name="skip" value="yes" title="{{ t("Don’t ask about {name} again", name=k.first_name or k.name) }}">{{ t("Skip") }}</button></form>
+    {% endif %}</section>
   {% endif %}
 
   {% set moments, kind = k.entries.moment, entry_kinds.moment %}

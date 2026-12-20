@@ -126,7 +126,8 @@ def test_clicking_and_changing_a_value(browser, service, anna):
 def test_start_page_saves_how_met_and_shows_a_person_as_a_sheet(browser, service, anna):
     lena = service.create({"first_name": "Lena"}, "Phone")
     browser.goto("/")
-    browser.locator(".question .chips button", has_text="Choir").click()
+    browser.locator(".question input[name=how_met]").fill("Choir")
+    browser.keyboard.press("Enter")
     browser.locator(".success", has_text="Saved: Lena, Choir.").wait_for()
     assert service.contact(lena)["how_met"] == "Choir"
     browser.keyboard.press("/")

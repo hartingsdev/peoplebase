@@ -609,7 +609,8 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         elif how_met:
             service.update(uid, {"how_met": how_met}, f["version"], ACTOR)
             flash(request, t("Saved: {name}, {text}.", name=name, text=how_met))
-        return redirect("/")
+        back = f.get("back", "")
+        return redirect(back if back.startswith("/") and not back.startswith("//") else "/")
 
     def network(request, _):
         data = service.network()

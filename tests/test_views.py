@@ -212,3 +212,25 @@ def test_views_and_fragments(me, service, anna):
     full = me.get(f"/contacts/{anna}").text
     part = me.get(f"/contacts/{anna}", headers={"X-Fragment": "person"}).text
     assert "<html" in full and "<html" not in part and "Anna" in part
+
+
+def test_someone_to_complete_can_be_skipped_on_their_page(me, service):
+    tom = service.create({"first_name": "Tom"}, "Test")
+    page = me.get(f"/contacts/{tom}").text
+    assert 'name="skip"' in page
+    version = service.contact(tom)["version"]
+    response = me.post(
+        f"/contacts/{tom}/complete",
+        data={"version": version, "skip": "yes", "back": "/people?view=to-complete"},
+        follow_redirects=False,
+    )
+    assert response.headers["location"] == "/people?view=to-complete"
+    assert service.contacts_to_complete() == [] and 'name="skip"' not in me.get(f"/contacts/{tom}").text
+
+
+@pytest.mark.parametrize("back", ["https://example.org/", "//example.org/", "people"])
+def test_skipping_leads_only_back_into_the_app(me, service, back):
+    tom = service.create({"first_name": "Tom"}, "Test")
+    version = service.contact(tom)["version"]
+    response = me.post(f"/contacts/{tom}/complete", data={"version": version, "skip": "yes", "back": back})
+    assert response.url.path == "/"
