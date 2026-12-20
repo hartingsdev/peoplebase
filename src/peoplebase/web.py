@@ -107,6 +107,11 @@ SECURITY_HEADERS = {
 }
 
 
+def for_programs(path: str) -> bool:
+    """Sync, tools for an AI and what they ask first. Everything else is a page."""
+    return path == "/mcp" or path.startswith(("/dav/", "/.well-known/"))
+
+
 class SecurityMiddleware:
     """Security headers for all responses, and only our own forms may change anything.
 
@@ -116,7 +121,7 @@ class SecurityMiddleware:
         self.app, self.origin = app, origin
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["path"].startswith(("/dav", "/mcp", "/.well-known")):
+        if scope["type"] != "http" or for_programs(scope["path"]):
             return await self.app(scope, receive, send)
 
         async def with_headers(message):

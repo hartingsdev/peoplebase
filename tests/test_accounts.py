@@ -296,3 +296,12 @@ def test_the_export_command_uses_the_language_of_the_account(tmp_path, monkeypat
     main(["export", str(tmp_path / "one.zip"), "--account", first.id])
     with zipfile.ZipFile(tmp_path / "one.zip") as z:
         assert b'"Mobile"' in z.read("contacts.json")
+
+
+@pytest.mark.parametrize("path", ["/mcp/", "/mcpx", "/davx", "/dav", "/.well-knownx"])
+def test_only_the_addresses_for_programs_have_no_security_headers(me, path):
+    response = me.get(path, follow_redirects=False)
+    assert (
+        response.headers.get("cache-control") == "no-store" and "content-security-policy" in response.headers
+    )
+    assert me.post(path, headers={"Origin": "https://evil.example.org"}).status_code == 403
