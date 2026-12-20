@@ -305,15 +305,15 @@ class Dav:
 
 
 def password_from(header: str) -> str | None:
-    """The app password in an `Authorization` header."""
+    """The app password in an `Authorization` header. It decides alone, the user name can be anything."""
     scheme, _, value = header.partition(" ")
     if scheme.lower() != "basic":
         return None
     try:
-        name, _, password = base64.b64decode(value).decode().partition(":")
+        _, _, password = base64.b64decode(value).decode().partition(":")
     except ValueError:
         return None
-    return password.strip() if name == USER else None
+    return password.strip() or None
 
 
 def unauthorized(start_response) -> list[bytes]:

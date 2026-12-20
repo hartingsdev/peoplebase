@@ -22,7 +22,7 @@ class IdentityProvider:
         self.issuer = address + "/application/o/peoplebase/"
         self.agent_issuer = address + "/application/o/peoplebase-agent/"
         self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        self.sub, self.name = "the-owner", "Anna Muster"
+        self.sub, self.name, self.username = "the-owner", "Anna Muster", "anna"
         self.codes = {}
         self.app = Starlette(
             routes=[
@@ -82,6 +82,8 @@ class IdentityProvider:
             {
                 "access_token": self.sign(),
                 "token_type": "Bearer",
-                "id_token": self.sign(nonce=nonce, at_hash="x", name=self.name),
+                "id_token": self.sign(
+                    nonce=nonce, at_hash="x", name=self.name, preferred_username=self.username
+                ),
             }
         )

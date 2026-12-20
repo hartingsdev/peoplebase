@@ -42,7 +42,7 @@ Without these two variables, agents use the first client. It then also needs the
 | Who | Address | Sign-in |
 |---|---|---|
 | Browser | `<ORIGIN>` | OAuth |
-| eM Client, DAVx5 | `<ORIGIN>/dav/` | User `me` for everyone, the app password from "Settings" decides about the account |
+| eM Client, DAVx5 | `<ORIGIN>/dav/` | The user name is the one from the identity provider, but only the app password from "Settings" counts |
 | Claude | `<ORIGIN>/mcp` | OAuth with the client ID for agents, without a secret |
 | Other AI programs | `<ORIGIN>/mcp` | API key as a bearer token |
 | Scripts | `<ORIGIN>/export` | API key as a bearer token |

@@ -21,6 +21,7 @@ from peoplebase.cli import main
 def ben(server, identity_provider, me):
     """Signed in as somebody else. `me` is the owner from the other tests and signed in before."""
     identity_provider.sub, identity_provider.name = "ben", "Ben Beispiel"
+    identity_provider.username = "ben.b"
     with httpx.Client(base_url=server, follow_redirects=True, headers={"Origin": server}) as client:
         assert client.get("/login").url.path == "/"
         identity_provider.sub = "the-owner"
@@ -323,3 +324,23 @@ def test_the_browser_forgets_the_places_of_somebody_else(browser, service, ident
     browser.goto("/login")
     browser.wait_for_url("**/")
     assert anna not in browser.evaluate(stored) and "folded" in browser.evaluate(stored)
+
+
+def test_devices_are_set_up_with_the_own_user_name(server, ben, accounts):
+    """The password decides about the account. The name is only there because every program asks for one."""
+    page = ben.post("/settings", data={"name": "Phone", "kind": "dav"}).text
+    card = page.split('class="key"')[1]
+    address, name, password = (part.split("</code>")[0] for part in card.split("<code>")[1:4])
+    assert (address, name) == (server + "/dav/", "ben.b")
+    for user in (name, "me", "anything"):  # `me` is what the first devices were set up with
+        response = httpx.request(
+            "PROPFIND", address + "me/contacts/", auth=(user, password), headers={"Depth": "0"}
+        )
+        assert response.status_code == 207, user
+    assert dav(server, "wrong").status_code == 401
+
+
+def test_a_user_name_that_devices_cannot_send_is_not_offered(accounts):
+    """In the sign-in of devices a colon separates name and password."""
+    assert accounts.open("x", "X", "a:b").store.username == "me"
+    assert accounts.open("y").store.username == "me"

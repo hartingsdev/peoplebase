@@ -75,6 +75,7 @@ class Store:
         schema.upgrade(self.file)
         self.language = self._setting("language") or i18n.DEFAULT
         self.name = self._setting("name")  # what the identity provider calls the owner
+        self.username = self._setting("username") or "me"  # for setting up devices, they ask for one
         i18n.select_language(self.language)
 
     @contextmanager
@@ -106,6 +107,10 @@ class Store:
     def set_name(self, name: str) -> None:
         self._set("name", name)
         self.name = name
+
+    def set_username(self, username: str) -> None:
+        self._set("username", username)
+        self.username = username
 
     def me(self) -> str:
         """The UID of the contact that is the owner, or nothing."""

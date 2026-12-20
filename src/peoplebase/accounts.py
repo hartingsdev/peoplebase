@@ -52,7 +52,7 @@ class Accounts:
     def known(self, sub: str) -> Account | None:
         return self.get(account_id(sub))
 
-    def open(self, sub: str, name: str = "") -> Account:
+    def open(self, sub: str, name: str = "", username: str = "") -> Account:
         """The account of this person. The first time it is created, empty."""
         number = account_id(sub)
         with self._lock:
@@ -61,6 +61,9 @@ class Accounts:
         account = self._accounts[number]
         if name and name != account.store.name:
             account.store.set_name(name)
+        # In the sign-in of devices a colon separates name and password.
+        if username and ":" not in username and username != account.store.username:
+            account.store.set_username(username)
         return account
 
     def with_key(self, secret: str, *kinds: str) -> tuple[Account, dict] | None:

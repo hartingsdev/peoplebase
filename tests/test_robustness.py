@@ -4,7 +4,7 @@ import base64
 
 import httpx
 import pytest
-from helpers import ADDRESS_BOOK, Device, field, read_form, vcard
+from helpers import ADDRESS_BOOK, CALENDAR, Device, field, read_form, vcard
 
 from peoplebase.dav import Dav
 from peoplebase.vcard import InvalidInput, apply, as_dict, parse
@@ -221,5 +221,10 @@ def test_device_is_told_success_if_only_the_history_fails(pc, store, monkeypatch
     assert len(pc.events()) == 1
 
 
-def test_password_is_only_valid_for_the_user_me(dav, store):
-    assert Device(dav, store.create_key("Phone", "dav"), "system").propfind("/").status_code == 401
+def test_the_name_of_the_internal_user_gives_no_more_rights(dav, store):
+    """Any user name works with the right password. `system` may do everything inside the app."""
+    device = Device(dav, store.create_key("Phone", "dav"), "system")
+    assert device.propfind(ADDRESS_BOOK).status_code == 207
+    assert device.delete(CALENDAR).status_code == device.delete(ADDRESS_BOOK).status_code == 403
+    assert device.put("x.ics", "x", book=CALENDAR).status_code == 403
+    assert Device(dav, "wrong", "system").propfind("/").status_code == 401

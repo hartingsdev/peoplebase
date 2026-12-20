@@ -76,7 +76,7 @@ def test_creating_and_renewing_on_the_page(me, store):
     assert "Phone is ready" in page and "Valid until" in page
     number = store.list_keys()[0]["id"]
     page = me.post(f"/settings/access/{number}/renew", data={"valid_days": ""}).text
-    secret = page.split("<code>")[1].split("</code>")[0]
+    secret = page.split("<code>")[3].split("</code>")[0]
     assert store.check_key(secret, "dav") and store.list_keys()[0]["expires"] is None
     assert secret not in me.get("/settings").text
     assert me.post("/settings/access/999/renew", data={"valid_days": ""}).status_code == 404
@@ -238,7 +238,7 @@ def test_a_new_secret_is_shown_exactly_once_after_a_redirect(me, guest, store):
         response = me.post(path, data=data, follow_redirects=False)
         assert (response.status_code, response.headers["location"]) == (303, "/settings#access-1")
         page = me.get("/settings").text
-        secret = page.split("<code>")[1].split("</code>")[0]
+        secret = page.split("<code>")[3].split("</code>")[0]
         assert store.check_key(secret, "dav")
         cookie = me.cookies["peoplebase"].split(".")[0]
         sent = response.headers["set-cookie"].split("peoplebase=")[1].split(".")[0]
@@ -253,7 +253,7 @@ def test_reloading_after_renewing_keeps_the_new_secret(browser, store):  # noqa:
     browser.goto("/settings")
     browser.locator("summary", has_text="New password").click()
     browser.locator("form[action$=renew] button").click()
-    secret = browser.locator(".key code").first.text_content()
+    secret = browser.locator(".key code").last.text_content()
     browser.reload()
     expect(browser.locator(".key")).to_have_count(0)
     assert store.check_key(secret, "dav")

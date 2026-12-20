@@ -26,7 +26,7 @@ from . import relationships as rel
 from .accounts import Account, Accounts
 from .auth import Oidc, SignInFailed, TokenVerifier
 from .dates import MONTHS, WEEKDAYS, format_date, parse_date
-from .dav import USER, Conflict
+from .dav import Conflict
 from .entries import KINDS as ENTRY_KINDS
 from .entries import summary
 from .i18n import DEFAULT, capitalized, current, in_all_languages, names, plural, q, select_language, t
@@ -942,7 +942,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             origin=origin,
             version=version,
             agent_client_id=agent_client_id,
-            username=USER,
+            username=store.username,
             account_name=store.name,
             languages=names(),
             notice=notice(request),
@@ -1067,8 +1067,8 @@ def site(
             person = oidc.finish(request.query_params.get("code", ""), pending)
         except (httpx.HTTPError, SignInFailed):
             return message_page(t("Signing in didn’t work. Please try again."), 400, sign_in=True)
-        name = person.get("name") or person.get("preferred_username") or ""
-        account = accounts.open(person["sub"], str(name))
+        username = str(person.get("preferred_username") or "")
+        account = accounts.open(person["sub"], str(person.get("name") or username), username)
         request.session.clear()
         request.session["account"] = account.id
         request.session["session"] = account.store.start_session(person["sub"], SESSION_DURATION)

@@ -110,7 +110,7 @@
           <p>{% if z.kind == "dav" %}{{ t("The password is only shown now. Enter these details on your device straight away.") }}{% else %}{{ t("The key is only shown now. Enter these details in your app straight away.") }}{% endif %}</p>
           <dl>
             {% if z.kind == "dav" %}
-            {{ value(t("Password"), new.secret) }}{{ value(t("Address"), origin ~ "/dav/") }}{{ value(t("Username"), username) }}
+            {{ value(t("Address"), origin ~ "/dav/") }}{{ value(t("Username"), username) }}{{ value(t("Password"), new.secret) }}
             {% else %}
             {{ value(t("Key"), new.secret) }}
             {% endif %}
