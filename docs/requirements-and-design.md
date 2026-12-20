@@ -48,6 +48,7 @@ One Python service, one data folder.
 | `vcard.py` | Reads and changes vCards without touching unknown fields. |
 | `store.py` (SQLite) | Relationships, extras, history, keys. |
 | `schema.py` | The tables, and the numbered steps that bring an older database up to date. |
+| `photo_archive.py` | Keeps every photo in the history only once. |
 | `relationships.py` | Kinds of relationships and their labels. |
 | `entries.py`, `dates.py` | Kinds of entries described in one place, imprecise dates. |
 | `forms.py`, `photos.py` | Edit form and shrinking uploaded photos. |
@@ -69,6 +70,7 @@ Rules:
 - There is one language for the whole installation. Texts are translated only when shown: the common labels are types of the vCard, the history stores only values. So switching changes no data, only the titles in the birthday calendar are computed again. What the user entered is never translated.
 - Tools and field names of the MCP endpoint are the same in every language, their descriptions are in English.
 - The database knows its version (`PRAGMA user_version`, the number of steps in `schema.py`). To change the format, append a function to `STEPS` and never change an older one. Each step runs in one transaction, before the first one a copy of the file is kept, and a database from a newer app stops the start.
+- The history stores whole vCards, so that undoing gives back exactly the same card. Only embedded photos are cut out and stored once (`photo`), and `history_photo` says where they belong. The text itself contains no reference, so no card can be mistaken for one. A device that writes the same photo in another notation costs one more copy, not one per change.
 - Contact methods are in the vCard (`URL`, `IMPP`) and go to the devices. Entries, food and date of death stay in the app.
 - Circles (family, friends, work, custom ones) are categories of the vCard, so they go to the devices too.
 - "To complete" lists everyone who has neither an answer to "How do you know each other?" nor a relationship, is not deceased and was not skipped.

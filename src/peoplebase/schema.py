@@ -10,6 +10,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from .photo_archive import SIDES, store_photos
+
 log = logging.getLogger(__name__)
 
 BASELINE = """
@@ -91,7 +93,21 @@ def _baseline(db: sqlite3.Connection) -> None:
     add_columns(db, "entry", people="TEXT NOT NULL DEFAULT '[]'")  # who else it belongs to, as JSON
 
 
-STEPS = (_baseline,)
+def _photos_once(db: sqlite3.Connection) -> None:
+    """The history had a full copy of the photo in every version of a card."""
+    db.execute("CREATE TABLE IF NOT EXISTS photo (hash TEXT PRIMARY KEY, data TEXT NOT NULL)")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS history_photo (history INTEGER NOT NULL, side TEXT NOT NULL,"
+        " position INTEGER NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (history, side, position)) WITHOUT ROWID"
+    )
+    numbers = [z["id"] for z in db.execute("SELECT id FROM history WHERE kind = 'contact'")]
+    for number in numbers:
+        row = db.execute("SELECT before, after FROM history WHERE id = ?", (number,)).fetchone()
+        texts = [store_photos(db, number, side, row[side]) for side in SIDES]
+        db.execute("UPDATE history SET before = ?, after = ? WHERE id = ?", (*texts, number))
+
+
+STEPS = (_baseline, _photos_once)
 
 
 def upgrade(file: Path) -> None:

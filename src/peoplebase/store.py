@@ -10,6 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import i18n, schema
+from .photo_archive import SIDES, store_photos, with_photos
 
 TIMEZONE = ZoneInfo("Europe/Berlin")
 
@@ -247,10 +248,12 @@ class Store:
 
     @staticmethod
     def _record(db, actor: str, kind: str, uid: str, before: str | None, after: str | None) -> None:
-        db.execute(
-            "INSERT INTO history (time, actor, kind, uid, before, after) VALUES (?, ?, ?, ?, ?, ?)",
-            (now(), actor, kind, uid, before, after),
-        )
+        number = db.execute(
+            "INSERT INTO history (time, actor, kind, uid) VALUES (?, ?, ?, ?)", (now(), actor, kind, uid)
+        ).lastrowid
+        if kind == "contact":
+            before, after = (store_photos(db, number, *x) for x in zip(SIDES, (before, after), strict=True))
+        db.execute("UPDATE history SET before = ?, after = ? WHERE id = ?", (before, after, number))
 
     def record(self, actor: str, kind: str, uid: str, before: str | None, after: str | None) -> None:
         with self.db() as db:
@@ -268,12 +271,8 @@ class Store:
             )
             values = [uid] * 5
         with self.db() as db:
-            return [
-                dict(z)
-                for z in db.execute(
-                    f"SELECT * FROM history {where} ORDER BY id DESC LIMIT ?", [*values, limit]
-                )
-            ]
+            rows = db.execute(f"SELECT * FROM history {where} ORDER BY id DESC LIMIT ?", [*values, limit])
+            return with_photos(db, rows.fetchall())
 
     def created(self) -> dict[str, dict]:
         """When and by whom each contact was last created."""
@@ -281,11 +280,11 @@ class Store:
             return {
                 z["uid"]: {"since": z["time"], "by": z["actor"], "number": z["id"]}
                 for z in db.execute(
-                    "SELECT * FROM history WHERE kind = 'contact' AND before IS NULL ORDER BY id"
+                    "SELECT id, uid, time, actor FROM history WHERE kind = 'contact' AND before IS NULL ORDER BY id"
                 )
             }
 
     def history_entry(self, number: int) -> dict | None:
         with self.db() as db:
-            row = db.execute("SELECT * FROM history WHERE id = ?", (number,)).fetchone()
-            return dict(row) if row else None
+            rows = db.execute("SELECT * FROM history WHERE id = ?", (number,)).fetchall()
+            return next(iter(with_photos(db, rows)), None)
