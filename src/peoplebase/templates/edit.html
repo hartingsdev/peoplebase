@@ -55,24 +55,30 @@
 
 {% block content %}
 <div class="page narrow">
-<header class="page-header">
-  <h1>{{ heading }}</h1>
-  {% if not k %}<p>{{ t("You are at the centre of the network, and an AI knows who “my brother” is.") if me else t("A name or a company is enough, everything else can wait.") }}</p>{% endif %}
-  {% if error %}<p class="warning" role="alert">{{ error }} {{ t("Nothing has been saved yet.") }}</p>{% endif %}
-  {% if similar %}
-  <div class="warning" role="alert">
-    <p>{{ t("This person may be in your contacts already. Nothing has been saved yet, and what you entered is still in the form.") }}</p>
-    <ul>{% for p in similar %}<li><a href="/contacts/{{ p.uid|slug }}" target="_blank">{{ p.name }}</a> ({{ p.reasons|join(", ") }})</li>{% endfor %}</ul>
-    <button class="secondary" form="contact-form">{{ t("Save as someone else") }}</button>
+{# The title follows the name while typing, see rows.js. Save is the form's first button, so Enter saves. #}
+<header class="form-header">
+  {% set title = t("Edit {name}") if k else "" if me else t("New contact: {name}") %}
+  <h1{% if title %} data-title="{{ title }}" data-untitled="{{ heading }}"{% endif %}>{{ heading }}</h1>
+  <div class="form-actions">
+    <a class="secondary" href="{% if k %}/contacts/{{ k.uid|slug }}{% else %}/people{% endif %}">{{ t("Cancel") }}</a>
+    <button type="submit" class="button" form="contact-form">{{ t("Save anyway") if similar else t("Save") }}</button>
   </div>
-  {% endif %}
-  {% if changed %}
-  <div class="warning" role="alert">
-    <p>{{ t("This contact has been changed somewhere else in the meantime. What you entered is still in the form, but not saved. Saving replaces the following values.") }}</p>
-    <dl>{% for name, value in changed %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
-  </div>
-  {% endif %}
 </header>
+{% if me and not k %}<p class="intro">{{ t("You are at the centre of the network, and an AI knows who “my brother” is.") }}</p>{% endif %}
+{% if error %}<p class="warning" role="alert">{{ error }} {{ t("Nothing has been saved yet.") }}</p>{% endif %}
+{% if similar %}
+<div class="warning" role="alert">
+  <p>{{ t("This person may be in your contacts already. Nothing has been saved yet, and what you entered is still in the form.") }}</p>
+  <ul>{% for p in similar %}<li><a href="/contacts/{{ p.uid|slug }}" target="_blank">{{ p.name }}</a> ({{ p.reasons|join(", ") }})</li>{% endfor %}</ul>
+  <button class="secondary" form="contact-form">{{ t("Save as someone else") }}</button>
+</div>
+{% endif %}
+{% if changed %}
+<div class="warning" role="alert">
+  <p>{{ t("This contact has been changed somewhere else in the meantime. What you entered is still in the form, but not saved. Saving replaces the following values.") }}</p>
+  <dl>{% for name, value in changed %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+</div>
+{% endif %}
 
 {# "#": an error is at the top, not at the field the link led to. #}
 <form id="contact-form" class="form" method="post" action="#">
@@ -174,10 +180,6 @@
   <p class="where">{% if k %}{{ t("You can change the photo, relationships, events, gifts, pets and links on {name}’s page.", name=k.first_name or k.name) }}{% else %}{{ t("You can add a photo and relationships after saving.") }}{% endif %}</p>
   <datalist id="services">{% for d in services %}<option value="{{ d }}"></option>{% endfor %}</datalist>
   <datalist id="labels">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>
-  <div class="save">
-    <button type="submit" class="button">{{ t("Save anyway") if similar else t("Save") }}</button>
-    <a class="secondary" href="{% if k %}/contacts/{{ k.uid|slug }}{% else %}/people{% endif %}">{{ t("Cancel") }}</a>
-  </div>
 </form>
 </div>
 {% endblock %}

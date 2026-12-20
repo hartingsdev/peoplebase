@@ -48,3 +48,14 @@ if (part?.matches("details")) {
   part.open = true;
   part.scrollIntoView();
 }
+
+// The title follows the name being typed, the way it will be saved: the full name, else the company.
+const title = document.querySelector("h1[data-title]");
+if (title) {
+  const form = document.getElementById("contact-form");
+  const value = (name) => form.elements[name].value.trim();
+  form.addEventListener("input", () => {
+    const name = ["first_name", "middle_name", "last_name"].map(value).filter(Boolean).join(" ") || value("company");
+    title.textContent = name ? title.dataset.title.replace("{name}", name) : title.dataset.untitled;
+  });
+}
