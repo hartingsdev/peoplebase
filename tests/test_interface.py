@@ -194,3 +194,14 @@ def test_the_message_page_has_no_stray_padding(browser):
         "e => [getComputedStyle(e).padding, getComputedStyle(e).borderRadius]"
     )
     assert style == ["0px", "0px"]
+
+
+def test_what_changed_unfolds_with_the_keyboard(browser, service, anna):
+    service.update(anna, {"phones": [{"value": "+49 222", "label": "Mobile"}]}, None, "Test")
+    browser.goto("/history")
+    changes = browser.locator(".changes").first
+    expect(changes.locator("dd")).to_be_hidden()
+    changes.locator("summary").focus()
+    browser.keyboard.press("Enter")
+    expect(changes.locator("dd")).to_contain_text("+49 111")
+    expect(changes.locator("dd")).to_contain_text("+49 222")

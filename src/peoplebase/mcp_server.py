@@ -12,6 +12,7 @@ from pydantic import Field
 
 from .accounts import Account, Accounts
 from .auth import TokenVerifier
+from .changes import as_text
 from .dav import Conflict
 from .entries import KINDS as ENTRY_KINDS
 from .i18n import select_language, t
@@ -202,8 +203,12 @@ def create_mcp_server(
 
     @tool()
     def get_history(uid: str = "", limit: Annotated[int, Field(ge=1, le=500)] = 50) -> list[dict[str, Any]]:
-        """Recent changes, newest first, for everyone or one contact. Deleted contacts are listed here too."""
-        return service().history(uid or None, limit)
+        """Recent changes, newest first, for everyone or one contact. Deleted contacts are listed here too.
+        `changes` says what each one changed, one line per field, for example "Phone: old → new". For
+        something added or removed as a whole it lists what it contained. Several people changed together,
+        such as in a merge, start with their names."""
+        lines = service().history(uid or None, limit, changes=True)
+        return [{**e, "changes": as_text(e["changes"])} for e in lines]
 
     @tool(writes=True)
     def create_contact(fields: ContactFields, someone_else: bool = False) -> dict[str, Any]:

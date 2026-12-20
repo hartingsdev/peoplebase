@@ -11,6 +11,7 @@ from collections import Counter
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
+from . import changes as what_changed
 from . import duplicates, merging, schema, vcard
 from . import entries as entry_types
 from . import relationships as rel
@@ -863,20 +864,25 @@ class ContactService:
 
     # --- History ---
 
-    def history(self, uid: str | None = None, limit: int = 100) -> list[dict]:
+    def history(self, uid: str | None = None, limit: int = 100, changes: bool = False) -> list[dict]:
+        """With `changes`, what each line changed, field by field."""
         entries, actions, names = self.store.history(uid, limit), self.store.actions(), self._names()
-        for e in entries:
+        rows = self.store.rows_of([e["action"] for e in entries if e["action"]]) if changes else {}
+        for e in [*entries, *(r for group in rows.values() for r in group)]:
             if e["kind"] == "contact":
                 names.setdefault(e["uid"], vcard.display_name(vcard.parse(e["before"] or e["after"])))
-        return [
-            {
+        result = []
+        for e in entries:
+            line = {
                 "id": e["id"],
                 "time": e["time"],
                 "actor": _actor_name(e["actor"]),
                 **_subject(e, actions.get(e["action"]), names),
             }
-            for e in entries
-        ]
+            if changes:
+                line["changes"] = _groups(rows[e["action"]], names) if e["action"] else _single(e, names)
+            result.append(line)
+        return result
 
     def restore(self, number: int, actor: str) -> int | None:
         """Brings back how things were before this change. That shows up in the history too."""
@@ -1003,6 +1009,38 @@ def _subject(e: dict, action: dict | None, names: dict) -> dict:
         )
         about = {"uid": details["keep"], "name": a}
     return {**about, "text": t("Undone: {text}", text=text) if details.get("undone") else text}
+
+
+def _single(e: dict, names: dict) -> list[dict]:
+    found = what_changed.of(e, names)
+    return [{"name": "", "text": "", "changes": found}] if found else []
+
+
+def _groups(rows: list[dict], names: dict) -> list[dict]:
+    """What an action changed, by person. Who had the same changes appears once, for renamed circles."""
+    by_person, groups = {}, []
+    for e in rows:
+        found = what_changed.of(e, names)
+        if e["kind"] in ("entry", "relationship"):
+            groups.append({"name": "", "text": _description(e, names), "changes": found})
+            continue
+        whole = e["kind"] == "contact" and None in (e["before"], e["after"])
+        if not (found or whole):
+            continue
+        key = (e["uid"], whole)
+        if key not in by_person:
+            by_person[key] = {"name": names.get(e["uid"], t("Deleted contact")), "text": "", "changes": []}
+            groups.append(by_person[key])
+        by_person[key]["text"] = _description(e, names) if whole else ""
+        by_person[key]["changes"] += found
+    combined = []
+    for g in sorted(groups, key=lambda g: not g["name"]):  # people first, then entries and relationships
+        same = (c for c in combined if c["name"] and (c["text"], c["changes"]) == (g["text"], g["changes"]))
+        if g["name"] and (twin := next(same, None)):
+            twin["names"].append(g["name"])
+        else:
+            combined.append({**g, "names": [g["name"]]})
+    return [{**g, "name": ", ".join(sorted(g.pop("names"), key=searchable))} for g in combined]
 
 
 def _description(e: dict, names: dict) -> str:

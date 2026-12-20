@@ -25,6 +25,7 @@ from . import forms
 from . import relationships as rel
 from .accounts import Account, Accounts
 from .auth import Oidc, SignInFailed, TokenVerifier
+from .changes import GENDERS, display_value
 from .dates import MONTHS, WEEKDAYS, format_date, parse_date
 from .dav import Conflict
 from .entries import KINDS as ENTRY_KINDS
@@ -52,7 +53,6 @@ GROUPS = (
     (q("Love"), ("date", "lover", "in_love_with", "loved_by", "ex")),
     (q("Work"), ("manager", "mentor", "colleague", "report", "mentee")),
 )
-GENDERS = {"": q("not specified"), "f": q("female"), "m": q("male"), "x": q("non-binary")}
 # Whole sentences for the network. Whatever is missing here reads "Ben is the son of Anna".
 SENTENCE = q("{a} is the {relationship} of {b}")
 SENTENCES = {
@@ -151,19 +151,6 @@ def uid_from(slug: str) -> str:
     if not slug.startswith("~"):
         return slug
     return base64.urlsafe_b64decode(slug[1:] + "=" * (-len(slug[1:]) % 4)).decode()
-
-
-def display_value(field: str, value) -> str:
-    """A stored value on one line, for comparing after a change made somewhere else."""
-    if field in ("birthday", *forms.DATE_FIELDS):
-        value = format_date(value)
-    elif field == "gender":
-        value = t(GENDERS[value]) if value else ""
-    elif isinstance(value, bool):
-        value = t("yes") if value else t("no")
-    elif isinstance(value, list):
-        value = "; ".join(e if isinstance(e, str) else ", ".join(w for w in e.values() if w) for e in value)
-    return value or t("empty")
 
 
 def timestamp(value: str | None) -> str:
@@ -868,7 +855,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         return view(
             "history.html",
             "history",
-            days=by_day(service.history()),
+            days=by_day(service.history(changes=True)),
             existing={k["uid"] for k in service.contacts()},
             deleted=service.deleted_contacts(),
             notice=notice(request),
