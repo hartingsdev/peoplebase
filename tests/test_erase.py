@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from helpers import ADDRESS_BOOK, vcard
@@ -9,7 +10,9 @@ from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 from test_photo_history import FORMS, IMAGE, rows
 
+from peoplebase.dates import format_date
 from peoplebase.service import NotFound
+from peoplebase.store import TIMEZONE
 from peoplebase.vcard import InvalidInput
 
 ACTOR = "Test"
@@ -205,4 +208,37 @@ def test_erasing_by_hand(browser, service, zora):  # noqa: F811
     browser.get_by_text("Delete for good", exact=True).click()
     button.click()
     expect(browser.get_by_role("status")).to_contain_text("has been erased for good.")
+    assert service.deleted_contacts() == []
+
+
+# --- After 30 days it happens by itself ---
+
+
+def test_a_contact_deleted_30_days_ago_is_erased_by_itself(service, store):
+    old = service.create({"first_name": "Old"}, "Test")
+    service.create({"first_name": "Stays"}, "Test")
+    service.delete(old, "Test")
+    (deleted,) = service.deleted_contacts()
+    soon = datetime.fromisoformat(deleted["time"]) + timedelta(days=30)
+    assert deleted["erased_on"] == soon.astimezone(TIMEZONE).date().isoformat()
+    service.erase_expired(soon - timedelta(minutes=1))
+    assert len(service.deleted_contacts()) == 1
+    service.erase_expired(soon + timedelta(minutes=1))
+    assert service.deleted_contacts() == [] and [k["name"] for k in service.contacts()] == ["Stays"]
+    assert old not in {e["uid"] for e in store.history()}
+
+
+def test_the_page_says_when_it_happens(me, service):
+    uid = service.create({"first_name": "Old"}, "Test")
+    service.delete(uid, "Test")
+    day = service.deleted_contacts()[0]["erased_on"]
+    assert f"erased for good on {format_date(day)}" in me.get("/history").text
+
+
+def test_the_app_erases_every_account_while_it_runs(accounts, service):
+    from peoplebase.app import erase_expired_everywhere
+
+    uid = service.create({"first_name": "Old"}, "Test")
+    service.delete(uid, "Test")
+    erase_expired_everywhere(accounts, datetime.now(UTC) + timedelta(days=31))
     assert service.deleted_contacts() == []

@@ -9,7 +9,7 @@ import uuid
 import zipfile
 from collections import Counter
 from collections.abc import Iterable
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from . import duplicates, merging, schema, vcard
 from . import entries as entry_types
@@ -36,6 +36,13 @@ MORE_CIRCLES = (q("School"), q("University"), q("Neighbours"), q("Club"))
 ACTORS = {BROWSER: q("Browser"), AI: q("AI (OAuth)")}
 
 log = logging.getLogger(__name__)
+
+
+KEPT_DELETED = timedelta(days=30)  # then a deleted contact is erased for good
+
+
+def _erased_at(deleted: str) -> datetime:
+    return datetime.fromisoformat(deleted) + KEPT_DELETED
 
 
 class NotFound(LookupError):
@@ -537,10 +544,22 @@ class ContactService:
         """Who can still be restored, or erased for good. The last one deleted comes first."""
         existing = self.dav.cards()
         return [
-            {"uid": d["uid"], "name": vcard.as_dict_safe(d["before"], d["uid"])["name"], "time": d["time"]}
+            {
+                "uid": d["uid"],
+                "name": vcard.as_dict_safe(d["before"], d["uid"])["name"],
+                "time": d["time"],
+                "erased_on": (_erased_at(d["time"])).astimezone(TIMEZONE).date().isoformat(),
+            }
             for d in self.store.deleted()
             if d["uid"] not in existing
         ]
+
+    def erase_expired(self, now: datetime | None = None) -> None:
+        """Erases for good who was deleted more than `KEPT_DELETED` ago."""
+        now = now or datetime.now(UTC)
+        for d in self.deleted_contacts():
+            if _erased_at(d["time"]) <= now:
+                self.erase(d["uid"])
 
     def erase(self, uid: str) -> None:
         """Removes a deleted contact for good, from the history too. Not offered to an AI."""

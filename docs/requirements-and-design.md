@@ -98,6 +98,7 @@ Rules:
 - Overwriting without a matching version (`If-Match`) is rejected.
 - The address book as a whole can't be deleted or replaced by an app.
 - Relationships of deleted contacts are kept, hidden, and are back after restoring.
+- Deleted contacts are erased for good 30 days after their deletion, when the app starts and every night at three (decided by the user on 20 December 2026, `erase_expired`).
 - Erasing for good (`ContactService.erase`) is a second step, only for contacts that are already deleted, on the page "History". It removes all versions, extras, entries, relationships and photos, and takes the person out of the moments of others, out of "introduced by" and out of `me`, also inside the history, so that undoing brings nothing back. A change that was only about them disappears. The database is written anew, and the copy from the last update is deleted, because it contains everyone.
 - Erasing also clears what Radicale remembers about deleted files. The devices then compare all contacts once, nothing is lost.
 - Erasing someone who was merged away ends the undoing of that merge. What it changed for the contact that stayed remains in the history as single changes.

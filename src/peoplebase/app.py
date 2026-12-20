@@ -1,15 +1,19 @@
 """Puts the app together: web interface, MCP endpoint and sync in one service."""
 
+import asyncio
+import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from a2wsgi import WSGIMiddleware
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse, RedirectResponse
@@ -18,7 +22,10 @@ from starlette.routing import Mount, Route
 from .accounts import Accounts
 from .auth import Oidc, TokenVerifier
 from .mcp_server import create_mcp_server
+from .store import TIMEZONE
 from .web import SESSION_DURATION, SecurityMiddleware, for_programs, site
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -83,8 +90,12 @@ def create_app(settings: Settings, accounts: Accounts | None = None) -> Starlett
 
     @asynccontextmanager
     async def lifespan(_):
-        async with mcp.session_manager.run():
-            yield
+        nightly = asyncio.create_task(every_night(lambda: erase_expired_everywhere(accounts)))
+        try:
+            async with mcp.session_manager.run():
+                yield
+        finally:
+            nightly.cancel()
 
     async def to_dav(_):
         return RedirectResponse(settings.origin + "/dav/", 308)
@@ -117,6 +128,23 @@ def create_app(settings: Settings, accounts: Accounts | None = None) -> Starlett
         ],
         lifespan=lifespan,
     )
+
+
+def erase_expired_everywhere(accounts: Accounts, now: datetime | None = None) -> None:
+    for account in accounts.all():
+        try:
+            account.service.erase_expired(now)
+        except Exception:  # the other accounts should still be tidied up
+            log.exception("Deleted contacts of the account %s couldn't be erased", account.id)
+
+
+async def every_night(job) -> None:
+    """At the start, then every night at three."""
+    while True:
+        await run_in_threadpool(job)
+        now = datetime.now(TIMEZONE)
+        three = now.replace(hour=3, minute=0, second=0, microsecond=0)
+        await asyncio.sleep(((three if three > now else three + timedelta(days=1)) - now).total_seconds())
 
 
 def _session_secret(folder: Path) -> str:

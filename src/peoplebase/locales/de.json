@@ -558,7 +558,6 @@
   "{field}: {date} is before the birth ({birth}).": "{field}: {date} liegt vor der Geburt ({birth}).",
   "Delete for good": "Endgültig löschen",
   "Deleted contacts": "Gelöschte Kontakte",
-  "Deleted on {date}": "Gelöscht am {date}",
   "Erase {name} for good": "{name} endgültig löschen",
   "Only a deleted contact can be erased for good.": "Endgültig löschen geht nur bei einem gelöschten Kontakt.",
   "Removes {name} from here completely: all details, earlier versions, photos, entries and relationships. Moments with others stay for them. Texts you wrote elsewhere aren’t changed, even if they mention {name}. This can’t be undone.": "Entfernt {name} hier vollständig: alle Angaben, frühere Fassungen, Fotos, Einträge und Beziehungen. Momente mit anderen bleiben bei ihnen erhalten. Was du sonst geschrieben hast, bleibt unverändert, auch wenn {name} darin vorkommt. Das lässt sich nicht zurücknehmen.",
@@ -653,5 +652,6 @@
   "Claude needs you to sign in, and that isn’t set up here yet. Other agents can use a key.": "Claude braucht deine Anmeldung, und die ist hier noch nicht eingerichtet. Andere Agenten können einen Schlüssel benutzen.",
   "On Android with DAVx5: set the contact group method to “Groups are per-contact categories”. Otherwise people lose their circles as soon as you edit them on the phone.": "Auf Android mit DAVx5: Stelle bei der Methode für Kontaktgruppen ein, dass Gruppen Kategorien der Kontakte sind („Groups are per-contact categories“). Sonst verlieren Menschen ihre Kreise, sobald du sie am Handy änderst.",
   "Google Calendar shows the birthdays only once the new account is switched on there under Settings → Manage accounts.": "Google Kalender zeigt die Geburtstage erst, wenn das neue Konto dort unter Einstellungen → Konten verwalten eingeschaltet ist.",
-  "Don’t ask about {name} again": "Nicht mehr nach {name} fragen"
+  "Don’t ask about {name} again": "Nicht mehr nach {name} fragen",
+  "Deleted on {date}, erased for good on {day}": "Gelöscht am {date}, endgültig weg am {day}"
 }

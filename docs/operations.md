@@ -53,7 +53,7 @@ In DAVx5, set "Contact group method" to "Groups are per-contact categories". The
 
 Everything is in the data folder. Every account has a folder there, `accounts/<id>/`: the vCards under `radicale/`, the rest in `peoplebase.sqlite`. Stop the service briefly for a file backup. An export contains all contacts, extras and relationships, but neither history nor access keys. On the command line `peoplebase export <file>` does the same, with `--account <id>` if there are several. Without that it lists them with their names.
 
-Someone you erase for good on the page "History" is gone from the data folder at once, but stays in backups and exports made before, until those are deleted. Restoring such a backup brings them back.
+A deleted contact is erased for good after 30 days, when the app starts and every night at three. Before that, it can be brought back on the page "History", which names the day. Someone you erase for good, by hand or after these 30 days, is gone from the data folder at once, but stays in backups and exports made before, until those are deleted. Restoring such a backup brings them back.
 
 ## Removing an account
 

@@ -14,7 +14,7 @@
     <summary>{{ t("Deleted contacts") }} ({{ deleted|length }}){{ ic("arrow") }}</summary>
     <ul class="card rows">
       {% for d in deleted %}
-      <li><span><span class="name">{{ d.name }}</span> <small>{{ t("Deleted on {date}", date=d.time|local_day|format_date) }}</small></span>
+      <li><span><span class="name">{{ d.name }}</span> <small>{{ t("Deleted on {date}, erased for good on {day}", date=d.time|local_day|format_date, day=d.erased_on|format_date) }}</small></span>
         <details>
           <summary class="secondary" aria-label="{{ t("Delete for good") }}: {{ d.name }}">{{ t("Delete for good") }}</summary>
           <form class="unfolded" method="post" action="/contacts/{{ d.uid|slug }}/erase">
