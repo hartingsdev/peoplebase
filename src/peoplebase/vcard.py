@@ -2,7 +2,7 @@
 
 import logging
 import re
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from datetime import date
 from urllib.parse import quote, unquote
 
@@ -142,6 +142,11 @@ def cleaned(text: str, uid: str) -> str:
     return text if after == before else after
 
 
+def _is_version_4(card) -> bool:
+    """Some things are written differently there. Cards keep the version they came with."""
+    return _text(getattr(getattr(card, "version", None), "value", "")).startswith("4")
+
+
 # --- Reading --------------------------------------------------------------
 
 
@@ -212,6 +217,11 @@ def _label_line(card, line):
     return None
 
 
+def _types(line) -> list[str]:
+    """In version 2.1 they can stand alone: `TEL;CELL:`"""
+    return [w for value in line.params.get("TYPE", []) for w in value.split(",")] + line.singletonparams
+
+
 def _label_and_type(card, line) -> tuple[str, str | None]:
     """The label as it is shown. Only common ones have a type, they have a different name in every language."""
     custom = _label_line(card, line)
@@ -222,10 +232,7 @@ def _label_and_type(card, line) -> tuple[str, str | None]:
             return value, None
         vcard_types, fallback = {apple[1].lower()}, apple[1]
     else:
-        vcard_types, fallback = (
-            {w.lower() for value in line.params.get("TYPE", []) for w in value.split(",")},
-            "",
-        )
+        vcard_types, fallback = {w.lower() for w in _types(line)}, ""
     source = next((label for vcard_type, label in TYPE_TO_LABEL.items() if vcard_type in vcard_types), None)
     return (t(source), LABEL_TO_TYPE[source]) if source else (fallback, None)
 
@@ -249,6 +256,8 @@ def _address_part(address: Address, part: str) -> str:
 def _value(line):
     if line.name == "ADR":
         return {field: _address_part(line.value, part) for field, part in ADDRESS_PARTS.items()}
+    if line.name == "TEL":
+        return _line_text(line).removeprefix("tel:")
     return _line_text(line)
 
 
@@ -378,7 +387,10 @@ def set_photo(text: str, image: bytes | None) -> str:
     """`image` is a JPEG, None removes the photo."""
     card = parse(text)
     card.contents.pop("photo", None)
-    if image:
+    if image and _is_version_4(card):
+        line = card.add("photo")
+        line.value, line.encoded = "data:image/jpeg;base64," + b64encode(image).decode(), True
+    elif image:
         line = card.add("photo")
         line.value = image
         line.encoding_param = "b"
@@ -407,7 +419,8 @@ def merge(text: str, other_text: str, taken: set[str]) -> tuple[str, list[str]]:
     card, other = parse(text), parse(other_text)
     notes: list[str] = []
     _rename_groups(card, other)
-    for field in (SIMPLE.keys() - {*ORGANIZATION} | {"photo"}) & taken:
+    whole = {*ORGANIZATION} if {*ORGANIZATION} <= taken else set()
+    for field in (SIMPLE.keys() - {*ORGANIZATION} | {"photo"} | whole) & taken:
         prop = SIMPLE.get(field, field)
         card.contents.pop(prop, None)
         for line in other.contents.get(prop, []):
@@ -556,10 +569,18 @@ def _set(card, prop: str, value: str) -> None:
     if (_line_text(line) if line else "") == value:
         return
     if not value:
-        card.contents.pop(prop, None)
+        _remove_first(card, prop)
         return
     line = line or card.add(prop)
     line.value, line.encoded = value, False
+
+
+def _remove_first(card, prop: str) -> None:
+    """The line that is shown. Nobody has seen the others, so nobody wanted to remove them."""
+    line, *others = card.contents.pop(prop)
+    _remove_label(card, line)
+    if others:
+        card.contents[prop] = others
 
 
 def _set_organization(card, new: dict) -> None:
@@ -568,7 +589,7 @@ def _set_organization(card, new: dict) -> None:
     if after == before:
         return
     if not any(after.values()):
-        card.contents.pop("org", None)
+        _remove_first(card, "org")
         return
     line = getattr(card, "org", None) or card.add("org")
     units = line.value[1:] if isinstance(line.value, list) else []
@@ -688,7 +709,9 @@ def _set_birthday(card, value: str) -> None:
     if not value:
         return
     line = card.add("bday")
-    if value.startswith("--"):
+    if _is_version_4(card):
+        line.value = "--" * value.startswith("--") + value.replace("-", "")
+    elif value.startswith("--"):
         line.value = f"1604-{value[2:]}"
         line.params["X-APPLE-OMIT-YEAR"] = ["1604"]
     else:
@@ -736,6 +759,7 @@ def _set_list(card, field: str, items) -> None:
             _set_address(line, value)
         elif _value(line) != value:
             line.value = value
+            line.params.pop("VALUE", None)  # no longer an address like tel:+49…
         if not _has_label(card, line, label):
             _set_label(card, line, label)
         new.append(line)
@@ -774,9 +798,8 @@ def _remove_label(card, line) -> None:
 
 def _set_label(card, line, label: str) -> None:
     _remove_label(card, line)
-    rest = [
-        w for value in line.params.get("TYPE", []) for w in value.split(",") if w.lower() not in TYPE_TO_LABEL
-    ]
+    rest = [w for w in _types(line) if w.lower() not in TYPE_TO_LABEL]
+    line.singletonparams = []
     if label in LABEL_TO_TYPE:
         rest.append(LABEL_TO_TYPE[label])
     elif label:

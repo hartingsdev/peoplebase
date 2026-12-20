@@ -5,7 +5,7 @@ The cards are written the way eM Client 11 and DAVx5 (4.5, with ez-vcard) really
 import pytest
 from helpers import vcard
 
-from peoplebase.vcard import apply, as_dict, merge, parse
+from peoplebase.vcard import apply, as_dict, merge, parse, photo, set_photo
 
 EM_CLIENT = vcard(
     "a1",
@@ -272,3 +272,61 @@ def test_person_displayed_as_their_company():
     card = vcard("a1", "Anna", "Muster", "ORG:Example").replace("FN:Anna Muster", "FN:Example")
     new = as_dict(parse(apply(card, {"company": "New"})))
     assert (new["name"], new["first_name"]) == ("New", "Anna")
+
+
+# --- Several lines of something the app shows once ---
+
+
+def test_removing_a_value_removes_only_the_one_that_was_shown():
+    card = vcard(
+        "a1", "A", "B", "item1.TITLE:Cook", "item1.X-ABLabel:Job", "TITLE:Pilot", "ORG:One", "ORG:Two"
+    )
+    new = apply(card, {"job": "", "company": ""})
+    assert changed(card, new) == (["ORG:One", "item1.TITLE:Cook", "item1.X-ABLABEL:Job"], [])
+    assert as_dict(parse(new))["job"] == "Pilot"
+
+
+def test_merging_keeps_all_levels_of_the_company():
+    ours, other = (
+        vcard("a1", "Cem", "Beispiel"),
+        vcard("b2", "Cem", "Beispiel", "ORG:Example;Research;Team 2"),
+    )
+    assert "ORG:Example;Research;Team 2" in lines(merge(ours, other, {"company", "department"})[0])
+
+
+# --- Other versions ---
+
+
+def version_4(*more: str) -> str:
+    return vcard("a1", "Anna", "Muster", *more).replace("VERSION:3.0", "VERSION:4.0")
+
+
+def test_version_4_stays_valid():
+    card = version_4("BDAY:--0506", 'TEL;VALUE=uri;PREF=1;TYPE="voice,cell":tel:+49-170-1')
+    values = as_dict(parse(card))
+    assert values["birthday"] == "--05-06"
+    assert values["phones"] == [{"value": "+49-170-1", "label": "Mobile"}]
+    assert lines(apply(card, {"phones": values["phones"]})) == lines(card)
+    assert 'TEL;PREF=1;TYPE="voice,cell":+49 171' in lines(
+        apply(card, {"phones": [{"value": "+49 171", "label": "Mobile"}]})
+    )
+    assert "BDAY:--0507" in lines(apply(card, {"birthday": "--05-07"}))
+    assert "BDAY:19900506" in lines(apply(card, {"birthday": "1990-05-06"}))
+    with_photo = set_photo(card, b"\xff\xd8\xff\xe0\x00")
+    assert "PHOTO:data:image/jpeg;base64,/9j/4AA=" in lines(with_photo)
+    assert photo(parse(with_photo)) == b"\xff\xd8\xff\xe0\x00"
+
+
+def test_types_of_version_2_1_count_too():
+    card = vcard("a1", "A", "B", "TEL;CELL;PREF:1").replace("VERSION:3.0", "VERSION:2.1")
+    assert as_dict(parse(card))["phones"] == [{"value": "1", "label": "Mobile"}]
+    new = apply(card, {"phones": [{"value": "1", "label": "Work"}]})
+    assert as_dict(parse(new))["phones"] == [{"value": "1", "label": "Work"}]
+    assert "PREF" in changed(card, new)[1][0]
+
+
+def test_devices_are_offered_version_3_only(pc):
+    """DAVx5 writes version 4.0 as soon as it is offered, and Radicale does that with vobject 1.0. Whoever
+    updates vobject has to try that with both programs first: eM Client writes version 3.0."""
+    answer = pc.propfind("/me/contacts/", fields="<CR:supported-address-data/>").text
+    assert 'version="3.0"' in answer and 'version="4.0"' not in answer
