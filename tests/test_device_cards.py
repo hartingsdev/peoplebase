@@ -2,8 +2,12 @@
 
 The cards are written the way eM Client 11 and DAVx5 (4.5, with ez-vcard) really write them."""
 
+import io
+import re
+
 import pytest
-from helpers import vcard
+from helpers import read_form, vcard
+from PIL import Image
 
 from peoplebase.vcard import apply, as_dict, merge, parse, photo, set_photo
 
@@ -330,3 +334,84 @@ def test_devices_are_offered_version_3_only(pc):
     updates vobject has to try that with both programs first: eM Client writes version 3.0."""
     answer = pc.propfind("/me/contacts/", fields="<CR:supported-address-data/>").text
     assert 'version="3.0"' in answer and 'version="4.0"' not in answer
+
+
+# --- The whole way: the form in the browser and back to the device ---
+
+
+CARDS = pytest.mark.parametrize("card", [EM_CLIENT, DAVX5], ids=["eM Client", "DAVx5"])
+PATH = "/me/contacts/a1.vcf"
+
+
+def send_back(device):
+    """Like a device that fetched the contact and saves it without a change."""
+    assert device.put("a1.vcf", device.get(PATH).text, etag=device.etag("a1.vcf")).status_code == 204
+
+
+@CARDS
+@pytest.mark.parametrize(
+    "field, value, allowed",
+    [
+        ("job", "Cook", "TITLE"),
+        ("nickname", "New", "NICKNAME"),
+        ("company", "New", "ORG"),
+        ("department", "New", "ORG"),
+        ("note", "a\r\nb", "NOTE"),
+        ("year", "1996", "BDAY"),
+        ("new_circle", "Band, big", "CATEGORIES"),
+        ("last_name", "New", "FN N SORT-STRING"),
+        ("phone_value", "+49 999", "TEL"),
+        ("email_value", "new@example.org", "EMAIL"),
+        ("address_city", "New", "ADR"),
+        ("contact_method_value", "https://new.example.org", "URL"),
+    ],
+)
+def test_one_change_in_the_browser_changes_one_line(me, pc, service, card, field, value, allowed):
+    pc.put("a1.vcf", card, new=True)
+    stored = pc.get(PATH).text
+    form = read_form(me.get("/contacts/a1/edit").text)
+    form[field] = [value, *form.get(field, [])[1:]]
+    assert me.post("/contacts/a1/edit", data=form).status_code == 200
+    gone, new = changed(stored, pc.get(PATH).text)
+    assert new and len(new) == len(allowed.split()) - ("SORT-STRING" in allowed)
+    names = {re.match(r"(?:item\d+\.)?([\w-]+)", z)[1] for z in gone + new}
+    assert names <= {*allowed.split()}
+
+    before = len(service.history())
+    send_back(pc)
+    assert len(service.history()) == before and len(service.contacts()) == 1
+
+
+@CARDS
+def test_restoring_brings_back_every_line(pc, service, card):
+    pc.put("a1.vcf", card, new=True)
+    stored = pc.get(PATH).text
+    service.update("a1", {"last_name": "New", "phones": [], "company": "X", "circles": []}, None, "Test")
+    service.restore(service.history()[0]["id"], "Test")
+    assert pc.get(PATH).text == stored
+    send_back(pc)
+    assert len(service.history()) == 3
+
+
+@CARDS
+def test_the_photo_is_the_only_thing_a_new_photo_changes(pc, service, card):
+    pc.put("a1.vcf", card, new=True)
+    stored = pc.get(PATH).text
+    picture = io.BytesIO()
+    Image.new("RGB", (600, 600), "red").save(picture, "PNG")
+    service.set_photo("a1", picture.getvalue(), "Test")
+    gone, new = changed(stored, pc.get(PATH).text)
+    assert gone == [] and [z.split(":")[0] for z in new] == ["PHOTO;ENCODING=b;TYPE=JPEG"]
+    send_back(pc)
+    assert len(service.history()) == 2
+
+
+def test_merging_loses_nothing_of_either_device(pc, service):
+    pc.put("a1.vcf", EM_CLIENT, new=True)
+    pc.put("b2.vcf", DAVX5.replace("UID:a1", "UID:b2"), new=True)
+    service.merge("a1", "b2", {"birthday": "2000-02-29", "department": "Research"}, "Test")
+    text = "\n".join(lines(pc.get(PATH).text))
+    for value in ("Office", "Dora", "Eda", "Dschem", "Tests things", "2010-05-06", "Otto", "whatsapp:"):
+        assert value in text
+    phones = {(p["value"], p["label"]) for p in service.contact("a1")["phones"]}
+    assert {("01234", ""), ("1", "Boat"), ("2", "Boat"), ("4", "Fax")} <= phones
