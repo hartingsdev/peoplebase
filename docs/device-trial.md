@@ -7,17 +7,17 @@ With made-up contacts, before the move. Both devices are connected with an app p
 | 1 | Create a contact with a birthday on the phone | The contact and exactly one birthday | | |
 | 2 | Save the same contact ten times | Still exactly one birthday | | |
 | 3 | Change the birthday in eM Client | One event on the new day, not one day off | | |
-| 4 | Remove the birthday | Event gone | | |
+| 4 | Remove the birthday | Event gone | passed, 20 Dec 2026 | |
 | 5 | Change the phone number on the phone | No second contact | | |
 | 6 | Delete the last phone number in eM Client | Number gone | | |
 | 7 | Two numbers with custom labels, then change their order | Labels stay with the right number | | |
-| 8 | Delete one of three contacts | Exactly this one gone | | |
+| 8 | Delete one of three contacts | Exactly this one gone | passed, 20 Dec 2026, also bringing it back from the history | |
 | 9 | Both offline, change the same contact differently, then sync | Nothing is lost silently, both versions are in the history or get reported | | |
 | 10 | Birthday on 29 February | Appears on 28 February in 2027 | | |
 | 11 | Birthday without a year on the phone | Appears without a year. What does eM Client show on the contact? | | |
 | 12 | Change an event in the birthday calendar | Is rejected or reset | | |
 | 13 | Set a photo in eM Client | Appears on the phone and in the browser | | |
-| 14 | Assign a circle in the browser, change the category in eM Client | The category appears and changes on both sides | | |
+| 14 | Assign a circle in the browser, change the category in eM Client | The category appears and changes on both sides | category from eM Client arrives, passed | |
 | 15 | Enter a website and Signal in the browser, then change something else on the contact in eM Client | Both contact methods are still there | | |
 | 16 | In DAVx5, set the group method to "Groups are per-contact categories" before the first sync, then edit a contact with circles on the phone | The circles are still there | | |
 | 17 | Change only the number of a contact with everything filled in on the phone, then look at it in eM Client | Only what DAVx5 can't keep is gone: `SORT-STRING`, unusual number types like the one of the assistant, a second line of job or nickname | | |
