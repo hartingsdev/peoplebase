@@ -13,7 +13,7 @@ Contacts are created wherever you happen to be, often on the phone. On the deskt
 - Technology is chosen for this project, not to match other ones. Building something ourselves is fine where it fits better than bending an existing tool.
 - No import from Monica as part of the software (decided on 19 December 2026; a must-have before that).
 - Everything about a contact can be edited in the browser too (19 December 2026).
-- Three views (20 December 2026): **Today** as the start page, **People** as the workspace and basis, **Network** for the relationships. The drafts are in `docs/drafts`.
+- Three views (20 December 2026): **Today** as the start page, **People** as the workspace and basis, **Network** for the relationships.
 - AI access is part of the core. Sign-in with OAuth, plus app passwords and API keys.
 - Test-driven development.
 - Multilingual, with English as the first choice and German as the second (20 December 2026).

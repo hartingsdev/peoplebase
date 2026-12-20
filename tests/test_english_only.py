@@ -10,12 +10,6 @@ ROOT = Path(__file__).parent.parent
 
 # The only places where German belongs.
 GERMAN_PLACES = (
-    "docs/drafts/a.html",
-    "docs/drafts/b.html",
-    "docs/drafts/c.html",
-    "docs/drafts/basis.css",
-    "docs/drafts/daten.js",
-    "docs/drafts/bilder/",
     "src/peoplebase/locales/de.json",
     "tests/test_i18n.py",  # checks German output and German input
     "tests/test_english_only.py",
