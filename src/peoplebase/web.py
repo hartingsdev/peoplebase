@@ -28,8 +28,10 @@ from .dav import USER, Conflict
 from .entries import KINDS as ENTRY_KINDS
 from .entries import summary
 from .i18n import capitalized, current, in_all_languages, names, plural, q, t
-from .service import ContactService, NotFound, searchable
+from .merging import JOINABLE
+from .service import CircleExists, ContactService, NotFound
 from .store import BROWSER, TIMEZONE, Store
+from .text import searchable
 from .vcard import FIELD_LABELS, TYPE_TO_LABEL, InvalidInput, has_day, image_type
 
 SESSION_DURATION = timedelta(days=30)
@@ -393,9 +395,10 @@ def routes(
     def redirect(path: str) -> RedirectResponse:
         return RedirectResponse(path, 303)
 
-    def flash(request, text: str, can_undo: bool = False) -> None:
-        """What has just worked. Appears once, on the next page."""
-        request.session["success"] = {"text": text, "can_undo": can_undo}
+    def flash(request, text: str, can_undo: bool = False, undo: int | None = None) -> None:
+        """What has just worked. Appears once, on the next page. `undo` is the number of an action that a
+        button there takes back, `can_undo` only leads to the history."""
+        request.session["success"] = {"text": text, "can_undo": can_undo, "undo": undo}
 
     def notice(request) -> dict | None:
         return request.session.pop("success", None)
@@ -493,6 +496,7 @@ def routes(
             "title": title,
             "groups": groups,
             "count": len(contacts),
+            "duplicates": 0 if circle or search or view == "birthdays" else len(service.duplicates()),
             "add_me": not (view or circle or search or any(k["me"] for k in contacts)),
             "query_string": f"?{query_string}" if query_string else "",
         }
@@ -580,6 +584,13 @@ def routes(
             "others": others,
             "companions": sorted((a for a in others if not a["me"]), key=lambda a: a["uid"] not in connected),
             "connected": connected,
+            "similar": [
+                {**p, "reasons": pair["reasons"]}
+                for pair in service.duplicates()
+                if uid in (p["uid"] for p in pair["contacts"])
+                for p in pair["contacts"]
+                if p["uid"] != uid
+            ],
             "surroundings": grouped_relationships(k["relationships"], {a["uid"]: a for a in others}),
             "kind_groups": kind_groups(),
             "entry_kinds": ENTRY_KINDS,
@@ -686,7 +697,13 @@ def routes(
         )
 
     def form_page(
-        k: dict | None, entered: dict, status: int = 200, error: str = "", changed=(), me: bool = False
+        k: dict | None,
+        entered: dict,
+        status: int = 200,
+        error: str = "",
+        changed=(),
+        me: bool = False,
+        similar=(),
     ):
         selected = entered["circles"]
         circles = service.circle_suggestions()
@@ -700,6 +717,7 @@ def routes(
             e=entered,
             error=error,
             changed=changed,
+            similar=similar,
             months=list(enumerate(map(t, MONTHS), 1)),
             genders=[(value, t(name)) for value, name in GENDERS.items()],
             labels=[t(TYPE_TO_LABEL[vcard_type]) for vcard_type in ("cell", "home", "work", "fax")],
@@ -712,7 +730,12 @@ def routes(
             return form_page(None, forms.EMPTY, me=request.query_params.get("me") == "yes")
         entered, me = forms.from_form(f), f.get("me") == "yes"
         try:
-            uid = service.create(forms.fields(entered), ACTOR)
+            fields = forms.fields(entered)
+            similar = service.similar(fields)
+            uids = [k["uid"] for k in similar]
+            if not set(uids) <= set(f.getlist("someone_else")):
+                return form_page(None, entered, 409, me=me, similar=similar)
+            uid = service.create(fields, ACTOR, someone_else=uids)
         except InvalidInput as error:
             return form_page(None, entered, 400, str(error), me=me)
         if me:
@@ -740,6 +763,94 @@ def routes(
             return form_page(k, entered, 409, changed=changed)
         flash(request, t("Saved."))
         return redirect(f"/contacts/{slug(uid)}")
+
+    # --- Duplicates ---
+
+    def duplicates(request, _):
+        return view("duplicates.html", "people", pairs=service.duplicates(), notice=notice(request))
+
+    def lines(field: str, k: dict) -> list[tuple[str, str]]:
+        """What one of two contacts says about a field: values with their labels."""
+        value = k[field]
+        if field == "met_through" and value:
+            return [(service.contact(value)["name"], "")]
+        if not isinstance(value, list):
+            return [(display_value(field, value), "")] if value else []
+        return [
+            (e, "")
+            if isinstance(e, str)
+            else (", ".join(w for part, w in e.items() if w and part != "label"), e["label"])
+            for e in value
+        ]
+
+    def comparison(
+        keep: str, other: str, status: int = 200, chosen: dict | None = None, error: str = ""
+    ) -> HTMLResponse:
+        plan, created = service.compare(keep, other), store.created()
+        for k in (plan.keep, plan.other):
+            k["added"] = created.get(k["uid"], {"by": "", "since": ""})
+        choices = []
+        for field, (a, b) in plan.differences.items():
+            values = [("keep", a), ("other", b), ("both", field != "photo" and plan.joined(field))]
+            if field == "met_through":
+                values = [(choice, uid and service.contact(uid)["name"]) for choice, uid in values]
+            shown = [
+                (choice, w if field in (*JOINABLE, "met_through") else display_value(field, w))
+                for choice, w in values
+                if w
+            ]
+            choices.append((field, t(FIELD_LABELS[field]), shown))
+        together = [
+            (t(FIELD_LABELS[field]), lines(field, plan.keep), lines(field, plan.other))
+            for field in FIELD_LABELS
+            if field not in (*plan.differences, "photo", "skipped")
+            and field in plan.keep
+            and (plan.keep[field] or plan.other[field])
+        ]
+        for name, count in (
+            (t("Relationships"), lambda k: len(service.contact(k["uid"])["relationships"])),
+            (t("Moments and entries"), lambda k: sum(map(len, k["entries"].values()))),
+        ):
+            counts = [count(plan.keep), count(plan.other)]
+            if any(counts):
+                together.append((name, *([(str(n), "")] if n else [] for n in counts)))
+        return view(
+            "merge.html",
+            "people",
+            status,
+            plan=plan,
+            choices=choices,
+            together=together,
+            chosen={f: plan.suggestion(f) for f in plan.differences} | (chosen or {}),
+            error=error,
+        )
+
+    def merge(request, f):
+        keep, other = (uid_from(request.path_params[x]) for x in ("uid", "other"))
+        if request.method == "GET":
+            return comparison(*service.who_stays(keep, other))
+        plan = service.compare(keep, other)
+        chosen = {field: f[field] for field in plan.differences if field in f}
+        names = {"a": plan.keep["name"], "b": plan.other["name"]}
+        try:
+            number = service.merge(
+                keep,
+                other,
+                {field: plan.value(field, choice) for field, choice in chosen.items()},
+                ACTOR,
+                {keep: f["version_keep"], other: f["version_other"]},
+            )
+        except (InvalidInput, Conflict) as error:
+            status = 409 if isinstance(error, Conflict) else 400
+            return comparison(keep, other, status, chosen, str(error))
+        flash(request, t("{a} and {b} are one contact now.", **names), undo=number)
+        return redirect(f"/contacts/{slug(keep)}")
+
+    def set_distinct(request, _):
+        uid, other = (uid_from(request.path_params[x]) for x in ("uid", "other"))
+        number = service.set_distinct(uid, other, ACTOR)
+        flash(request, t("These two won’t be suggested again."), undo=number)
+        return redirect("/duplicates" if service.duplicates() else f"/contacts/{slug(uid)}")
 
     def delete(request, _):
         uid = uid_from(request.path_params["uid"])
@@ -843,10 +954,13 @@ def routes(
         until, new = fresh_secrets.pop(request.session.pop("new_access", ""), (0, None))
         return new if until > time.monotonic() else None
 
-    def settings_page(request):
+    def settings_page(request, status: int = 200, ask: dict | None = None):
         return view(
             "settings.html",
             "settings",
+            status,
+            ask=ask,
+            circles=[(name, count) for name, count in service.circles() if count],
             devices=access(),
             periods=PERIODS,
             tomorrow=datetime.now(TIMEZONE).date() + timedelta(days=1),
@@ -868,6 +982,19 @@ def routes(
         return show_secret(
             request, {"name": name, "kind": kind, "secret": store.create_key(name, kind, valid_days(f))}
         )
+
+    def set_circle(request, f):
+        old, new = f["circle"], f.get("name", "")
+        if f.get("remove") == "yes":
+            number, text = service.remove_circle(old, ACTOR), t("“{old}” has been removed.", old=old)
+        else:
+            try:
+                number = service.rename_circle(old, new, ACTOR, merge=f.get("merge") == "yes")
+            except CircleExists as error:
+                return settings_page(request, 409, {"text": str(error), "circle": old, "name": new})
+            text = t("“{old}” is now “{new}”.", old=old, new=" ".join(new.split()))
+        flash(request, text, undo=number)
+        return redirect("/settings")
 
     def set_me(request, f):
         service.set_me(f.get("uid"))
@@ -912,6 +1039,7 @@ def routes(
         Route("/moments", protected(add_moment), methods=["POST"]),
         Route("/new", protected(new), methods=["GET", "POST"]),
         Route("/people", protected(people)),
+        Route("/duplicates", protected(duplicates)),
         Route("/network", protected(network)),
         Route(contact_url, protected(contact)),
         Route(contact_url + "/field", protected(set_field), methods=["POST"]),
@@ -919,6 +1047,8 @@ def routes(
         Route(contact_url + "/entries/{number:int}/delete", protected(delete_entry), methods=["POST"]),
         Route(contact_url + "/complete", protected(complete), methods=["POST"]),
         Route(contact_url + "/edit", protected(edit), methods=["GET", "POST"]),
+        Route(contact_url + "/merge/{other}", protected(merge), methods=["GET", "POST"]),
+        Route(contact_url + "/distinct/{other}", protected(set_distinct), methods=["POST"]),
         Route(contact_url + "/delete", protected(delete), methods=["POST"]),
         Route(contact_url + "/erase", protected(erase), methods=["POST"]),
         Route(contact_url + "/photo", protected(photo)),
@@ -933,6 +1063,7 @@ def routes(
         Route("/history", protected(history)),
         Route("/history/{number:int}/restore", protected(restore), methods=["POST"]),
         Route("/settings", protected(settings), methods=["GET", "POST"]),
+        Route("/settings/circles", protected(set_circle), methods=["POST"]),
         Route("/settings/you", protected(set_me), methods=["POST"]),
         Route("/settings/access/{number:int}/renew", protected(renew), methods=["POST"]),
         Route("/settings/access/{number:int}/revoke", protected(revoke), methods=["POST"]),

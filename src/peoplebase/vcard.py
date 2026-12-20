@@ -8,6 +8,7 @@ import vobject
 from vobject.vcard import Address, Name, VCardBehavior, VCardTextBehavior
 
 from .i18n import in_all_languages, q, t
+from .text import number
 
 FIELD_LABELS = {
     "first_name": q("First name"),
@@ -37,6 +38,7 @@ FIELD_LABELS = {
 }
 # Can also be in stored cards, in the language of that time.
 NO_NAME = q("No name")
+UNREADABLE = q("Unreadable contact")
 SIMPLE = {"nickname": "nickname", "job": "title", "company": "org"}
 NAME_PARTS = {"first_name": "given", "middle_name": "additional", "last_name": "family"}
 LISTS = {"phones": "tel", "emails": "email", "addresses": "adr"}
@@ -266,7 +268,7 @@ def as_dict_safe(text: str, uid: str) -> dict:
         log.exception("The contact %s is unreadable", uid)
         card = vobject.vCard()
         card.add("uid").value = uid
-        card.add("fn").value = t("Unreadable contact")
+        card.add("fn").value = t(UNREADABLE)
         return as_dict(card)
 
 
@@ -327,6 +329,136 @@ def set_photo(text: str, image: bytes | None) -> str:
         line.encoding_param = "b"
         line.type_param = "JPEG"
     return card.serialize()
+
+
+# --- Merging --------------------------------------------------------------
+
+# What `merge` and the fields deal with. Everything else is kept as it is.
+KNOWN = {
+    *("version", "uid", "prodid", "rev", "fn", "n", "sort-string", "bday", "note", "photo", "categories"),
+    *("x-ablabel", "url", "impp", *SIMPLE.values(), *LISTS.values()),
+}
+# A card can have only one of these. With any other unknown field, both stay.
+ONLY_ONE = re.compile(
+    "tz|geo|class|mailer|kind|gender|(x-)?anniversary|x-(gender|spouse|manager|assistant|phonetic-.*|.*file-as)"
+)
+
+
+def merge(text: str, other_text: str, taken: set[str]) -> tuple[str, list[str]]:
+    """The first card with everything the other one has in addition, and in words what is dropped.
+
+    Values of which there is only one are set with `apply`. But for the fields in `taken` the line of
+    the other card replaces the own one, because it can contain more than the app shows."""
+    card, other = parse(text), parse(other_text)
+    notes: list[str] = []
+    _rename_groups(card, other)
+    for field in (SIMPLE.keys() | {"photo"}) & taken:
+        prop = SIMPLE.get(field, field)
+        card.contents.pop(prop, None)
+        for line in other.contents.get(prop, []):
+            _adopt(card, other, line)
+    for prop in (*LISTS.values(), "url", "impp"):
+        for line in other.contents.get(prop, []):
+            _add_to_list(card, other, line, notes)
+    _set_circles(card, _circles(card) + _circles(other))
+    _merge_name(card, other, notes)
+    for prop, lines in other.contents.items():
+        unreadable = prop == "bday" and birthday(other) is None
+        for line in lines if unreadable or prop not in KNOWN else []:
+            value, existing = _text(line.value), card.contents.get(prop, [])
+            if not value or value in (_text(z.value) for z in existing):
+                continue
+            if unreadable or (existing and ONLY_ONE.fullmatch(prop)):
+                notes.append(t("The detail {name} is dropped: {value}", name=prop.upper(), value=value))
+            else:
+                _adopt(card, other, line)
+    return card.serialize(), notes
+
+
+def as_stored(text: str) -> str:
+    """With the line breaks of a card in its file. Inside XML they arrive differently."""
+    return re.sub(r"\r?\n", "\r\n", text)
+
+
+def same_card(a: str | None, b: str | None) -> bool:
+    """Whether two texts are the same card, no matter how the lines are folded."""
+    return a == b or (bool(a and b) and parse(a).serialize() == parse(b).serialize())
+
+
+def own_name(text: str) -> str:
+    """The displayed name if it isn't simply made from its parts or the company, for example "Mum"."""
+    card = parse(text)
+    name = display_name(card)
+    derived = (_full_name(card), as_dict(card)["company"], t(NO_NAME))
+    return "" if any(_name_words(name) == _name_words(d) for d in derived) else name
+
+
+def _name_words(name: str) -> list[str]:
+    return sorted(re.findall(r"\w+", name.casefold()))
+
+
+def _rename_groups(card, other) -> None:
+    """`item1` connects a line with its label. The same name means something else in another card."""
+    taken = {(z.group or "").lower() for c in (card, other) for lines in c.contents.values() for z in lines}
+    free = (g for n in range(1, 100_000) if (g := f"item{n}") not in taken)
+    new: dict[str, str] = {}
+    for line in (z for lines in other.contents.values() for z in lines if z.group):
+        line.group = new.get(line.group.lower()) or new.setdefault(line.group.lower(), next(free))
+
+
+def _adopt(card, other, line) -> None:
+    """Moves a line from another card, together with its label."""
+    card.contents.setdefault(line.name.lower(), []).append(line)
+    label = _label_line(other, line)
+    if label is not None and label not in card.contents.get("x-ablabel", []):
+        card.contents.setdefault("x-ablabel", []).append(label)
+
+
+def _add_to_list(card, other, line, notes: list[str]) -> None:
+    def key(z):
+        value = _value(z)
+        if z.name == "ADR":
+            return tuple(w.casefold() for w in value.values())
+        return (z.name == "TEL" and number(value)) or value.casefold().rstrip("/")
+
+    prop, value = line.name.lower(), _value(line)
+    if not (any(value.values()) if prop == "adr" else value):
+        return
+    same = next((z for z in card.contents.get(prop, []) if key(z) == key(line)), None)
+    if same is None:
+        _adopt(card, other, line)
+    elif label := _label(other, line):
+        if not _label(card, same):
+            _set_label(card, same, label)
+        elif not _has_label(card, same, label):
+            field = next((f for f, p in LISTS.items() if p == prop), "contact_methods")
+            shown = ", ".join(filter(None, value.values())) if prop == "adr" else _value(same)
+            notes.append(
+                t(
+                    "{field}, {value}: the label “{label}” is dropped",
+                    field=t(FIELD_LABELS[field]),
+                    value=shown.replace("\n", ", "),
+                    label=label,
+                )
+            )
+
+
+def _merge_name(card, other, notes: list[str]) -> None:
+    """First and last names are chosen. This is about titles like "Dr." and names without parts."""
+    if _is_nameless(_display_name(card)) and not _is_nameless(_display_name(other)):
+        (getattr(card, "fn", None) or card.add("fn")).value = _display_name(other)
+    theirs = getattr(getattr(other, "n", None), "value", None)
+    if not hasattr(card, "n"):
+        card.add("n").value = Name()
+    made_from_parts = _full_name(card) == _display_name(card)
+    for part in ("prefix", "suffix"):
+        ours, new = _text(getattr(card.n.value, part)), _text(getattr(theirs, part, ""))
+        if new and not ours:
+            setattr(card.n.value, part, new)
+        elif new and new != ours:
+            notes.append(t("The name “{name}” is dropped", name=new))
+    if made_from_parts and hasattr(card, "fn"):
+        card.fn.value = _full_name(card)
 
 
 def check(field: str, value, multiline: bool = False) -> str:

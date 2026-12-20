@@ -50,6 +50,8 @@ One Python service, one data folder.
 | `schema.py` | The tables, and the numbered steps that bring an older database up to date. |
 | `photo_archive.py` | Keeps every photo in the history only once. |
 | `relationships.py` | Kinds of relationships, their labels, their period, and which ones can't be true together. |
+| `duplicates.py`, `text.py` | Who is probably in the address book twice, comparing names and numbers. |
+| `merging.py` | What becomes of two contacts as one: values, lists, everything that points to them. |
 | `entries.py`, `dates.py` | Kinds of entries described in one place, imprecise dates. |
 | `forms.py`, `photos.py` | Edit form and shrinking uploaded photos. |
 | `i18n.py`, `locales/` | Texts of the interface: English in the code, every other language as one file. |
@@ -95,6 +97,16 @@ Rules:
 - Relationships of deleted contacts are kept, hidden, and are back after restoring.
 - Erasing for good (`ContactService.erase`) is a second step, only for contacts that are already deleted, on the page "History". It removes all versions, extras, entries, relationships and photos, and takes the person out of the moments of others, out of "introduced by" and out of `me`, also inside the history, so that undoing brings nothing back. A change that was only about them disappears. The database is written anew, and the copy from the last update is deleted, because it contains everyone.
 - Erasing also clears what Radicale remembers about deleted files. The devices then compare all contacts once, nothing is lost.
+- Erasing someone who was merged away ends the undoing of that merge. What it changed for the contact that stayed remains in the history as single changes.
+- A changed birthday has to fit parents and children too (12 years, see above), in the browser and over MCP. Devices are never refused.
+- Duplicates (`duplicates.py`): the same name in any order, without case and accents, also the nickname. The same email or mobile number, if the first names don't contradict each other. A landline only together with a first name that fits, because people who live together share it. Never with different birthdays unless name and number agree, never two people with a relationship, and never a pair marked as "not the same person" (table `distinct_pair`). The address doesn't count.
+- The hint is a quiet line: on the page of the contact, and above the list in People and "To complete". Adding someone similar asks first. Over MCP it is refused until the AI says that it is someone else.
+- Merging (`merging.py`): the person chooses where single values differ, the more complete one is preselected. Values that fit are no question (`1980` and `6 May 1980`), a day and a year can be joined, notes and similar texts too. Lists are united, unknown fields of the card are kept. What can't be kept is named before: a second label of the same number, a second value of a field that a card can have only once (like TZ), a name that was only displayed, the relationship between the two, and a period that doesn't fit. A relationship that would contradict another one is reported, and the merge refused.
+- New fields are merged without doing anything, as long as they are in `NO_EXTRAS` or the fields of `vcard.py` and have a label. A test checks that.
+- The UID that stays is the owner's, otherwise the one with more connections, otherwise the older one. The other contact is deleted like any other, so devices see one changed and one deleted card.
+- Circles are renamed, merged and removed for everyone at once in the settings.
+- Several changes that belong together are an action (`ContactService._act`). They share a number in the history (`history.action`), appear there as one line and are undone together. Undoing is the same thing with before and after swapped, so it can be undone too. It is refused if one of the things changed has changed again since, and says which. Something new is no obstacle.
+- An action survives an interruption: the database takes all changes in one transaction, including what the cards are supposed to become. Then the cards are written one by one, the deletion last. Whatever is still open is completed at the next start, or before the next action.
 - What you wrote about someone in texts of others stays, and so do the cards of others, for example a group card from a device that lists its members.
 - Erasing is deliberately not offered to an AI over MCP: it can't be undone, so a person has to do it.
 

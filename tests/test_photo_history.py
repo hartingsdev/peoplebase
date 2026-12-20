@@ -133,11 +133,17 @@ def history(file):
         return db.execute("SELECT * FROM history ORDER BY id DESC").fetchall()
 
 
+def converted(store):
+    """The history without the columns that were added later."""
+    columns = ("id", "time", "actor", "kind", "uid", "before", "after")
+    return [tuple(e[c] for c in columns) for e in store.history("a", 100)]
+
+
 def test_an_old_history_is_converted_and_the_file_gets_smaller(tmp_path, old):
     file, before = old
     size = file.stat().st_size
     store = Store(tmp_path)
-    assert [tuple(e.values()) for e in store.history("a", 100)] == before
+    assert converted(store) == before
     assert file.stat().st_size < size / 10
     assert (tmp_path / "peoplebase.sqlite.v1").stat().st_size == size
     content = file.read_bytes()
@@ -161,7 +167,7 @@ def test_interrupted_converting_loses_nothing(tmp_path, old, monkeypatch):
         with pytest.raises(KeyboardInterrupt):
             Store(tmp_path)
     assert history(file) == before
-    assert [tuple(e.values()) for e in Store(tmp_path).history("a", 100)] == before
+    assert converted(Store(tmp_path)) == before
 
 
 def test_the_file_shrinks_at_the_next_start_if_there_was_no_time_for_it(tmp_path, old, monkeypatch):
@@ -171,5 +177,5 @@ def test_the_file_shrinks_at_the_next_start_if_there_was_no_time_for_it(tmp_path
         m.setattr(schema, "_shrink", lambda db: None)
         Store(tmp_path)
     assert file.stat().st_size >= size
-    assert [tuple(e.values()) for e in Store(tmp_path).history("a", 100)] == before
+    assert converted(Store(tmp_path)) == before
     assert file.stat().st_size < size / 10
