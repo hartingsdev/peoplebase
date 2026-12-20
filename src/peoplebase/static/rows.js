@@ -59,3 +59,9 @@ if (title) {
     title.textContent = name ? title.dataset.title.replace("{name}", name) : title.dataset.untitled;
   });
 }
+
+// Born and died belong together in one card. Its title says so once the person is deceased.
+const lifeDates = document.querySelector("#birthday legend[data-deceased]");
+document.querySelector("input[name=deceased]")?.addEventListener("change", (e) => {
+  lifeDates.textContent = e.target.checked ? lifeDates.dataset.deceased : lifeDates.dataset.alive;
+});

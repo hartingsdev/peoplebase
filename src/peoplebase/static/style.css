@@ -842,3 +842,5 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
   .admin-table td:first-child { grid-column: 1 / -1; }
   .admin-table td[data-label]::before { content: attr(data-label); display: block; color: var(--text-2); font-size: 12.5px; }
 }
+/* Rows of the same kind: the captions above the first one are enough to see, each row keeps them for screen readers. */
+[id^=rows-] > [data-row] ~ [data-row] .caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

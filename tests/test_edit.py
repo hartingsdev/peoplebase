@@ -529,3 +529,28 @@ def test_removing_another_way_to_get_in_touch(browser, service):  # noqa: F811
     browser.locator(".form-header [type=submit]").click()
     expect(browser.locator("#person")).to_be_visible()
     assert service.contact(uid)["contact_methods"] == methods[1:]
+
+
+def test_the_card_of_the_birthday_is_called_dates_of_life_for_someone_deceased(me, browser, service):  # noqa: F811
+    uid = service.create({"first_name": "Opa", "deceased": True}, "Test")
+    assert (
+        '<legend data-alive="Birthday" data-deceased="Dates of life">Dates of life</legend>'
+        in me.get(f"/contacts/{uid}/edit").text
+    )
+    browser.goto("/new")
+    legend = browser.locator("#birthday legend")
+    expect(legend).to_have_text("Birthday")
+    browser.locator("input[name=deceased]").check()
+    expect(legend).to_have_text("Dates of life")
+    browser.locator("input[name=deceased]").uncheck()
+    expect(legend).to_have_text("Birthday")
+
+
+def test_only_the_first_row_has_visible_captions(browser, service):  # noqa: F811
+    phones = [{"value": "1", "label": "Mobile"}, {"value": "2", "label": "Home"}]
+    uid = service.create({"first_name": "Anna", "phones": phones}, "Test")
+    browser.goto(f"/contacts/{uid}/edit")
+    rows = browser.locator("#rows-phone [data-row]")
+    expect(rows.nth(0).get_by_text("Number")).to_be_visible()
+    assert rows.nth(1).get_by_text("Number").bounding_box()["height"] <= 1  # hidden from the eye only
+    expect(rows.nth(1).get_by_role("textbox", name="Number")).to_have_value("2")  # still read out

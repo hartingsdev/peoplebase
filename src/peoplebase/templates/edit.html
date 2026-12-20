@@ -11,7 +11,7 @@
 {% endmacro %}
 
 {% macro type_field(kind, label, list="labels") %}
-  <label class="type">{{ t("Type") }} <input name="{{ kind }}_label" list="{{ list }}" value="{{ label }}" autocomplete="off"></label>
+  <label class="type"><span class="caption">{{ t("Type") }}</span> <input name="{{ kind }}_label" list="{{ list }}" value="{{ label }}" autocomplete="off"></label>
 {% endmacro %}
 
 {% macro remove_button(what) %}
@@ -21,7 +21,7 @@
 {% macro value_row(kind, text, type, z, list="labels") %}
 <div class="row" data-row>
   {{ type_field(kind, z.label, list) }}
-  <label class="value">{{ text }} <input name="{{ kind }}_value" {% if type == "email" %}type="text" inputmode="email" spellcheck="false" autocapitalize="off"{% else %}type="{{ type }}"{% endif %} value="{{ z.value }}" autocomplete="off"></label>
+  <label class="value"><span class="caption">{{ text }}</span> <input name="{{ kind }}_value" {% if type == "email" %}type="text" inputmode="email" spellcheck="false" autocapitalize="off"{% else %}type="{{ type }}"{% endif %} value="{{ z.value }}" autocomplete="off"></label>
   {{ remove_button(text) }}
 </div>
 {% endmacro %}
@@ -120,7 +120,7 @@
   </fieldset>
 
   <fieldset id="birthday">
-    <legend>{{ t("Birthday") }}</legend>
+    <legend data-alive="{{ t("Birthday") }}" data-deceased="{{ t("Dates of life") }}">{{ t("Dates of life") if e.deceased else t("Birthday") }}</legend>
     <p class="where">{{ t("Enter what you know. The year alone, or month and year, is fine too.") }}</p>
     <div class="row birthday">
       <label>{{ t("Day") }} <input name="day" inputmode="numeric" maxlength="2" value="{{ e.day }}" autocomplete="off"></label>

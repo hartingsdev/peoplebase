@@ -697,5 +697,6 @@
   "When the app starts and every night at three": "Beim Start der App und jede Nacht um drei",
   "{n} account failed, see the log": "Bei {n} Konto fehlgeschlagen, siehe Log",
   "{n} accounts failed, see the log": "Bei {n} Konten fehlgeschlagen, siehe Log",
-  "{n} s": "{n} s"
+  "{n} s": "{n} s",
+  "Dates of life": "Lebensdaten"
 }
