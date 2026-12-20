@@ -16,6 +16,8 @@
     button.setAttribute("aria-expanded", isOpen());
     button.setAttribute("aria-label", isOpen() ? button.dataset.fold : button.dataset.unfold);
     button.title = button.getAttribute("aria-label");
+    for (const item of document.querySelectorAll(".sidebar .nav-item"))
+      item.title = isOpen() ? "" : item.querySelector("span").textContent;
   };
   apply();
   isNarrow.addEventListener("change", apply);

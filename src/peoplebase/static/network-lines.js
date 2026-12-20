@@ -400,9 +400,10 @@ function untangle(scene, edges, curves) {
  * within the block.
  * `edges`: [id, id] of the lines between blocks. `rowHeight`: distance between two generations.
  * `previous(id)`: the place [x, y] in the last picture or undefined. Known blocks stay unless moving pays off clearly.
+ * `center`: whose block comes first, so that everyone else gathers around it.
  * Returns a map from id to { x, y }.
  */
-export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous = () => undefined }) {
+export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous = () => undefined, center }) {
   const [stepX, stepY] = [51, rowHeight / 2], stretch = tall ? 0.45 : 1.5;
   const scene = new Scene(), home = new Map(), placed = new Set(), curveOf = new Map();
   const all = blocks.map((b) => {
@@ -591,7 +592,7 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
   const open = [...all], known = (b) => b.people.some((p) => previous(p.id));
   const weight = (b) => (b.people.length > 3 ? 1000 * b.people.length : 0) + 10 * contacts(b).length + b.people.length + 0.1 * b.edges.length;
   while (open.length) {
-    const weights = new Map(open.map((b) => [b, weight(b) + (known(b) ? 1e7 : 0)]));
+    const weights = new Map(open.map((b) => [b, weight(b) + (known(b) ? 1e7 : 0) + (home.get(center) === b ? 1e9 : 0)]));
     open.sort((a, b) => weights.get(b) - weights.get(a) || a.first - b.first);
     const block = open.shift();
     let spot = null;

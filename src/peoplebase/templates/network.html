@@ -24,7 +24,7 @@
     </div>
   </div>
 
-  {% if not network.edges %}<div class="empty-state network-empty" id="network-empty">{{ ic("network") }}<p>{{ t("Nobody is connected yet. Pick a person and say who belongs to them.") }}</p></div>{% endif %}
+  {% if not network.edges and not network.nodes|selectattr("me")|list %}<div class="empty-state network-empty" id="network-empty">{{ ic("network") }}<p>{{ t("Nobody is connected yet. Pick a person and say who belongs to them.") }}</p></div>{% endif %}
 
   <section class="network-list" id="network-list" aria-label="{{ t("The network as a list") }}">
     <ul>
@@ -49,6 +49,7 @@
       <ul>{% for p in alone %}<li><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p) }}<span>{{ p.name }}</span></a></li>{% endfor %}</ul></div>
     </details>
     {% endif %}
+    {% if not network.nodes|selectattr("me")|list %}<a class="network-button" id="network-add-me" href="/settings#you">{{ ic("plus") }}{{ t("Add yourself") }}</a>{% endif %}
   </div>
 
   <aside class="network-person glass" id="network-person"{% if not k %} hidden{% endif %}>

@@ -7,9 +7,11 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from . import i18n
 
+TIMEZONE = ZoneInfo("Europe/Berlin")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS access_key (
     id INTEGER PRIMARY KEY,
@@ -72,7 +74,11 @@ def now() -> str:
 
 
 def _days_from_now(days: int | None) -> str | None:
-    return days and (datetime.now(UTC) + timedelta(days=days)).isoformat(timespec="seconds")
+    """The end of the day in so many days, so that access never stops in the middle of one."""
+    if not days:
+        return None
+    end = (datetime.now(TIMEZONE) + timedelta(days=days)).replace(hour=23, minute=59, second=59)
+    return end.astimezone(UTC).isoformat(timespec="seconds")
 
 
 def _hash(secret: str) -> str:
@@ -136,6 +142,16 @@ class Store:
         with self.db() as db:
             db.execute("INSERT OR REPLACE INTO setting VALUES ('language', ?)", (code,))
         i18n.select_language(code)
+
+    def me(self) -> str:
+        """The UID of the contact that is the owner, or nothing."""
+        with self.db() as db:
+            row = db.execute("SELECT value FROM setting WHERE name = 'me'").fetchone()
+            return row["value"] if row else ""
+
+    def set_me(self, uid: str) -> None:
+        with self.db() as db:
+            db.execute("INSERT OR REPLACE INTO setting VALUES ('me', ?)", (uid,))
 
     # --- Keys ---
 

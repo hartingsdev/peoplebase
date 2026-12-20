@@ -14,6 +14,7 @@
   </div>
   <div class="results" id="results">
     <p class="visually-hidden" role="status">{{ t("{n} found", n=w.count) }}</p>
+    {% if w.add_me %}<a class="add-me" href="/settings#you">{{ ic("plus") }}{{ t("Add yourself") }}</a>{% endif %}
     {% for letter, group in w.groups %}
     {% if letter %}<h2>{{ letter }}</h2>{% endif %}
     <ul>

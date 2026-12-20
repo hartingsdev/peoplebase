@@ -433,9 +433,10 @@ function headingOf(people, positions, tall) {
 /**
  * The whole network. `nodes` need a `slug`, `edges` need `a`, `b` (indexes) and `kind`.
  * `previous` maps slugs to their place [x, y] in the last picture, so that a new relationship doesn't upset it.
- * People without a relationship get `{x: 0, y: 0}` and belong to no group.
+ * `center` is the index of the person everything is arranged around, they end up at 0, 0.
+ * Others without a relationship get `{x: 0, y: 0}` and belong to no group.
  */
-export function arrange(nodes, edges, { tall = false, previous = {} } = {}) {
+export function arrange(nodes, edges, { tall = false, previous = {}, center = -1 } = {}) {
   // Calculated in the order of the slugs, so that a new name doesn't move anything.
   const order = nodes.map((_, i) => i).sort((a, b) => (nodes[a].slug < nodes[b].slug ? -1 : 1));
   const placeOf = [];
@@ -447,7 +448,8 @@ export function arrange(nodes, edges, { tall = false, previous = {} } = {}) {
   const n = nodes.length;
   const v = kinship(n, ks), levels = computeGenerations(n, ks), gen = levels.map(([, h]) => h);
 
-  const involved = [...new Set(ks.flatMap((k) => [k.a, k.b]))].sort(byNumber);
+  const middle = placeOf[center]; // undefined without one
+  const involved = [...new Set([...ks.flatMap((k) => [k.a, k.b]), ...(middle === undefined ? [] : [middle])])].sort(byNumber);
   const clans = new Map();
   for (const i of involved) clans.set(levels[i][0], [...(clans.get(levels[i][0]) ?? []), i]);
   const old = (i) => previous[nodes[order[i]].slug];
@@ -461,8 +463,9 @@ export function arrange(nodes, edges, { tall = false, previous = {} } = {}) {
       continue;
     }
     const tree = familyTree(people, gen, ks, v, (i) => side(nodes[order[i]].slug), (i) => old(i)?.[0]);
-    const heights = people.map((i) => gen[i]), center = Math.round(Math.max(...heights) + Math.min(...heights)) / 2;
-    const standing = new Map(people.map((i) => [i, { x: tree.x.get(i), y: (Math.ceil(center) - gen[i]) * row }])), plain = Object.fromEntries(standing);
+    const heights = people.map((i) => gen[i]), rowCenter = Math.round(Math.max(...heights) + Math.min(...heights)) / 2;
+    const own = people.includes(middle) ? { x: tree.x.get(middle), y: gen[middle] } : { x: 0, y: Math.ceil(rowCenter) };
+    const standing = new Map(people.map((i) => [i, { x: tree.x.get(i) - own.x, y: (own.y - gen[i]) * row }])), plain = Object.fromEntries(standing);
     const { strokes } = drawTree(plain, levels, ks.filter((k) => standing.has(k.a) && standing.has(k.b)), tree.families, v, tall);
     blocks.push({ positions: standing, strokes, sign: headingOf(people, plain, tall), family: true, group: 0, first });
     families.push(...tree.families);
@@ -470,12 +473,13 @@ export function arrange(nodes, edges, { tall = false, previous = {} } = {}) {
   const name = (i) => nodes[order[i]].short;
   const placed = placeBlocks({
     blocks: blocks.map((b) => ({ people: [...b.positions].map(([id, o]) => ({ id, ...o, name: name(id) })), strokes: b.strokes ?? [], sign: b.sign, family: b.family, group: b.group, first: b.first })),
-    edges: ks.map((k) => [k.a, k.b]), rowHeight: row, tall, previous: old,
+    edges: ks.map((k) => [k.a, k.b]), rowHeight: row, tall, previous: old, center: middle,
   });
   const positions = Array.from({ length: n }, (_, i) => placed.get(i) ?? { x: 0, y: 0 });
   const xs = involved.map((i) => positions[i].x), ys = involved.map((i) => positions[i].y);
   const mx = involved.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0, my = involved.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
-  for (const i of involved) positions[i] = { x: rounded(positions[i].x - mx), y: rounded(positions[i].y - my) };
+  const origin = middle === undefined ? { x: mx, y: my } : positions[middle];
+  for (const i of involved) positions[i] = { x: rounded(positions[i].x - origin.x), y: rounded(positions[i].y - origin.y) };
   const { lines, segments, strokes, open } = drawTree(positions, levels, ks, families, v, tall);
   const curves = routeLines({
     points: positions, names: positions.map((_, i) => name(i)), edges: open.map((k) => [k.a, k.b]), obstacles: strokes,

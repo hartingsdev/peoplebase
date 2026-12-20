@@ -18,17 +18,17 @@
 <body class="{% block body_class %}{% endblock %}" data-no-connection="{{ t("No connection. What you typed is still here.") }}">
 <a class="skip-link" href="#content">{{ t("Skip to content") }}</a>
 {% block navigation %}
-{% macro nav_item(path, icon, text, active, count=0, new=False, hint="") %}
-<a class="nav-item" href="{{ path }}"{% if active %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ text }}</span>{% if count %}<b{% if new %} class="new"{% endif %}{% if hint %} title="{{ hint }}"{% endif %}>{{ count }}</b>{% endif %}</a>
+{% macro nav_item(path, icon, text, active, count=0, new=False, hint="", tab="") %}
+<a class="nav-item"{% if tab %} data-tab="{{ tab }}"{% endif %} href="{{ path }}"{% if active %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ text }}</span>{% if count %}<b{% if new %} class="new"{% endif %}{% if hint %} title="{{ hint }}"{% endif %}>{{ count }}</b>{% endif %}</a>
 {% endmacro %}
 {% set view = w.view if w is defined else "" %}{% set current_circle = w.circle if w is defined else "" %}
 <nav class="sidebar" aria-label="{{ t("Main menu") }}">
-  <div class="menu-head"><a class="brand" href="/" aria-label="Peoplebase"><img src="/static/logo.svg" alt="" width="26" height="26"><span>Peoplebase</span></a>
-    <button type="button" id="menu-toggle" data-fold="{{ t("Fold the menu") }}" data-unfold="{{ t("Unfold the menu") }}" hidden>{{ ic("sidebar") }}</button></div>
+  <div class="menu-head"><button type="button" id="menu-toggle" data-fold="{{ t("Fold the menu") }}" data-unfold="{{ t("Unfold the menu") }}" hidden>{{ ic("sidebar") }}</button>
+    <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="26" height="26"><span>Peoplebase</span></a></div>
   <div class="primary-nav">
-    {{ nav_item("/", "home", t("Today"), section == "today") }}
-    {{ nav_item("/people", "people", t("People"), section == "people" and not view and not current_circle, sidebar.everyone) }}
-    {{ nav_item("/network", "network", t("Network"), section == "network") }}
+    {{ nav_item("/", "home", t("Home|page"), section == "today") }}
+    {{ nav_item("/people", "people", t("People"), section == "people" and not view and not current_circle, sidebar.everyone, tab="people") }}
+    {{ nav_item("/network", "network", t("Network"), section == "network", tab="network") }}
   </div>
   <div class="more-nav">
     {{ nav_item("/people?view=to-complete", "inbox", t("To complete"), view == "to-complete", sidebar.incomplete, True) }}

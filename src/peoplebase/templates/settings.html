@@ -7,7 +7,8 @@
 <div><dt>{{ name }}</dt><dd><code>{{ content }}</code><button type="button" class="secondary" data-copy data-copied="{{ t("Copied") }}" hidden>{{ t("Copy") }}</button></dd></div>
 {% endmacro %}
 {% macro validity(current=None) %}
-<label>{{ t("Valid for") }} <select name="valid_days"><option value="">{{ t("No end") }}</option>{% for days, name in periods.items() %}<option value="{{ days }}"{% if days == current %} selected{% endif %}>{{ t(name) }}</option>{% endfor %}</select></label>
+<label>{{ t("Valid for") }} <select name="valid_days"><option value="">{{ t("No end") }}</option>{% for days, name in periods.items() %}<option value="{{ days }}"{% if days == current %} selected{% endif %}>{{ t(name) }}</option>{% endfor %}<option value="until"{% if current and current not in periods %} selected{% endif %}>{{ t("Until a certain day") }}</option></select>
+<input type="date" name="valid_until" min="{{ tomorrow }}" aria-label="{{ t("Until a certain day") }}"{% if current and current not in periods %} value="{{ tomorrow|plus_days(current - 1) }}"{% endif %}></label>
 {% endmacro %}
 {% set kinds = {"dav": t("App password"), "api": t("API key, read and edit"), "api-read": t("API key, read only")} %}
 {% block content %}
@@ -29,6 +30,16 @@
   </div>
   {% endif %}
 </header>
+
+<section aria-labelledby="you">
+  <div><h2 id="you">{{ t("You") }}</h2>
+    <p>{{ t("Which contact is you? You are at the centre of the network then, and an AI knows who “my brother” is.") }}</p></div>
+  <form class="card padded bar" method="post" action="/settings/you">
+    <select name="uid" aria-label="{{ t("You") }}"><option value="">{{ t("nobody") }}</option>{% for p in contacts %}<option value="{{ p.uid }}"{% if p.me %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
+    <button class="secondary">{{ t("Save") }}</button>
+    {% if not contacts|selectattr("me")|list %}<a class="add-link" href="/new?me=yes">{{ ic("plus") }}{{ t("Add yourself as a new contact") }}</a>{% endif %}
+  </form>
+</section>
 
 <section aria-labelledby="devices">
   <div><h2 id="devices">{{ t("Devices and apps") }}</h2>
@@ -64,8 +75,11 @@
         <label>{{ t("Name") }} <input name="name" required maxlength="60" placeholder="{{ t("for example My phone") }}" autocomplete="off"></label>
         <fieldset class="options"><legend>{{ t("What for") }}</legend>
           <label><input type="radio" name="kind" value="dav" checked><span><strong>{{ t("Phone or computer") }}</strong><small>{{ t("Syncs contacts and birthdays with an app password (CardDAV and CalDAV)") }}</small></span></label>
-          <label><input type="radio" name="kind" value="api"><span><strong>{{ t("Agent or script, read and edit") }}</strong><small>{{ t("API key that can also change and delete") }}</small></span></label>
-          <label><input type="radio" name="kind" value="api-read"><span><strong>{{ t("Agent or script, read only") }}</strong><small>{{ t("API key that can only look things up") }}</small></span></label>
+          <div><label><input type="radio" name="kind" value="api"><span><strong>{{ t("Agent or script") }}</strong><small>{{ t("Gets an API key, for everything that can’t sign in with your account") }}</small></span></label>
+            <div class="may" role="group" aria-label="{{ t("What it may do") }}">
+              <label><input type="radio" name="may" value="read" checked><span>{{ t("Only read") }}</span></label>
+              <label><input type="radio" name="may" value="edit"><span>{{ t("Read, change and delete") }}</span></label>
+            </div></div>
         </fieldset>
         {{ validity() }}
         <button class="button">{{ t("Create access") }}</button>
@@ -81,7 +95,7 @@
     <ol class="steps">
       <li>{{ t("In the agent, add a connector with this address (often called an MCP server):") }}
         <dl>{{ value(t("Address"), origin ~ "/mcp") }}</dl></li>
-      <li>{{ t("Sign in with your own account when it asks you to. No key needed.") }}</li>
+      <li>{{ t("Sign in with your own account when it asks you to. That is safer than a key: nothing has to be copied, and each access only lasts for minutes before it is renewed.") }}</li>
     </ol>
     <p>{{ t("If an agent can’t sign in like that, add it above and give it the API key.") }}</p>
   </div>

@@ -4,7 +4,7 @@ from itertools import zip_longest
 
 from .dates import format_date
 from .entries import KINDS
-from .i18n import t
+from .i18n import in_all_languages, t
 from .vcard import InvalidInput
 
 TEXT_FIELDS = (
@@ -22,6 +22,9 @@ TEXT_FIELDS = (
     "gender",
 )
 DATE_FIELDS = ("met_on", "death_date")
+# The website of the company is one of the contact methods. The form shows it next to the company and
+# remembers its label and place, so that saving without a change changes nothing.
+WORK_URL = ("work_url", "work_url_label", "work_url_position")
 ADDRESS_FIELDS = ("street", "extra", "po_box", "postal_code", "city", "region", "country", "label")
 
 
@@ -30,7 +33,11 @@ def from_contact(k: dict) -> dict:
     year, month, day = "", "", ""
     if k["birthday"]:
         year, month, day = k["birthday"][:-6].strip("-"), k["birthday"][-5:-3], k["birthday"][-2:]
+    methods = list(k["contact_methods"])
+    work = next((n for n, m in enumerate(methods) if _is_work_url(m)), None)
+    url = methods.pop(work) if work is not None else {"value": "", "label": ""}
     return {
+        **dict(zip(WORK_URL, (url["value"], url["label"], "" if work is None else str(work)), strict=True)),
         **{f: k[f] for f in TEXT_FIELDS},
         **{f: format_date(k[f]) for f in DATE_FIELDS},
         "day": day.lstrip("0"),
@@ -41,8 +48,12 @@ def from_contact(k: dict) -> dict:
         "emails": k["emails"],
         "addresses": k["addresses"],
         "circles": k["circles"],
-        "contact_methods": k["contact_methods"],
+        "contact_methods": methods,
     }
+
+
+def _is_work_url(method: dict) -> bool:
+    return method["value"].startswith(("https://", "http://")) and method["label"] in in_all_languages("Work")
 
 
 EMPTY = from_contact(
@@ -66,9 +77,10 @@ def from_form(f) -> dict:
     return {
         **{
             x: f.get(x, "").replace("\r\n", "\n").strip()
-            for x in (*TEXT_FIELDS, *DATE_FIELDS, "day", "month", "year")
+            for x in (*TEXT_FIELDS, *DATE_FIELDS, *WORK_URL, "day", "month", "year")
         },
-        "deceased": f.get("deceased") == "yes",
+        # The form only shows the date of death if this is ticked.
+        **({"deceased": True} if f.get("deceased") == "yes" else {"deceased": False, "death_date": ""}),
         "phones": rows("phone", ("value", "label")),
         "emails": rows("email", ("value", "label")),
         "addresses": addresses,
@@ -79,7 +91,13 @@ def from_form(f) -> dict:
 
 def fields(entered: dict) -> dict:
     """The input as fields for the service."""
-    rest = {f: w for f, w in entered.items() if f not in ("day", "month", "year")}
+    rest = {f: w for f, w in entered.items() if f not in ("day", "month", "year", *WORK_URL)}
+    if entered["work_url"]:
+        position = entered["work_url_position"]
+        methods = list(entered["contact_methods"])
+        at = int(position) if position.isdecimal() else len(methods)
+        methods.insert(at, {"value": entered["work_url"], "label": entered["work_url_label"] or t("Work")})
+        rest["contact_methods"] = methods
     return {**rest, "birthday": _birthday(entered["day"], entered["month"], entered["year"])}
 
 

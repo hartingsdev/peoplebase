@@ -216,3 +216,81 @@ def test_more_rows_in_the_browser(server, anna, service):
         browser.close()
     assert errors == []
     assert [t["value"] for t in service.contact("a1")["phones"]] == ["+49 222", "+49 444"]
+
+
+# --- What is where in the form ---
+
+
+def test_often_used_fields_come_first_and_rare_ones_are_folded(server, service):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        page = p.chromium.launch().new_page(base_url=server)
+        page.goto("/login")
+        page.goto("/new")
+        seen = page.locator("form legend, form .fold > summary").all_text_contents()
+        assert seen == [
+            *("Name", "Circles", "Phone", "Email", "Birthday", "Address", "How you met", "Note"),
+            *("Work", "Other ways to get in touch", "Food, deceased"),
+        ]
+        assert page.locator("[name=gender]").is_visible() and not page.locator("[name=job]").is_visible()
+        # The type comes before the value, and a first number is usually a mobile one.
+        row = page.locator("#rows-phone .row")
+        assert row.locator("input").evaluate_all("es => es.map(e => e.name)") == [
+            "phone_label",
+            "phone_value",
+        ]
+        assert row.locator("[name=phone_label]").input_value() == "Mobile"
+        # The date of death only shows up once it is needed.
+        page.goto("/new#personal")
+        assert not page.locator("[name=death_date]").is_visible()
+        page.locator("[name=deceased]").check()
+        assert page.locator("[name=death_date]").is_visible()
+        uid = service.create({"first_name": "Job", "job": "Carpenter"}, "Test")
+        page.goto(f"/contacts/{uid}/edit")
+        assert page.locator("[name=job]").is_visible()
+
+
+def test_website_of_the_company(me, anna, service):
+    others = [{"value": "https://a.example", "label": ""}, {"value": "@a", "label": "Signal"}]
+    service.update("a1", {"contact_methods": others}, None, "Test")
+    path = anna + "/edit"
+    me.post(path, data=read_form(me.get(path).text) | {"work_url": "firm.example"})
+    added = {"value": "https://firm.example", "label": "Work"}
+    # Websites come before messengers on the card.
+    assert service.contact("a1")["contact_methods"] == [others[0], added, others[1]]
+    service.update("a1", {"contact_methods": [others[0], added, others[1]]}, None, "Test")
+    before = len(service.history())
+    f = read_form(me.get(path).text)
+    me.post(path, data=f)
+    assert len(service.history()) == before
+    me.post(path, data=f | {"work_url": ""})
+    assert service.contact("a1")["contact_methods"] == others
+
+
+def test_no_longer_deceased_also_clears_the_date(me, anna, service):
+    service.update("a1", {"death_date": "2020"}, None, "Test")
+    path = anna + "/edit"
+    f = read_form(me.get(path).text)
+    f.pop("deceased")
+    me.post(path, data=f)
+    k = service.contact("a1")
+    assert (k["deceased"], k["death_date"]) == (False, "")
+
+
+@pytest.mark.parametrize("width", [390, 1200])
+def test_address_fields_stand_in_reading_order(server, width):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        page = p.chromium.launch().new_page(base_url=server, viewport={"width": width, "height": 900})
+        page.goto("/login")
+        page.goto("/new")
+        boxes = [
+            page.locator(f"#rows-address [name=address_{part}]").bounding_box()
+            for part in ("label", "street", "postal_code", "city", "country")
+        ]
+        rows = [(round(b["y"] / 10), b["x"]) for b in boxes]
+        assert rows == sorted(rows)
+        assert all(b["width"] >= 60 for b in boxes)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

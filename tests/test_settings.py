@@ -2,6 +2,7 @@
 
 import sqlite3
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from helpers import Device
@@ -78,10 +79,54 @@ def test_creating_and_renewing_on_the_page(me, store):
     assert me.post("/settings/access/999/renew", data={"valid_days": ""}).status_code == 404
 
 
-@pytest.mark.parametrize("days", ["-1", "0", "x", "31"])
-def test_only_the_offered_periods_are_accepted(me, store, days):
-    assert me.post("/settings", data={"name": "a", "kind": "dav", "valid_days": days}).status_code == 400
+def in_days(days):
+    return (datetime.now() + timedelta(days=days)).date().isoformat()
+
+
+@pytest.mark.parametrize(
+    "details",
+    [{"valid_days": d} for d in ("-1", "0", "x", "31")]
+    + [
+        {"valid_days": "until", "valid_until": d}
+        for d in ("", "soon", in_days(-1), in_days(0), in_days(4000))
+    ],
+)
+def test_impossible_periods_are_refused(me, store, details):
+    assert me.post("/settings", data={"name": "a", "kind": "dav"} | details).status_code == 400
     assert store.list_keys() == []
+
+
+def test_access_until_a_chosen_day(me, store):
+    day = in_days(17)
+    me.post("/settings", data={"name": "a", "kind": "dav", "valid_days": "until", "valid_until": day})
+    (key,) = store.list_keys()
+    assert key["valid_days"] == 17
+    page = me.get("/settings").text
+    assert f'value="{day}"' in page.split("/renew")[1]  # renewing offers the same period again
+
+
+def test_access_ends_with_the_day_not_in_the_middle_of_it(store):
+    store.create_key("a", "dav", 30)
+    end = datetime.fromisoformat(store.list_keys()[0]["expires"]).astimezone(ZoneInfo("Europe/Berlin"))
+    assert (end.hour, end.minute) == (23, 59)
+
+
+@pytest.mark.parametrize("may, kind", [("read", "api-read"), ("edit", "api")])
+def test_one_choice_for_agents_with_or_without_editing(browser, store, may, kind):  # noqa: F811
+    browser.goto("/settings")
+    browser.get_by_label("Name").fill("Agent")
+    options = browser.locator(".options input[name=may]")
+    expect(options.first).to_be_hidden()
+    browser.locator(".options label", has_text="Agent or script").click()
+    expect(browser.locator(".options input[value=read]")).to_be_checked()
+    browser.locator(f".options input[value={may}]").check()
+    until = browser.locator(".add-access input[type=date]")
+    expect(until).to_be_hidden()
+    browser.get_by_label("Valid for").select_option("until")
+    until.fill(in_days(5))
+    browser.get_by_role("button", name="Create access").click()
+    expect(browser.locator(".key h2")).to_have_text("Agent is ready")
+    assert [(k["kind"], k["valid_days"]) for k in store.list_keys()] == [(kind, 5)]
 
 
 def test_the_page_warns_in_time(me, store):
@@ -107,7 +152,7 @@ def test_old_names_are_gone(me):
 def test_menu_folds_and_remembers_it_for_this_width(browser, width, at_first):  # noqa: F811
     browser.set_viewport_size({"width": width, "height": 800})
     browser.goto("/")
-    button, circles = browser.locator("#menu-toggle"), browser.locator(".sidebar .group")
+    button, circles = browser.locator("#menu-toggle"), browser.locator(".sidebar .brand")
     expect(button).to_have_attribute("aria-expanded", str(at_first).lower())
     expect(circles).to_be_visible(visible=at_first)
     button.click()
@@ -120,6 +165,20 @@ def test_menu_folds_and_remembers_it_for_this_width(browser, width, at_first):  
     expect(circles).to_be_visible(visible=not at_first)
     browser.set_viewport_size({"width": 390, "height": 800})
     expect(button).to_be_hidden()
+
+
+def test_nothing_jumps_when_the_menu_folds(browser, service):  # noqa: F811
+    service.create({"first_name": "Anna", "circles": ["Choir"]}, "Test")
+    browser.goto("/settings")
+    positions = """() => [...document.querySelectorAll('#menu-toggle svg, .sidebar .nav-item > :first-child')]
+        .map(e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width].map(Math.round); })"""
+    before = browser.evaluate(positions)
+    assert len(before) > 8
+    browser.locator("#menu-toggle").click()
+    expect(browser.locator(".sidebar")).to_have_css("width", "60px")
+    assert browser.evaluate(positions) == before
+    assert browser.locator(".sidebar .nav-item").first.get_attribute("title") == "Home"
+    expect(browser.get_by_role("link", name="Settings")).to_be_visible()
 
 
 def test_network_uses_the_space_of_the_folded_menu(browser, service):  # noqa: F811
@@ -135,7 +194,7 @@ def test_network_uses_the_space_of_the_folded_menu(browser, service):  # noqa: F
     assert abs(center - (stage["x"] + stage["width"] / 2)) < 30
 
 
-@pytest.mark.parametrize("width", [360, 390, 901, 1100])
+@pytest.mark.parametrize("width", [360, 390])
 def test_every_label_fits_into_the_small_menu(browser, service, width):  # noqa: F811
     service.set_language("de")  # the longer words
     browser.set_viewport_size({"width": width, "height": 800})

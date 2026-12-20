@@ -39,11 +39,13 @@ function savedLayout() {
   try { return JSON.parse(localStorage.getItem(storageKey())) ?? {}; } catch { return {}; }
 }
 function layOut() {
-  layout = arrange(data.nodes, data.edges, { tall: narrow.matches, previous: savedLayout() });
+  layout = arrange(data.nodes, data.edges, { tall: narrow.matches, previous: savedLayout(), center: me() });
   const places = data.nodes.map((k, i) => [k.slug, [layout.positions[i].x, layout.positions[i].y]]).filter((_, i) => isConnected(i));
   try { localStorage.setItem(storageKey(), JSON.stringify(Object.fromEntries(places))); } catch { /* then it isn't remembered */ }
 }
-const isConnected = (i) => data.edges.some((k) => k.a === i || k.b === i);
+/** The owner, who is in the picture even without any connection. */
+const me = () => data.nodes.findIndex((k) => k.me);
+const isConnected = (i) => data.nodes[i].me || data.edges.some((k) => k.a === i || k.b === i);
 
 // --- Drawing ---
 
@@ -104,7 +106,7 @@ function buildNodes() {
   const earlier = new Map(nodes.map((k) => [k.slug, k.now]));
   nodes = data.nodes.map((k, i) => {
     const caption = el("g", { class: "caption" }, el("text", { class: "name" }), el("text", { class: "role" }));
-    const e = el("a", { href: k.path, class: `node ${k.color}`, tabindex: -1, draggable: "false" },
+    const e = el("a", { href: k.path, class: `node ${k.color}${k.me ? " me" : ""}`, tabindex: -1, draggable: "false" },
       el("title"), el("circle", { r: R + 12, class: "hit-area" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "disc" }),
       el("text", { class: "initials", y: 1 }, k.initials));
     if (k.photo) e.append(el("image", { href: `${k.path}/photo`, x: -R, y: -R, width: 2 * R, height: 2 * R, preserveAspectRatio: "xMidYMid slice" }));
@@ -147,7 +149,7 @@ function updateLabels(force = false) {
   size = textScale;
   for (const k of nodes) {
     const [name, role] = k.caption.children, center = k.large ? 1.3 : 1;
-    name.textContent = shorten(k.short, (k.width * center) / textScale);
+    name.textContent = shorten(k.me ? data.texts.you : k.short, (k.width * center) / textScale);
     role.textContent = k.role && shorten(k.role, (k.width * 1.4) / textScale, "600 12px Inter, sans-serif");
     k.factor = circle;
     const gap = R * circle;
@@ -228,17 +230,30 @@ function freeArea() {
 }
 const COLLAPSED_HEIGHT = 196; // Height of the collapsed person view on a phone, same as in style.css
 
-function fitToView(positions, maxScale) {
+/** `even`: how far the shorter side of the owner is stretched towards the longer one, 1 puts them in the middle. */
+function fitToView(positions, maxScale, even) {
+  const owner = me(), whole = state.kind === "all" || state.kind === "choose";
+  if (even === undefined && whole && owner >= 0) {
+    // In the middle if possible, but not at the price of a tiny picture.
+    const plain = fitToView(positions, maxScale, 0);
+    return [1, 0.75, 0.5].map((share) => fitToView(positions, maxScale, share)).find((v) => v.s > 0.62 * plain.s) ?? plain;
+  }
   const f = freeArea();
   if (!positions.length) return { x: f.x + f.w / 2, y: f.y + f.h / 2, s: 1 };
   const xs = positions.map((o) => o.x), ys = positions.map((o) => o.y);
-  const [l, r] = [Math.min(...xs) - 58, Math.max(...xs) + 58];
+  const [l, r] = balanced(Math.min(...xs) - 58, Math.max(...xs) + 58, "x");
   let o, u, s = 1;
+  function balanced(from, to, axis) {
+    if (!even) return [from, to];
+    const c = layout.positions[owner][axis], longer = Math.max(c - from, to - c) * even;
+    return [Math.min(from, c - longer), Math.max(to, c + longer)];
+  }
   // The text grows while zooming out and then needs more room above and below.
   for (let n = 0; n < 4; n++) {
     const circle = R * circleScaleFor(s), textScale = textScaleFor(s), person = state.kind === "person";
     o = Math.min(...ys) - (person ? circle + 12 + 30 * textScale : 66 + 14 * textScale);
     u = Math.max(...ys) + Math.max(person ? 0 : 78, circle + 12 + (person ? 30 : 16) * textScale);
+    [o, u] = balanced(o, u, "y");
     s = clamp(Math.min(f.w / (r - l), f.h / (u - o)), 0.12, maxScale);
   }
   return { s, x: f.x + f.w / 2 - ((l + r) / 2) * s, y: f.y + f.h / 2 - ((o + u) / 2) * s };
@@ -392,6 +407,7 @@ async function go(next, { instant = false, pushHistory = true } = {}) {
   showList(false);
   clearSearch();
   if (kind !== "choose" && pushHistory) history.pushState(null, "", urlFor(next));
+  if (kind !== "choose") rememberPerson(kind === "all" ? null : nodes[i].slug);
   document.body.classList.toggle("with-person", kind === "person" || kind === "pair");
   panel.classList.remove("open");
   updateGrip();

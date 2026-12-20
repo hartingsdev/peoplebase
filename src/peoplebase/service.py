@@ -23,6 +23,8 @@ from .vcard import FIELD_LABELS, InvalidInput
 # A contact with one of these doesn't need completing any more.
 COMPLETE_IF_ANY = ("how_met", "met_on", "met_place", "met_through", "deceased", "skipped")
 COMMON_CIRCLES = (q("Family"), q("Friends"), q("Work"))
+# Offered in the form as well, but not shown anywhere before somebody is in them.
+MORE_CIRCLES = (q("School"), q("University"), q("Neighbours"), q("Club"))
 # All other names in the history were chosen by the user.
 ACTORS = {BROWSER: q("Browser"), AI: q("AI (OAuth)")}
 
@@ -53,6 +55,7 @@ class ContactService:
     def _everyone(self) -> dict[str, dict]:
         """All contacts with their extras, plus ETag and vCard for internal use."""
         extras, cards, language = self.store.extras(), self.dav.cards(), current()
+        me = self.store.me()
         parsed = {
             (uid, etag, language): self._parsed.get((uid, etag, language)) or vcard.as_dict_safe(text, uid)
             for uid, (_, etag, text) in cards.items()
@@ -72,6 +75,7 @@ class ContactService:
                 **parsed[uid, etag, language],
                 **extra,
                 "entries": {kind: entry_types.ordered(kind, e) for kind, e in entries[uid].items()},
+                "me": uid == me,
                 "version": version,
                 "_etag": etag,
                 "_text": text,
@@ -165,6 +169,11 @@ class ContactService:
         custom = sorted(counts.keys() - set(common), key=searchable)
         return [(name, counts[name]) for name in (*common, *custom)]
 
+    def circle_suggestions(self) -> list[str]:
+        """All circles and a few more that many people need."""
+        names = [name for name, _ in self.circles()]
+        return names + [t(c) for c in MORE_CIRCLES if not set(in_all_languages(c)) & set(names)]
+
     def _connected(self, everyone: dict) -> list[dict]:
         return [b for b in self.store.relationships() if b["a"] in everyone and b["b"] in everyone]
 
@@ -176,7 +185,7 @@ class ContactService:
         incomplete = [
             {**self._public(k), **since, "by": _actor_name(since["by"])}
             for uid, k in everyone.items()
-            if not (any(k[f] for f in COMPLETE_IF_ANY) or uid in connected)
+            if not (any(k[f] for f in COMPLETE_IF_ANY) or uid in connected or k["me"])
             for since in [created.get(uid, unknown)]
         ]
         return sorted(incomplete, key=lambda k: -k["number"])
@@ -198,7 +207,9 @@ class ContactService:
             }
             for b in self._connected(everyone)
         ]
-        connected = {uid for k in edges for uid in (k["a"], k["b"])}
+        connected = {uid for k in edges for uid in (k["a"], k["b"])} | {
+            u for u in everyone if everyone[u]["me"]
+        }
         ordered = sorted(everyone.values(), key=lambda k: searchable(k["name"]))
         return {
             "people": [self._public(k) for k in ordered if k["uid"] in connected],
@@ -366,6 +377,14 @@ class ContactService:
             if b["id"] == number:
                 return self.store.remove_relationship(b["a"], b["kind"], b["b"], actor)
         raise NotFound(t("That relationship doesn’t exist."))
+
+    # --- Yourself ---
+
+    def set_me(self, uid: str | None) -> None:
+        """Says which contact is the owner. Only one can be."""
+        if uid and uid not in self.dav.cards():
+            raise NotFound(t("That contact doesn’t exist."))
+        self.store.set_me(uid or "")
 
     # --- Language ---
 

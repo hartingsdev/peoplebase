@@ -18,6 +18,7 @@
           <button class="secondary">{{ t("Upload") }}</button>
         </form>
         {% if k.photo %}<form method="post" action="{{ path }}/photo"><button class="row" name="remove" value="yes">{{ t("Remove photo") }}</button></form>{% endif %}
+        <form method="post" action="/settings/you"><button class="row" name="uid" value="{{ "" if k.me else k.uid }}">{{ t("This isn’t me") if k.me else t("This is me") }}</button></form>
         <details class="delete">
           <summary class="row destructive">{{ t("Delete contact") }}</summary>
           <form method="post" action="{{ path }}/delete">
@@ -33,7 +34,7 @@
   <header>
     {{ avatar(k, "xl") }}
     <div>
-      <h1>{{ k.name }}{{ cross(k) }}</h1>
+      <h1>{{ k.name }}{{ cross(k) }}{% if k.me %} <span class="you">{{ t("You") }}</span>{% endif %}</h1>
       {% set job = [k.job, k.company]|select|join(", ") %}
       {% if k.nickname or job %}<p>{% if k.nickname %}{{ t("“{name}”", name=k.nickname) }}{% if job %}, {% endif %}{% endif %}{{ job }}</p>{% endif %}
       {% if k.circles %}<p class="tags">{% for name in k.circles %}<a href="/people?{{ {"circle": name}|urlencode }}">{{ name }}</a>{% endfor %}</p>{% endif %}
@@ -49,6 +50,7 @@
     </div>
   </header>
 
+  {% if not k.me %}
   <section class="how-met">{{ ic("heart") }}<div><h2>{{ t("How you know each other") }}</h2>{{ value("how_met", k.how_met, t("Where did you meet?"), long=True) }}
     <p class="circumstances">{% if k.met_on or k.met_place or k.met_through_name %}
       {% if k.met_on %}<span>{{ t("Since {date}", date=k.met_on|format_date) }}</span>{% endif %}
@@ -65,6 +67,7 @@
       <ul class="entries">{% for e in moments[5:] %}{{ entry_row(path, "moment", kind, e, companions) }}{% endfor %}</ul></details>{% endif %}
   </section>
 
+  {% endif %}
   <div class="columns">
     <section>
       <h2>{{ t("Contact") }}</h2>
@@ -96,7 +99,7 @@
       <details class="add-relationship">
         <summary>{{ ic("plus") }}{{ t("Add a relationship") }}</summary>
         <form method="post" action="{{ path }}/relationships">
-          <label><span class="visually-hidden">{{ t("Person") }}</span><select name="person" required><option value="">{{ t("Choose a person") }}</option>{% for a in others %}<option value="{{ a.uid }}">{{ a.name }}</option>{% endfor %}</select></label>
+          <label><span class="visually-hidden">{{ t("Person") }}</span><select name="person" required><option value="">{{ t("Choose a person") }}</option>{% for a in others %}<option value="{{ a.uid }}"{% if a.me and a.uid not in connected %} selected{% endif %}>{{ a.name }}{% if a.me %} ({{ t("you") }}){% endif %}</option>{% endfor %}</select></label>
           <label>{{ t("is the") }} <select name="kind" required aria-label="{{ t("Type of relationship") }}"><option value="">{{ t("Choose a relationship") }}</option>{% for title, kinds in kind_groups %}<optgroup label="{{ title }}">{% for kind, name in kinds %}<option value="{{ kind }}">{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
           <p>{{ t("of {name}", name=short_name) }}</p>
           <button class="button">{{ t("Add") }}</button>

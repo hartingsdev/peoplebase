@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import ic %}
 {% block body_class %}standalone{% endblock %}
-{% set heading = t("Edit {name}", name=k.name) if k else t("New contact") %}
+{% set heading = t("Edit {name}", name=k.name) if k else t("Add yourself") if me else t("New contact") %}
 {% block title %}{{ heading }} · Peoplebase{% endblock %}
 
 {% block scripts %}<script src="/static/rows.js" defer></script>{% endblock %}
@@ -10,15 +10,19 @@
 <label>{{ text }} <input name="{{ name }}" type="text" value="{{ e[name] }}" autocomplete="off"></label>
 {% endmacro %}
 
-{% macro type_and_remove(kind, label, what, list="labels") %}
+{% macro type_field(kind, label, list="labels") %}
   <label class="type">{{ t("Type") }} <input name="{{ kind }}_label" list="{{ list }}" value="{{ label }}" autocomplete="off"></label>
+{% endmacro %}
+
+{% macro remove_button(what) %}
   <button type="button" class="remove" data-remove aria-label="{{ t("Remove: {field}", field=what) }}" title="{{ t("Remove") }}">{{ ic("x") }}</button>
 {% endmacro %}
 
 {% macro value_row(kind, text, type, z, list="labels") %}
 <div class="row" data-row>
+  {{ type_field(kind, z.label, list) }}
   <label class="value">{{ text }} <input name="{{ kind }}_value" type="{{ type }}" value="{{ z.value }}" autocomplete="off"></label>
-  {{ type_and_remove(kind, z.label, text, list) }}
+  {{ remove_button(text) }}
 </div>
 {% endmacro %}
 
@@ -28,12 +32,13 @@
 
 {% macro address_row(a) %}
 <div class="row address" data-row>
+  {{ type_field("address", a.label) }}
   <label class="street">{{ t("Street") }} <textarea name="address_street" rows="1">
 {{ a.street }}</textarea></label>
   {{ address_part(a, "postal_code", t("Postcode")) }}
   {{ address_part(a, "city", t("Town or city")) }}
   {{ address_part(a, "country", t("Country")) }}
-  {{ type_and_remove("address", a.label, t("Address")) }}
+  {{ remove_button(t("Address")) }}
   <details{% if a.extra or a.po_box or a.region %} open{% endif %}>
     <summary>{{ t("Address line 2, PO box, region") }}</summary>
     <div class="row">
@@ -52,7 +57,7 @@
 <div class="page narrow">
 <header class="page-header">
   <h1>{{ heading }}</h1>
-  {% if not k %}<p>{{ t("A name or a company is enough, everything else can wait.") }}</p>{% endif %}
+  {% if not k %}<p>{{ t("You are at the centre of the network, and an AI knows who “my brother” is.") if me else t("A name or a company is enough, everything else can wait.") }}</p>{% endif %}
   {% if error %}<p class="warning" role="alert">{{ error }} {{ t("Nothing has been saved yet.") }}</p>{% endif %}
   {% if changed %}
   <div class="warning" role="alert">
@@ -64,56 +69,38 @@
 
 <form id="contact-form" class="form" method="post">
   {% if k %}<input type="hidden" name="version" value="{{ k.version }}">{% endif %}
+  {% if me %}<input type="hidden" name="me" value="yes">{% endif %}
 
   <fieldset>
     <legend>{{ t("Name") }}</legend>
     <div class="pairs">
       {{ field("first_name", t("First name")) }}
       {{ field("last_name", t("Last name")) }}
+      <label>{{ t("Gender, for words like uncle or aunt") }}
+        <select name="gender">{% for value, name in genders %}<option value="{{ value }}"{% if e.gender == value %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    </div>
+    <details class="more-names"{% if e.middle_name or e.nickname %} open{% endif %}><summary>{{ t("Middle name, nickname") }}</summary><div class="pairs">
       {{ field("middle_name", t("Middle name")) }}
       {{ field("nickname", t("Nickname")) }}
-    </div>
+    </div></details>
   </fieldset>
 
+  {% if not me %}
   <fieldset id="circles">
     <legend>{{ t("Circles") }}</legend>
     <div class="selection">{% for name in circles %}<label><input type="checkbox" name="circles" value="{{ name }}"{% if name in e.circles %} checked{% endif %}><span>{{ name }}</span></label>{% endfor %}</div>
-    <label>{{ t("New circle") }} <input name="new_circle" maxlength="40" placeholder="{{ t("for example Neighbours") }}" autocomplete="off"></label>
+    <div class="new-circle"><label>{{ t("New circle") }} <input name="new_circle" maxlength="40" placeholder="{{ t("for example Climbing") }}" autocomplete="off"></label><button type="button" class="secondary" data-add-circle hidden>{{ t("Add") }}</button></div>
   </fieldset>
-
-  <fieldset id="how-met">
-    <legend>{{ t("How you met") }}</legend>
-    <label>{{ t("How do you know each other?") }} <textarea name="how_met" rows="2">
-{{ e.how_met }}</textarea></label>
-    <div class="pairs">
-      <label>{{ t("Since when") }} <input name="met_on" value="{{ e.met_on }}" placeholder="{{ t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
-      {{ field("met_place", t("Place")) }}
-      <label class="full">{{ t("Introduced by") }} <select name="met_through"><option value="">{{ t("nobody or unknown") }}</option>{% for p in people %}<option value="{{ p.uid }}"{% if p.uid == e.met_through %} selected{% endif %}>{{ p.name }}</option>{% endfor %}{% if e.met_through and e.met_through not in people|map(attribute="uid") %}<option value="{{ e.met_through }}" selected>{{ t("Deleted contact") }}</option>{% endif %}</select></label>
-    </div>
-  </fieldset>
+  {% endif %}
 
   {% for kind, title, text, more, type, list in [("phone", t("Phone"), t("Number"), t("Add phone"), "tel", e.phones), ("email", t("Email"), t("Email address"), t("Add email"), "email", e.emails)] %}
   <fieldset>
     <legend>{{ title }}</legend>
-    <div id="rows-{{ kind }}">{% for z in list or [empty_row] %}{{ value_row(kind, text, type, z) }}{% endfor %}</div>
+    <div id="rows-{{ kind }}">{% for z in list or [{"value": "", "label": t("Mobile") if kind == "phone" else ""}] %}{{ value_row(kind, text, type, z) }}{% endfor %}</div>
     <button type="button" class="secondary" data-more="{{ kind }}">{{ ic("plus") }}{{ more }}</button>
     <template id="template-{{ kind }}">{{ value_row(kind, text, type, empty_row) }}</template>
   </fieldset>
   {% endfor %}
-
-  <fieldset id="contact-methods">
-    <legend>{{ t("Other ways to get in touch") }}</legend>
-    <div id="rows-contact_method">{% for z in e.contact_methods or [empty_row] %}{{ value_row("contact_method", t("Address or name"), "text", z, "services") }}{% endfor %}</div>
-    <button type="button" class="secondary" data-more="contact_method">{{ ic("plus") }}{{ t("Add another way") }}</button>
-    <template id="template-contact_method">{{ value_row("contact_method", t("Address or name"), "text", empty_row, "services") }}</template>
-  </fieldset>
-
-  <fieldset id="address">
-    <legend>{{ t("Address") }}</legend>
-    <div id="rows-address">{% for a in e.addresses or [empty_address] %}{{ address_row(a) }}{% endfor %}</div>
-    <button type="button" class="secondary" data-more="address">{{ ic("plus") }}{{ t("Add address") }}</button>
-    <template id="template-address">{{ address_row(empty_address) }}</template>
-  </fieldset>
 
   <fieldset id="birthday">
     <legend>{{ t("Birthday") }}</legend>
@@ -124,13 +111,25 @@
     </div>
   </fieldset>
 
-  <fieldset>
-    <legend>{{ t("Work") }}</legend>
+  <fieldset id="address">
+    <legend>{{ t("Address") }}</legend>
+    <div id="rows-address">{% for a in e.addresses or [empty_address] %}{{ address_row(a) }}{% endfor %}</div>
+    <button type="button" class="secondary" data-more="address">{{ ic("plus") }}{{ t("Add address") }}</button>
+    <template id="template-address">{{ address_row(empty_address) }}</template>
+  </fieldset>
+
+  {% if not me %}
+  <fieldset id="how-met">
+    <legend>{{ t("How you met") }}</legend>
+    <label>{{ t("How do you know each other?") }} <textarea name="how_met" rows="2">
+{{ e.how_met }}</textarea></label>
     <div class="pairs">
-      {{ field("job", t("Job")) }}
-      {{ field("company", t("Company")) }}
+      <label>{{ t("Since when") }} <input name="met_on" value="{{ e.met_on }}" placeholder="{{ t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
+      {{ field("met_place", t("Place")) }}
+      <label class="full">{{ t("Introduced by") }} <select name="met_through"><option value="">{{ t("nobody or unknown") }}</option>{% for p in people %}<option value="{{ p.uid }}"{% if p.uid == e.met_through %} selected{% endif %}>{{ p.name }}</option>{% endfor %}{% if e.met_through and e.met_through not in people|map(attribute="uid") %}<option value="{{ e.met_through }}" selected>{{ t("Deleted contact") }}</option>{% endif %}</select></label>
     </div>
   </fieldset>
+  {% endif %}
 
   <fieldset>
     <legend>{{ t("Note") }}</legend>
@@ -138,15 +137,27 @@
 {{ e.note }}</textarea></label>
   </fieldset>
 
-  <fieldset id="personal">
-    <legend>{{ t("Personal") }}</legend>
+  <details class="fold"{% if e.job or e.company or e.work_url %} open{% endif %}><summary>{{ t("Work") }}</summary><div>
+    <div class="pairs">
+      {{ field("job", t("Job")) }}
+      {{ field("company", t("Company")) }}
+    </div>
+    <label>{{ t("Website of the company") }} <input name="work_url" type="text" inputmode="url" value="{{ e.work_url }}" placeholder="https://" autocomplete="off"></label>
+    <input type="hidden" name="work_url_label" value="{{ e.work_url_label }}"><input type="hidden" name="work_url_position" value="{{ e.work_url_position }}">
+  </div></details>
+
+  <details class="fold" id="contact-methods"{% if e.contact_methods %} open{% endif %}><summary>{{ t("Other ways to get in touch") }}</summary><div>
+    <div id="rows-contact_method">{% for z in e.contact_methods or [empty_row] %}{{ value_row("contact_method", t("Address or name"), "text", z, "services") }}{% endfor %}</div>
+    <button type="button" class="secondary" data-more="contact_method">{{ ic("plus") }}{{ t("Add another way") }}</button>
+    <template id="template-contact_method">{{ value_row("contact_method", t("Address or name"), "text", empty_row, "services") }}</template>
+  </div></details>
+
+  <details class="fold" id="personal"{% if e.food or e.deceased %} open{% endif %}><summary>{{ t("Food, deceased") }}</summary><div>
     <label>{{ t("Food") }} <textarea name="food" rows="2" placeholder="{{ t("Likes, dislikes, allergies") }}">
 {{ e.food }}</textarea></label>
-    <label>{{ t("Gender, for words like uncle or aunt") }}
-      <select name="gender">{% for value, name in genders %}<option value="{{ value }}"{% if e.gender == value %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
     <label class="check"><input type="checkbox" name="deceased" value="yes"{% if e.deceased %} checked{% endif %}> {{ t("Deceased") }}</label>
-    <label>{{ t("Date of death, if known") }} <input name="death_date" value="{{ e.death_date }}" placeholder="{{ t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
-  </fieldset>
+    <label class="death">{{ t("Date of death, if known") }} <input name="death_date" value="{{ e.death_date }}" placeholder="{{ t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
+  </div></details>
 
   <p class="where">{% if k %}{{ t("You can change the photo, relationships, events, gifts, pets and links on {name}’s page.", name=k.first_name or k.name) }}{% else %}{{ t("You can add a photo and relationships after saving.") }}{% endif %}</p>
   <datalist id="services">{% for d in services %}<option value="{{ d }}"></option>{% endfor %}</datalist>

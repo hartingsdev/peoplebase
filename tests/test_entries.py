@@ -266,6 +266,7 @@ def test_new_details_in_the_form(me, service, anna):
         "met_place": "Aachen",
         "met_through": ben,
         "food": "vegan",
+        "deceased": "yes",
         "death_date": "1.3.2024",
         "contact_method_value": ["@anna"],
         "contact_method_label": ["Signal"],

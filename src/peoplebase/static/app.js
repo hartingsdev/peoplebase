@@ -15,6 +15,24 @@ async function fetchPage(url, headers = {}) {
   return response.text();
 }
 
+// --- The selected person stays selected when changing tabs ---
+
+/** Remembers who is open, for this browser tab only, and makes the tabs lead there. */
+function rememberPerson(slug) {
+  try { slug ? sessionStorage.setItem("person", slug) : sessionStorage.removeItem("person"); } catch { /* then not */ }
+  const [people, network] = [$('.primary-nav [data-tab="people"]'), $('.primary-nav [data-tab="network"]')];
+  // The tab one is in always leads back to everyone.
+  if (people) people.href = slug && !document.body.classList.contains("people") ? `/contacts/${slug}` : "/people";
+  if (network) network.href = slug && !document.body.classList.contains("network-page") ? `/network?person=${slug}` : "/network";
+}
+{
+  const open = $("#person")?.dataset.path.split("/").pop();
+  let saved = null;
+  try { saved = sessionStorage.getItem("person"); } catch { /* nobody then */ }
+  const everyone = document.body.classList.contains("message-page") || (location.pathname === "/people" && !location.search);
+  rememberPerson(open ?? (everyone ? null : saved));
+}
+
 // --- Opening people ---
 
 const fetchPerson = (url) => fetchPage(url, { "X-Fragment": "person" });
@@ -22,6 +40,7 @@ const fetchPerson = (url) => fetchPage(url, { "X-Fragment": "person" });
 async function openInPeople(link) {
   $("#detail").innerHTML = await fetchPerson(link.href);
   history.pushState(null, "", link.href);
+  rememberPerson($("#person").dataset.path.split("/").pop());
   document.body.classList.add("with-person");
   document.title = `${$("#person").ariaLabel} · Peoplebase`;
   const path = new URL(link.href).pathname;
@@ -37,6 +56,7 @@ let changed = false;
 async function openAsSheet(link) {
   const sheet = $("#sheet");
   $("#sheet-content").innerHTML = await fetchPerson(link.href);
+  rememberPerson($("#person", sheet).dataset.path.split("/").pop());
   sheet.scrollTo(0, 0);
   if (!sheet.open) sheet.showModal();
 }

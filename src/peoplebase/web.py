@@ -8,7 +8,6 @@ from datetime import UTC, date, datetime, timedelta
 from itertools import groupby
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
-from zoneinfo import ZoneInfo
 
 import httpx
 from jinja2 import Environment, PackageLoader, StrictUndefined
@@ -28,13 +27,12 @@ from .entries import KINDS as ENTRY_KINDS
 from .entries import summary
 from .i18n import capitalized, current, in_all_languages, names, plural, q, t
 from .service import ContactService, NotFound, searchable
-from .store import BROWSER, Store
+from .store import BROWSER, TIMEZONE, Store
 from .vcard import FIELD_LABELS, TYPE_TO_LABEL, InvalidInput, image_type
 
 SESSION_DURATION = timedelta(days=30)
 ACTOR = BROWSER
 MAX_PHOTO_SIZE = 20_000_000
-TIMEZONE = ZoneInfo("Europe/Berlin")
 # By generation, the oldest first.
 FAMILY = (
     *("grandparent", "parent", "step_parent", "aunt_uncle", "godparent"),
@@ -73,6 +71,7 @@ NETWORK_TEXTS = {
     "direct": q("Directly connected."),
     "through": q("Connected through {names}."),
     "circle": q("Circle"),
+    "you": q("You"),
     "family": q("{name} family"),
     "family_hint": q("{n} people who are related or married to each other"),
     "and": q("{a} and {b}"),
@@ -315,6 +314,7 @@ def routes(
         "color": color,
         "format_date": format_date,
         "hostname": hostname,
+        "plus_days": lambda day, days: day + timedelta(days=days),
         "local_day": local_day,
         "summary": summary,
         "recent_day": recent_day,
@@ -433,7 +433,9 @@ def routes(
         if search and view:
             found = {k["uid"] for k in service.contacts(search)}
             contacts = [k for k in contacts if k["uid"] in found]
-        groups = [("", contacts)] if view else by_letter(contacts)
+        groups = [("", contacts)] if view else by_letter([k for k in contacts if not k["me"]])
+        if not view and (me := [k for k in contacts if k["me"]]):
+            groups.insert(0, (t("You"), me))
         query_string = urlencode(
             [(n, w) for n, w in (("view", view), ("circle", circle), ("search", search)) if w]
         )
@@ -444,6 +446,7 @@ def routes(
             "title": title,
             "groups": groups,
             "count": len(contacts),
+            "add_me": not (view or circle or search or store.me()),
             "query_string": f"?{query_string}" if query_string else "",
         }
 
@@ -461,7 +464,9 @@ def routes(
             more_incomplete=len(incomplete) > 2,
             suggestions=service.how_met_suggestions(4),
             birthdays=with_contact(service.upcoming_birthdays(60))[:5],
-            contacts=[k for k in service.contacts() if not circle or circle in k["circles"]],
+            contacts=[
+                k for k in service.contacts() if not k["me"] and (not circle or circle in k["circles"])
+            ],
             circle=circle,
             notice=notice(request),
         )
@@ -472,11 +477,13 @@ def routes(
     def person_data(uid: str) -> dict:
         k = service.contact(uid)
         others = [a for a in service.contacts() if a["uid"] != uid]
+        others.sort(key=lambda a: not a["me"])
         connected = {b["uid"] for b in k["relationships"]}
         return {
             "k": k,
             "others": others,
-            "companions": sorted(others, key=lambda a: a["uid"] not in connected),
+            "companions": sorted((a for a in others if not a["me"]), key=lambda a: a["uid"] not in connected),
+            "connected": connected,
             "surroundings": grouped_relationships(k["relationships"], {a["uid"]: a for a in others}),
             "kind_groups": kind_groups(),
             "entry_kinds": ENTRY_KINDS,
@@ -544,6 +551,7 @@ def routes(
                 "path": f"/contacts/{slug(p['uid'])}",
                 "slug": slug(p["uid"]),
                 "uid": p["uid"],
+                "me": p["me"],
             }
             for p in people
         ]
@@ -578,15 +586,18 @@ def routes(
             **(person_data(selected) if selected else {"k": None}),
         )
 
-    def form_page(k: dict | None, entered: dict, status: int = 200, error: str = "", changed=()):
+    def form_page(
+        k: dict | None, entered: dict, status: int = 200, error: str = "", changed=(), me: bool = False
+    ):
         selected = entered["circles"]
-        circles = [name for name, _ in service.circles()]
+        circles = service.circle_suggestions()
         return view(
             "edit.html",
             "people",
             status,
             circles=circles + [k for k in selected if k not in circles],
             k=k,
+            me=me,
             e=entered,
             error=error,
             changed=changed,
@@ -599,12 +610,14 @@ def routes(
 
     def new(request, f):
         if request.method == "GET":
-            return form_page(None, forms.EMPTY)
-        entered = forms.from_form(f)
+            return form_page(None, forms.EMPTY, me=request.query_params.get("me") == "yes")
+        entered, me = forms.from_form(f), f.get("me") == "yes"
         try:
             uid = service.create(forms.fields(entered), ACTOR)
         except InvalidInput as error:
-            return form_page(None, entered, 400, str(error))
+            return form_page(None, entered, 400, str(error), me=me)
+        if me:
+            service.set_me(uid)
         flash(request, t("Contact added."))
         return redirect(f"/contacts/{slug(uid)}")
 
@@ -693,6 +706,14 @@ def routes(
 
     def valid_days(f) -> int | None:
         value = f.get("valid_days", "")
+        if value == "until":
+            try:
+                days = (date.fromisoformat(f.get("valid_until", "")) - datetime.now(TIMEZONE).date()).days
+            except ValueError:
+                days = 0
+            if not 0 < days <= 3650:
+                raise InvalidInput(t("Please choose a day in the next ten years."))
+            return days
         if value and value not in map(str, PERIODS):
             raise InvalidInput(t("Please choose one of the offered periods."))
         return int(value) if value else None
@@ -703,6 +724,8 @@ def routes(
             "settings",
             devices=access(),
             periods=PERIODS,
+            tomorrow=datetime.now(TIMEZONE).date() + timedelta(days=1),
+            contacts=service.contacts(),
             new=new,
             origin=origin,
             username=USER,
@@ -716,8 +739,15 @@ def routes(
         name = " ".join(f.get("name", "").split())[:60]
         if not name or f.get("kind") not in ("dav", "api", "api-read"):
             raise InvalidInput(t("Please enter a name."))
-        secret = store.create_key(name, f["kind"], valid_days(f))
-        return settings_page(request, {"name": name, "kind": f["kind"], "secret": secret})
+        kind = "api-read" if f["kind"] == "api" and f.get("may") == "read" else f["kind"]
+        return settings_page(
+            request, {"name": name, "kind": kind, "secret": store.create_key(name, kind, valid_days(f))}
+        )
+
+    def set_me(request, f):
+        service.set_me(f.get("uid"))
+        flash(request, t("Saved."))
+        return redirect("/settings#you")
 
     def renew(request, f):
         new = store.renew_key(request.path_params["number"], valid_days(f))
@@ -775,6 +805,7 @@ def routes(
         Route("/history", protected(history)),
         Route("/history/{number:int}/restore", protected(restore), methods=["POST"]),
         Route("/settings", protected(settings), methods=["GET", "POST"]),
+        Route("/settings/you", protected(set_me), methods=["POST"]),
         Route("/settings/access/{number:int}/renew", protected(renew), methods=["POST"]),
         Route("/settings/access/{number:int}/revoke", protected(revoke), methods=["POST"]),
         Route("/language", protected(set_language), methods=["POST"]),
