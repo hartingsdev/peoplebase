@@ -1,0 +1,24 @@
+name: Idea
+description: Something new, or something that could be better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: In which situation do you need this?
+      description: Describe the moment, not the solution. For example "I am about to call someone and don't remember the name of their child".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should the app do then?
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: When is it done?
+      description: A few points that can be checked. They can be added later.
+      placeholder: |
+        - [ ] …

@@ -1,0 +1,46 @@
+name: Bug
+description: Something does not work the way it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: And what did you expect instead? Leave out secrets and the data of real people, in screenshots too.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be reproduced?
+      placeholder: |
+        1. Open "People"
+        2. Click …
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where?
+      options:
+        - Home
+        - People
+        - Network
+        - History or settings
+        - Sync with eM Client or DAVx5
+        - Birthday calendar
+        - Sign-in
+        - Claude or another AI (MCP)
+        - Operations (server, backup, update)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and app
+      placeholder: Pixel 9 with DAVx5, or Firefox on Windows
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: At the bottom of the page "Settings".
