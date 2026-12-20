@@ -34,9 +34,7 @@
 {% block content %}
 <div class="page">
   {{ success(notice) }}
-  {% for c in conflicts %}
-  <p class="conflict-alert">{{ ic("warn") }}<span>{{ t("{device} sent a different version of {name}.", device=c.device, name=c.name) }}</span> <a href="/contacts/{{ c.uid|slug }}/conflicts/{{ c.number }}">{{ t("Choose what to keep") }}</a></p>
-  {% endfor %}
+  {% if conflicts %}<p class="conflict-alert">{{ ic("warn") }}<span>{{ t("Some changes from your devices need your decision.") }}</span> <a href="/people?view=conflicts">{{ t("Show conflicts") }}</a></p>{% endif %}
   <header class="top">
     <h1>{{ weekday }}, {{ today|day_and_month }}</h1>
     {% if everyone %}

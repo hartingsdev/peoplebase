@@ -186,8 +186,12 @@ def test_erasing_a_contact_erases_its_conflicts(service, store, conflict):
 
 def test_choosing_without_javascript(me, service, store, conflict):
     contact = me.get("/contacts/a1").text
-    assert "eM Client sent a different version" in contact
-    assert "eM Client sent a different version of Anna Muster" in me.get("/").text
+    assert "eM Client sent" not in contact and "A device sent a different version of this contact." in contact
+    home = me.get("/").text
+    assert (
+        "sent a different version" not in home
+        and "Some changes from your devices need your decision." in home
+    )
     page = me.get(f"/contacts/a1/conflicts/{conflict}")
     assert page.status_code == 200 and "999" in page.text and "111" in page.text and "Pilot" in page.text
     assert "From eM Client" in page.text
@@ -224,12 +228,15 @@ def test_choosing_by_hand(browser, service, conflict):  # noqa: F811
 def test_an_open_conflict_is_hard_to_miss(me, conflict):
     contact = me.get("/contacts/a1").text
     assert 'class="conflict-alert"' in contact and 'role="alert"' not in contact
-    assert 'class="conflict-alert"' in me.get("/").text
+    home = me.get("/").text
+    assert 'class="conflict-alert"' in home and 'href="/people?view=conflicts"' in home
     people = me.get("/people").text
     assert 'href="/people?view=conflicts"' in people  # in the menu
-    assert people.count('class="warn-mark"') == 1  # next to Anna in the list
+    assert people.count('class="warn-mark"') == 1  # at the end of Anna's row, where "skip" sits elsewhere
+    assert '</a><span class="warn-mark"' in people
     listed = me.get("/people?view=conflicts").text
-    assert "Anna Muster" in listed and "/contacts/a1/conflicts/" in listed
+    # The list opens the contact as usual, its warning leads on to the choice.
+    assert 'href="/contacts/a1?view=conflicts"' in listed and "/contacts/a1/conflicts/" not in listed
 
 
 def test_no_conflicts_no_menu_entry(me, service):

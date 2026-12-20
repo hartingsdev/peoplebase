@@ -702,12 +702,13 @@
   "From {device}": "Von {device}",
   "Here": "Hier",
   "{device} sent a different version, {when}. It was changed here in the meantime. Choose what to keep.": "{device} hat {when} eine andere Fassung geschickt. Hier wurde der Kontakt inzwischen auch geändert. Wähle aus, was bleibt.",
-  "{device} sent a different version. Choose what to keep.": "{device} hat eine andere Fassung geschickt. Wähle aus, was bleibt.",
-  "{device} sent a different version of {name}.": "{device} hat eine andere Fassung von {name} geschickt.",
   "Nothing differs any more.": "Es unterscheidet sich nichts mehr.",
   "Keep everything as it is": "Alles so lassen",
   "Everything stays as it is.": "Alles bleibt, wie es ist.",
   "This has already been settled.": "Das ist schon erledigt.",
   "Conflicts": "Konflikte",
-  "Open conflict": "Offener Konflikt"
+  "Open conflict": "Offener Konflikt",
+  "Some changes from your devices need your decision.": "Einige Änderungen von deinen Geräten brauchen deine Entscheidung.",
+  "Show conflicts": "Konflikte ansehen",
+  "A device sent a different version of this contact.": "Ein Gerät hat eine andere Fassung dieses Kontakts geschickt."
 }

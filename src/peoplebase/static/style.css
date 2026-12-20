@@ -568,7 +568,8 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .conflict-alert > span { flex: 1; }
 .conflict-alert a { flex: none; padding: 7px 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 24%, transparent); color: var(--text); font-weight: 620; text-decoration: none; }
 .conflict-alert a:hover { background: color-mix(in srgb, var(--warn) 34%, transparent); }
-.warn-mark { display: inline-flex; vertical-align: -2px; color: var(--warn); } .warn-mark .ic { width: 15px; height: 15px; }
+.results li:has(> .warn-mark) { position: relative; } .results li:has(> .warn-mark) .list-item { padding-right: 48px; }
+.results .warn-mark { position: absolute; top: 50%; right: 14px; display: inline-flex; translate: 0 -50%; color: var(--warn); pointer-events: none; } .warn-mark .ic { width: 18px; height: 18px; }
 .nav-item.conflicts > .ic { color: var(--warn); } .nav-item.conflicts b.new { background: var(--warn); color: #1d1500; }
 .maybe-same a { margin-left: 4px; color: var(--accent); font-weight: 570; text-decoration: none; }
 .maybe-same a:hover { text-decoration: underline; }
