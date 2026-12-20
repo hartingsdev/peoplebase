@@ -216,3 +216,23 @@ def test_choosing_by_hand(browser, service, conflict):  # noqa: F811
     browser.get_by_role("button", name="Save").click()
     expect(browser.locator(".success")).to_be_visible()
     assert service.contact("a1")["job"] == "Pilot"
+
+
+# --- Hard to miss ---
+
+
+def test_an_open_conflict_is_hard_to_miss(me, conflict):
+    contact = me.get("/contacts/a1").text
+    assert 'class="conflict-alert"' in contact and 'role="alert"' not in contact
+    assert 'class="conflict-alert"' in me.get("/").text
+    people = me.get("/people").text
+    assert 'href="/people?view=conflicts"' in people  # in the menu
+    assert people.count('class="warn-mark"') == 1  # next to Anna in the list
+    listed = me.get("/people?view=conflicts").text
+    assert "Anna Muster" in listed and "/contacts/a1/conflicts/" in listed
+
+
+def test_no_conflicts_no_menu_entry(me, service):
+    service.create({"first_name": "Ben"}, "Test")
+    page = me.get("/people").text
+    assert "view=conflicts" not in page and "warn-mark" not in page

@@ -20,7 +20,7 @@
     {% if letter %}<h2>{{ letter }}</h2>{% endif %}
     <ul>
       {% for p in group %}
-      <li><a class="list-item" data-person href="/contacts/{{ p.uid|slug }}{{ w.query_string }}"{% if k and k.uid == p.uid %} aria-current="true"{% endif %}>{{ avatar(p) }}<span><strong>{{ p.name }}{{ cross(p) }}</strong>
+      <li><a class="list-item" data-person href="/contacts/{{ p.uid|slug }}{% if w.view == "conflicts" %}/conflicts/{{ sidebar.conflicts[p.uid] }}{% else %}{{ w.query_string }}{% endif %}"{% if k and k.uid == p.uid %} aria-current="true"{% endif %}>{{ avatar(p) }}<span><strong>{{ p.name }}{{ cross(p) }}{% if p.uid in sidebar.conflicts %} <span class="warn-mark" title="{{ t("Open conflict") }}">{{ ic("warn") }}<span class="visually-hidden">({{ t("Open conflict") }})</span></span>{% endif %}</strong>
         {% if w.view == "to-complete" %}<small>{{ p.since|since }}{% if p.by %}, {{ p.by }}{% endif %}</small>
         {% elif w.view == "birthdays" %}<small>{{ ("--" ~ p.date[5:])|format_date }}{% if p.turns %}, {{ t("turns {n}", n=p.turns) }}{% endif %}</small>
         {% elif p|subtitle %}<small>{{ p|subtitle }}</small>{% endif %}</span></a>

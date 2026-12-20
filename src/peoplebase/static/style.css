@@ -21,6 +21,7 @@
   --button: light-dark(#17181c, #f0f1f4);
   --on-button: light-dark(#ffffff, #16171b);
   --danger: light-dark(#c02a2a, #ff9c94);
+  --warn: light-dark(#b26b00, #f5c04a);
   --shadow: 0 1px 2px #1b1c200d, 0 10px 28px -18px #1b1c2033;
 }
 * { box-sizing: border-box; }
@@ -561,6 +562,14 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .success button { flex: none; white-space: nowrap; min-height: 28px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .maybe-same { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; color: var(--text-2); font-size: 13.5px; overflow-wrap: anywhere; }
 .maybe-same .ic { width: 16px; height: 16px; }
+/* A device's version waits for the owner: hard to miss, but a warning, not an error */
+.conflict-alert { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; padding: 11px 12px 11px 14px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--warn) 11%, transparent); font-size: 14px; font-weight: 560; overflow-wrap: anywhere; }
+.conflict-alert > .ic { width: 20px; height: 20px; color: var(--warn); }
+.conflict-alert > span { flex: 1; }
+.conflict-alert a { flex: none; padding: 7px 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 24%, transparent); color: var(--text); font-weight: 620; text-decoration: none; }
+.conflict-alert a:hover { background: color-mix(in srgb, var(--warn) 34%, transparent); }
+.warn-mark { display: inline-flex; vertical-align: -2px; color: var(--warn); } .warn-mark .ic { width: 15px; height: 15px; }
+.nav-item.conflicts > .ic { color: var(--warn); } .nav-item.conflicts b.new { background: var(--warn); color: #1d1500; }
 .maybe-same a { margin-left: 4px; color: var(--accent); font-weight: 570; text-decoration: none; }
 .maybe-same a:hover { text-decoration: underline; }
 .warning ul { margin: 8px 0 12px; } .warning li a { font-weight: 620; }

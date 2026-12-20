@@ -31,6 +31,7 @@
     {{ nav_item("/network", "network", t("Network"), section == "network", tab="network") }}
   </div>
   <div class="more-nav">
+    {% if sidebar.conflicts %}<a class="nav-item conflicts" href="/people?view=conflicts"{% if view == "conflicts" %} aria-current="page"{% endif %}>{{ ic("warn") }}<span>{{ t("Conflicts") }}</span><b class="new">{{ sidebar.conflicts|length }}</b></a>{% endif %}
     {{ nav_item("/people?view=to-complete", "inbox", t("To complete"), view == "to-complete", sidebar.incomplete, True) }}
     {{ nav_item("/people?view=birthdays", "cake", t("Birthdays"), view == "birthdays", sidebar.birthdays) }}
     <button type="button" class="group" id="circles-toggle" aria-expanded="true">{{ t("Circles") }}{{ ic("arrow") }}</button>

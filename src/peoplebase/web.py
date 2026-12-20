@@ -395,6 +395,8 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "birthdays": len(service.upcoming_birthdays(30)),
             "circles": service.circles(),
             "expiring": sum(k["days_left"] is not None and k["days_left"] < 14 for k in access()),
+            # Contact -> the number of its oldest open conflict
+            "conflicts": {c["uid"]: c["number"] for c in reversed(service.open_conflicts())},
         }
         return page(name, status, section=section, sidebar=sidebar, account=account.id, **values)
 
@@ -436,6 +438,9 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             title, contacts = t("To complete"), service.contacts_to_complete()
         elif view == "birthdays":
             title, contacts = t("Birthdays"), with_contact(service.upcoming_birthdays(366))
+        elif view == "conflicts":
+            open_ones = {c["uid"] for c in service.open_conflicts()}
+            title, contacts = t("Conflicts"), [k for k in service.contacts() if k["uid"] in open_ones]
         else:
             view, title, contacts = "", circle or t("Everyone"), service.contacts(search)
         if circle:

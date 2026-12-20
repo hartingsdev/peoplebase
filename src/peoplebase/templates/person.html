@@ -31,7 +31,7 @@
   </div>
   {{ success(notice) }}
   {% for c in k.conflicts %}
-  <p class="maybe-same">{{ ic("history") }}<span>{{ t("{device} sent a different version. Choose what to keep.", device=c.device) }}</span> <a href="{{ path }}/conflicts/{{ c.number }}">{{ t("Choose what to keep") }}</a></p>
+  <p class="conflict-alert">{{ ic("warn") }}<span>{{ t("{device} sent a different version. Choose what to keep.", device=c.device) }}</span> <a href="{{ path }}/conflicts/{{ c.number }}">{{ t("Choose what to keep") }}</a></p>
   {% endfor %}
   {% for p in similar %}
   <p class="maybe-same">{{ ic("people") }}<span>{{ t("Maybe the same as {name}: {reasons}", name=p.name, reasons=p.reasons|join(", ")) }}</span> <a href="{{ path }}/merge/{{ p.uid|slug }}">{{ t("Compare") }}</a></p>
