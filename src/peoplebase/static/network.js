@@ -38,7 +38,7 @@ const roleOf = (edges, i) => {
 const sentence = (a, kind, b, name = "short") =>
   text(data.kinds[kind].sentence, { a: data.nodes[a][name], b: data.nodes[b][name], relationship: labelOf(kind, a) });
 
-// The last picture is remembered so that a new relationship doesn't move everything.
+// app.js removes it when somebody else signs in. The last picture is remembered so that a new relationship doesn't move everything.
 const storageKey = () => (narrow.matches ? "layout-3-narrow" : "layout-3-wide");
 function savedLayout() {
   try { return JSON.parse(localStorage.getItem(storageKey())) ?? {}; } catch { return {}; }

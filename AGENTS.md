@@ -42,7 +42,7 @@ The tests in the browser need `uv run playwright install chromium` once.
 
 **Accounts**
 - Nobody sees or changes anything of another account, on no way in. `tests/test_accounts.py` checks it, a new way in needs a test there.
-- Only `accounts.py` and whoever handles a request first (`site` in `web.py`, `TokenVerifier`, `Accounts.sync`, `account()` in `mcp_server.py`) know that there are several. Everything else gets the objects of one account. No global state that belongs to a person: the language is a context variable for that reason.
+- Only `accounts.py` and whoever handles a request first (`site` in `web.py`, `TokenVerifier`, `Accounts.sync`, `account()` in `mcp_server.py`, the export in `cli.py`) know that there are several. Everything else gets the objects of one account. No global state that belongs to a person: the language is a context variable for that reason.
 
 **Data**
 - The vCards are the only source of contact data. Don't keep a second copy in SQLite. Unknown fields of a card always survive.

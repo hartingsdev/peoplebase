@@ -10,6 +10,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
+from test_interface import browser  # noqa: F401
 from test_mcp import call_tools, status
 
 from peoplebase.accounts import Accounts
@@ -305,3 +306,20 @@ def test_only_the_addresses_for_programs_have_no_security_headers(me, path):
         response.headers.get("cache-control") == "no-store" and "content-security-policy" in response.headers
     )
     assert me.post(path, headers={"Origin": "https://evil.example.org"}).status_code == 403
+
+
+def test_the_browser_forgets_the_places_of_somebody_else(browser, service, identity_provider):  # noqa: F811
+    """Where people are in the network and who is open is remembered in the browser, for one person."""
+    anna, ben = (service.create({"first_name": name}, "Test") for name in ("Anna", "Ben"))
+    service.set_relationship(anna, "friend", ben, "Test")
+    stored = "() => JSON.stringify([{...localStorage}, {...sessionStorage}])"
+    browser.goto("/network")
+    browser.locator("#stage.ready").wait_for()
+    browser.goto(f"/contacts/{anna}")
+    browser.evaluate("localStorage.setItem('menu-circles', 'folded')")
+    browser.goto("/people")
+    assert anna in browser.evaluate(stored)  # going on as the same person keeps it
+    identity_provider.sub = "ben"
+    browser.goto("/login")
+    browser.wait_for_url("**/")
+    assert anna not in browser.evaluate(stored) and "folded" in browser.evaluate(stored)

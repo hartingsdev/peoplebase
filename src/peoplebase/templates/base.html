@@ -15,7 +15,7 @@
 <script src="/static/app.js" defer></script>
 {% block scripts %}{% endblock %}
 </head>
-<body class="{% block body_class %}{% endblock %}" data-no-connection="{{ t("No connection. What you typed is still here.") }}">
+<body class="{% block body_class %}{% endblock %}"{% if account is defined %} data-account="{{ account }}"{% endif %} data-no-connection="{{ t("No connection. What you typed is still here.") }}">
 <a class="skip-link" href="#content">{{ t("Skip to content") }}</a>
 {% block navigation %}
 {% macro nav_item(path, icon, text, active, count=0, new=False, hint="", tab="") %}

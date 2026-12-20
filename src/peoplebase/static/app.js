@@ -15,6 +15,18 @@ async function fetchPage(url, headers = {}) {
   return response.text();
 }
 
+// --- Somebody else has signed in: nothing of the last person stays ---
+
+const { account } = document.body.dataset;
+if (account) for (const which of ["localStorage", "sessionStorage"]) {
+  try {
+    const storage = window[which];
+    if (storage.getItem("account") === account) continue;
+    for (const key of ["person", "layout-3-wide", "layout-3-narrow"]) storage.removeItem(key);
+    storage.setItem("account", account);
+  } catch { /* nothing is remembered then */ }
+}
+
 // --- The selected person stays selected when changing tabs ---
 
 /** Remembers who is open, for this browser tab only, and makes the tabs lead there. */

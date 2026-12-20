@@ -408,7 +408,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "circles": service.circles(),
             "expiring": sum(k["days_left"] is not None and k["days_left"] < 14 for k in access()),
         }
-        return page(name, status, section=section, sidebar=sidebar, **values)
+        return page(name, status, section=section, sidebar=sidebar, account=account.id, **values)
 
     def flash(request, text: str, can_undo: bool = False, undo: int | None = None) -> None:
         """What has just worked. Appears once, on the next page. `undo` is the number of an action that a

@@ -152,7 +152,7 @@ def create_mcp_server(
             def call(*args, **kwargs):
                 access = get_access_token()
                 select_language(account().store.language)
-                if writes and (access is None or "write" not in access.scopes):
+                if writes and "write" not in access.scopes:
                     raise ToolError(t("This key is read-only."))
                 try:
                     return function(*args, **kwargs)
