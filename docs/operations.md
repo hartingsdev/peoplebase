@@ -47,6 +47,8 @@ Without these two variables, agents use the first client. It then also needs the
 | Other AI programs | `<ORIGIN>/mcp` | API key as a bearer token |
 | Scripts | `<ORIGIN>/export` | API key as a bearer token |
 
+In DAVx5, set "Contact group method" to "Groups are per-contact categories". The default is "Groups are separate vCards": then the phone doesn't show the circles, and every contact edited on the phone loses them.
+
 ## Backup
 
 Everything is in the data folder. Every account has a folder there, `accounts/<id>/`: the vCards under `radicale/`, the rest in `peoplebase.sqlite`. Stop the service briefly for a file backup. An export contains all contacts, extras and relationships, but neither history nor access keys. On the command line `peoplebase export <file>` does the same, with `--account <id>` if there are several. Without that it lists them with their names.

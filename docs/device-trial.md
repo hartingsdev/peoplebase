@@ -19,3 +19,5 @@ With made-up contacts, before the move. Both devices are connected with an app p
 | 13 | Set a photo in eM Client | Appears on the phone and in the browser | | |
 | 14 | Assign a circle in the browser, change the category in eM Client | The category appears and changes on both sides | | |
 | 15 | Enter a website and Signal in the browser, then change something else on the contact in eM Client | Both contact methods are still there | | |
+| 16 | In DAVx5, set the group method to "Groups are per-contact categories" before the first sync, then edit a contact with circles on the phone | The circles are still there | | |
+| 17 | Change only the number of a contact with everything filled in on the phone, then look at it in eM Client | Only what DAVx5 can't keep is gone: `SORT-STRING`, unusual number types like the one of the assistant, a second line of job or nickname | | |

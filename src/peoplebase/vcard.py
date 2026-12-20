@@ -2,10 +2,14 @@
 
 import logging
 import re
+from base64 import b64decode, b64encode
 from datetime import date
+from urllib.parse import quote, unquote
 
 import vobject
-from vobject.vcard import Address, Name, VCardBehavior, VCardTextBehavior
+from vobject.base import registerBehavior
+from vobject.icalendar import stringToTextValues
+from vobject.vcard import Address, Name, Photo, VCardBehavior, VCardTextBehavior
 
 from .i18n import in_all_languages, q, t
 from .text import number
@@ -63,6 +67,9 @@ TYPE_TO_LABEL = {
     "home": q("Home"),
     "work": q("Work"),
 }
+# Written differently than with one capital letter at the start.
+SERVICES = {"whatsapp": "WhatsApp"}
+IN_ADDRESSES = "@:/?=&+!$'()*,;~"  # stay as they are in the address of a contact method
 # When reading, the words of all languages count.
 LABEL_TO_TYPE = {
     word: vcard_type.upper()
@@ -85,18 +92,32 @@ class InvalidInput(ValueError):
     """A value isn't acceptable. The message is meant for people."""
 
 
+# Simple texts. Every other field may have a structure of its own.
+TEXTS = ("UID", "BDAY", "NOTE", "TITLE", "TEL", "EMAIL", "X-ABLABEL")
+
+
 class _Untouched(VCardTextBehavior):
     """Leaves fields with their own structure as they are. vobject would escape their separators."""
 
     @classmethod
     def decode(cls, line):
-        is_custom = line.name.startswith("X-") and line.name != "X-ABLABEL"
-        if (is_custom or line.name in ("URL", "CATEGORIES", "IMPP")) and "\n" not in line.value:
+        if line.name not in TEXTS and "\n" not in line.value:
             return  # stays marked as encoded and is written back like that
         super().decode(line)
 
 
+class _Photo(Photo):
+    """Version 4.0 has the image in an address: `data:image/jpeg;base64,…`"""
+
+    @classmethod
+    def decode(cls, line):
+        if not line.value.startswith("data:"):
+            super().decode(line)
+
+
 VCardBehavior.defaultBehavior = _Untouched
+registerBehavior(_Untouched, "NICKNAME", default=True)
+registerBehavior(_Photo, "PHOTO", default=True)
 
 
 def parse(text: str):
@@ -121,6 +142,11 @@ def cleaned(text: str, uid: str) -> str:
     return text if after == before else after
 
 
+def _is_version_4(card) -> bool:
+    """Some things are written differently there. Cards keep the version they came with."""
+    return _text(getattr(getattr(card, "version", None), "value", "")).startswith("4")
+
+
 # --- Reading --------------------------------------------------------------
 
 
@@ -130,6 +156,13 @@ def _text(value) -> str:
     if isinstance(value, (list, tuple)):
         return " ".join(part for part in map(_text, value) if part)
     return FORBIDDEN_CHARS.sub("", str(value or "")).strip()
+
+
+def _line_text(line) -> str:
+    """The text of a line, also of one that is kept as it was written."""
+    if line.encoded and isinstance(line.value, str):
+        return _text(stringToTextValues(line.value, listSeparator=None)[0])
+    return _text(line.value)
 
 
 def birthday(card) -> str | None:
@@ -184,6 +217,11 @@ def _label_line(card, line):
     return None
 
 
+def _types(line) -> list[str]:
+    """In version 2.1 they can stand alone: `TEL;CELL:`"""
+    return [w for value in line.params.get("TYPE", []) for w in value.split(",")] + line.singletonparams
+
+
 def _label_and_type(card, line) -> tuple[str, str | None]:
     """The label as it is shown. Only common ones have a type, they have a different name in every language."""
     custom = _label_line(card, line)
@@ -194,10 +232,7 @@ def _label_and_type(card, line) -> tuple[str, str | None]:
             return value, None
         vcard_types, fallback = {apple[1].lower()}, apple[1]
     else:
-        vcard_types, fallback = (
-            {w.lower() for value in line.params.get("TYPE", []) for w in value.split(",")},
-            "",
-        )
+        vcard_types, fallback = {w.lower() for w in _types(line)}, ""
     source = next((label for vcard_type, label in TYPE_TO_LABEL.items() if vcard_type in vcard_types), None)
     return (t(source), LABEL_TO_TYPE[source]) if source else (fallback, None)
 
@@ -212,10 +247,18 @@ def _has_label(card, line, label: str) -> bool:
     return current == label or (vcard_type is not None and LABEL_TO_TYPE.get(label) == vcard_type)
 
 
+def _address_part(address: Address, part: str) -> str:
+    """DAVx5 writes the lines of a street as a list."""
+    value = getattr(address, part)
+    return "\n".join(map(_text, value)) if part == "street" and isinstance(value, list) else _text(value)
+
+
 def _value(line):
     if line.name == "ADR":
-        return {field: _text(getattr(line.value, part)) for field, part in ADDRESS_PARTS.items()}
-    return _text(line.value)
+        return {field: _address_part(line.value, part) for field, part in ADDRESS_PARTS.items()}
+    if line.name == "TEL":
+        return _line_text(line).removeprefix("tel:")
+    return _line_text(line)
 
 
 def _note(card) -> str:
@@ -239,11 +282,14 @@ def _circles(card) -> list[str]:
 
 
 def _contact_method(card, line) -> dict:
-    value, label = _text(line.value), _label(card, line)
+    value, label = _value(line), _label(card, line)
     if line.name == "IMPP":
         scheme, _, rest = value.partition(":")
-        value = rest or value
-        label = next(iter(line.params.get("X-SERVICE-TYPE", [])), "") or label or scheme.capitalize()
+        value = unquote(rest or value)
+        # The phone keeps only the scheme, and its type "Home" says nothing about the service.
+        custom = label if _label_line(card, line) else ""
+        service = SERVICES.get(scheme.lower()) or scheme.capitalize()
+        label = next(iter(line.params.get("X-SERVICE-TYPE", [])), "") or custom or service
     return {"value": value, "label": label}
 
 
@@ -256,7 +302,7 @@ def as_dict(card) -> dict:
     result |= {field: _text(getattr(name.value, part)) if name else "" for field, part in NAME_PARTS.items()}
     for field, prop in SIMPLE.items():
         line = getattr(card, prop, None)
-        result[field] = _text(line.value) if line else ""
+        result[field] = _line_text(line) if line else ""
     result |= zip(ORGANIZATION, _organization(card), strict=True)
     result["birthday"] = birthday(card) or ""
     result["note"] = _note(card)
@@ -284,8 +330,13 @@ def as_dict_safe(text: str, uid: str) -> dict:
 
 def photo(card) -> bytes | None:
     """Embedded images only. References to other servers are not loaded."""
-    line = getattr(card, "photo", None)
-    return line.value if line is not None and isinstance(line.value, bytes) else None
+    value = getattr(getattr(card, "photo", None), "value", None)
+    if isinstance(value, str) and (data := re.match(r"data:[^,]*;base64,", value)):
+        try:
+            return b64decode(value[data.end() :])
+        except ValueError:
+            return None
+    return value if isinstance(value, bytes) else None
 
 
 def image_type(image: bytes) -> str | None:
@@ -309,7 +360,8 @@ def apply(text: str | None, fields: dict) -> str:
     if unknown := fields.keys() - FIELDS:
         raise InvalidInput(t("Unknown fields: {fields}", fields=", ".join(sorted(unknown))))
 
-    old_company = as_dict(card)["company"]
+    company, department = _organization(card)
+    company_names = {company, " / ".join(filter(None, (company, department)))}  # the second is from DAVx5
     for field in SIMPLE.keys() - {*ORGANIZATION} & fields.keys():
         _set(card, SIMPLE[field], check(field, fields[field]))
     if {*ORGANIZATION} & fields.keys():
@@ -326,8 +378,8 @@ def apply(text: str | None, fields: dict) -> str:
         _set_birthday(card, check_birthday(fields["birthday"]))
     for field in LISTS.keys() & fields.keys():
         _set_list(card, field, fields[field])
-    if {*NAME_PARTS, "company"} & fields.keys():
-        _set_name(card, {f: check(f, fields[f]) for f in NAME_PARTS.keys() & fields.keys()}, old_company)
+    if {*NAME_PARTS, *ORGANIZATION} & fields.keys():
+        _set_name(card, {f: check(f, fields[f]) for f in NAME_PARTS.keys() & fields.keys()}, company_names)
     return card.serialize()
 
 
@@ -335,7 +387,10 @@ def set_photo(text: str, image: bytes | None) -> str:
     """`image` is a JPEG, None removes the photo."""
     card = parse(text)
     card.contents.pop("photo", None)
-    if image:
+    if image and _is_version_4(card):
+        line = card.add("photo")
+        line.value, line.encoded = "data:image/jpeg;base64," + b64encode(image).decode(), True
+    elif image:
         line = card.add("photo")
         line.value = image
         line.encoding_param = "b"
@@ -364,7 +419,8 @@ def merge(text: str, other_text: str, taken: set[str]) -> tuple[str, list[str]]:
     card, other = parse(text), parse(other_text)
     notes: list[str] = []
     _rename_groups(card, other)
-    for field in (SIMPLE.keys() - {*ORGANIZATION} | {"photo"}) & taken:
+    whole = {*ORGANIZATION} if {*ORGANIZATION} <= taken else set()
+    for field in (SIMPLE.keys() - {*ORGANIZATION} | {"photo"} | whole) & taken:
         prop = SIMPLE.get(field, field)
         card.contents.pop(prop, None)
         for line in other.contents.get(prop, []):
@@ -377,8 +433,9 @@ def merge(text: str, other_text: str, taken: set[str]) -> tuple[str, list[str]]:
     for prop, lines in other.contents.items():
         unreadable = prop == "bday" and birthday(other) is None
         for line in lines if unreadable or prop not in KNOWN else []:
-            value, existing = _text(line.value), card.contents.get(prop, [])
-            if not value or value in (_text(z.value) for z in existing):
+            value, existing = _line_text(line), card.contents.get(prop, [])
+            known = ((_line_text(z), _label(card, z)) for z in existing)
+            if not value or (value, _label(other, line)) in known:
                 continue
             if unreadable or (existing and ONLY_ONE.fullmatch(prop)):
                 notes.append(t("The detail {name} is dropped: {value}", name=prop.upper(), value=value))
@@ -422,7 +479,8 @@ def _adopt(card, other, line) -> None:
     """Moves a line from another card, together with its label."""
     card.contents.setdefault(line.name.lower(), []).append(line)
     label = _label_line(other, line)
-    if label is not None and label not in card.contents.get("x-ablabel", []):
+    # Two labels with the same text count as equal, but each belongs to a line of its own.
+    if label is not None and not any(z is label for z in card.contents.get("x-ablabel", [])):
         card.contents.setdefault("x-ablabel", []).append(label)
 
 
@@ -507,12 +565,22 @@ def check_birthday(value) -> str:
 
 
 def _set(card, prop: str, value: str) -> None:
-    if _text(getattr(getattr(card, prop, None), "value", "")) == value:
+    line = getattr(card, prop, None)
+    if (_line_text(line) if line else "") == value:
         return
     if not value:
-        card.contents.pop(prop, None)
+        _remove_first(card, prop)
         return
-    (getattr(card, prop, None) or card.add(prop)).value = value
+    line = line or card.add(prop)
+    line.value, line.encoded = value, False
+
+
+def _remove_first(card, prop: str) -> None:
+    """The line that is shown. Nobody has seen the others, so nobody wanted to remove them."""
+    line, *others = card.contents.pop(prop)
+    _remove_label(card, line)
+    if others:
+        card.contents[prop] = others
 
 
 def _set_organization(card, new: dict) -> None:
@@ -521,7 +589,7 @@ def _set_organization(card, new: dict) -> None:
     if after == before:
         return
     if not any(after.values()):
-        card.contents.pop("org", None)
+        _remove_first(card, "org")
         return
     line = getattr(card, "org", None) or card.add("org")
     units = line.value[1:] if isinstance(line.value, list) else []
@@ -530,59 +598,95 @@ def _set_organization(card, new: dict) -> None:
     line.value = [after["company"], *units]
 
 
-def _set_name(card, parts: dict, old_company: str) -> None:
+def _set_name(card, parts: dict, company_names: set[str]) -> None:
+    """`company_names` is how the contact was displayed if that was only its company."""
     before = as_dict(card)
     after = {f: parts.get(f, before[f]) for f in NAME_PARTS}
-    name_changed = any(after[f] != before[f] for f in NAME_PARTS)
-    was_company_name = before["name"] in (t(NO_NAME), old_company) and not any(after.values())
-    if not name_changed and not was_company_name and before["name"] != t(NO_NAME):
+    changed = {before[f]: after[f] for f in NAME_PARTS if after[f] != before[f]}
+    is_company = before["name"] in company_names
+    if not changed and not is_company and before["name"] != t(NO_NAME):
         return
     if not any(after.values()) and not before["company"]:
         raise InvalidInput(t("A contact needs a name or a company."))
     if not hasattr(card, "n"):
         card.add("n").value = Name()
+    old_name = _full_name(card)
     for field, part in NAME_PARTS.items():
-        setattr(card.n.value, part, after[field])
+        if after[field] != before[field]:
+            setattr(card.n.value, part, after[field])
     card.contents.pop("sort-string", None)  # eM Client creates it again
-    display = _full_name(card) if any(after.values()) else before["company"]
+    if is_company and before["company"] and (old_name or not any(after.values())):
+        display = before["company"]
+    else:
+        display = _renamed(before["name"], old_name, changed) or _full_name(card) or before["company"]
     (getattr(card, "fn", None) or card.add("fn")).value = display
 
 
-def _is_contact_method(card, line, value: str, label: str) -> bool:
-    method = _contact_method(card, line)
-    if method["value"] != value:
-        return False
+def _renamed(display: str, old_name: str, changed: dict[str, str]) -> str:
+    """The displayed name with its changed parts if the device has its own way to write it, like
+    "Muster, Anna", or "Mum", where nothing changes. Otherwise nothing."""
+    if not old_name or display == old_name:
+        return ""
+    if not {*_name_words(display)} & {*_name_words(old_name)}:
+        return display
+    parts = re.compile(rf"(?<!\w)({'|'.join(map(re.escape, changed))})(?!\w)")
+    if not all((*changed, *changed.values())) or {*parts.findall(display)} != changed.keys():
+        return ""  # nobody knows where it belongs
+    return parts.sub(lambda found: changed[found[1]], display)
+
+
+def _has_method_label(card, line, label: str) -> bool:
+    shown = _contact_method(card, line)["label"]
     # Only if the label of the line is what is shown can it be meant in another language.
-    return method["label"] == label or (
-        method["label"] == _label(card, line) and _has_label(card, line, label)
-    )
+    return shown == label or (shown == _label(card, line) and _has_label(card, line, label))
+
+
+def _has_method_value(card, line, value: str) -> bool:
+    return _contact_method(card, line)["value"] == value
+
+
+def _web_address(value: str) -> str:
+    if re.fullmatch(r"[^\s@:/]+\.[a-zA-Z]{2,}(/\S*)?", value):
+        value = "https://" + value
+    return value if re.match(r"https?://\S+$", value) else ""
 
 
 def _set_contact_methods(card, methods) -> None:
     """Web addresses become URL, everything else becomes IMPP with the name of the service."""
     remaining = card.contents.pop("url", []) + card.contents.pop("impp", [])
-    for item in methods:
-        value, label = _checked("contact_methods", item)
-        line = next((z for z in remaining if _is_contact_method(card, z, value, label)), None)
+    items = [_checked("contact_methods", item) for item in methods]
+
+    def same_label_and_kind(z, value, label):
+        return _has_method_label(card, z, label) and (z.name == "URL") == bool(_web_address(value))
+
+    lines = _matching(
+        remaining,
+        items,
+        lambda z, value, label: _has_method_value(card, z, value) and _has_method_label(card, z, label),
+        lambda z, value, label: z.name == "URL" and _has_method_value(card, z, value),
+        same_label_and_kind,
+    )
+    for (value, label), line in zip(items, lines, strict=True):
+        url = _web_address(value)
         if line is not None:
-            remaining.remove(line)
             card.contents.setdefault(line.name.lower(), []).append(line)
-            continue
-        if re.fullmatch(r"[^\s@:/]+\.[a-zA-Z]{2,}(/\S*)?", value):
-            value = "https://" + value
-        is_url = re.match(r"https?://\S+$", value)
-        if not is_url and not re.fullmatch(r"[^\";:,]+", label):
+        elif url:
+            line = card.add("url")
+        elif re.fullmatch(r"[^\";:,]+", label):
+            line = card.add("impp")
+            line.value = (re.sub("^[^a-z]+|[^a-z0-9]", "", label.lower()) or "x") + ":"
+            line.params["X-SERVICE-TYPE"] = [label]
+        else:
             raise InvalidInput(
                 t("Contact methods: put the name of the service under “Type”, for example Signal.")
             )
-        line = card.add("url" if is_url else "impp")
-        line.encoded = True  # is written unchanged
-        if is_url:
-            line.value = value
+        if not _has_method_value(card, line, value):
+            # For phones it has to be an address, so without spaces.
+            service = line.value.partition(":")[0]
+            line.value = url or f"{service}:{quote(value, safe=IN_ADDRESSES)}"
+            line.encoded = True  # is written unchanged
+        if not _has_method_label(card, line, label):
             _set_label(card, line, label)
-        else:
-            line.value = f"{re.sub('[^a-z0-9]', '', label.lower()) or 'x'}:{value}"
-            line.params["X-SERVICE-TYPE"] = [label]
     for line in remaining:
         _remove_label(card, line)
 
@@ -605,34 +709,57 @@ def _set_birthday(card, value: str) -> None:
     if not value:
         return
     line = card.add("bday")
-    if value.startswith("--"):
+    if _is_version_4(card):
+        line.value = "--" * value.startswith("--") + value.replace("-", "")
+    elif value.startswith("--"):
         line.value = f"1604-{value[2:]}"
         line.params["X-APPLE-OMIT-YEAR"] = ["1604"]
     else:
         line.value = value
 
 
+def _set_address(line, value: dict) -> None:
+    before = _value(line)
+    for field in (f for f in ADDRESS_PARTS if value[f] != before[f]):
+        setattr(line.value, ADDRESS_PARTS[field], value[field])
+        line.params.pop("LABEL", None)  # the whole old address as text
+
+
+def _matching(remaining: list, items: list, *tests) -> list:
+    """The line of each item, or None. A test is only used for what the ones before didn't find.
+
+    What was found is no longer in `remaining`."""
+    found = [None] * len(items)
+    for test in tests:
+        for n, item in enumerate(items):
+            if found[n] is None:
+                at = next((i for i, z in enumerate(remaining) if test(z, *item)), None)
+                found[n] = None if at is None else remaining.pop(at)
+    return found
+
+
 def _set_list(card, field: str, items) -> None:
     prop = LISTS[field]
     remaining = list(card.contents.get(prop, []))
     items = [_checked(field, item) for item in items]
-    lines = []
-    for value, _ in items:
-        lines.append(next((z for z in remaining if _value(z) == value), None))
-        if lines[-1] is not None:
-            remaining.remove(lines[-1])
+    lines = _matching(
+        remaining,
+        items,
+        lambda z, value, label: _value(z) == value and _has_label(card, z, label),
+        lambda z, value, label: _value(z) == value,
+        # Probably a changed value: its line knows things that only the device shows.
+        lambda z, value, label: _has_label(card, z, label),
+    )
     new = []
     for (value, label), line in zip(items, lines, strict=True):
         if line is None:
-            # Probably a changed value: its line knows things that only the device shows.
-            line = next((z for z in remaining if _has_label(card, z, label)), None)
-            if line is None:
-                line = card.add(prop)
-            else:
-                remaining.remove(line)
-            line.value = (
-                Address(**{ADDRESS_PARTS[f]: w for f, w in value.items()}) if prop == "adr" else value
-            )
+            line = card.add(prop)
+            line.value = Address() if prop == "adr" else value
+        if prop == "adr":
+            _set_address(line, value)
+        elif _value(line) != value:
+            line.value = value
+            line.params.pop("VALUE", None)  # no longer an address like tel:+49…
         if not _has_label(card, line, label):
             _set_label(card, line, label)
         new.append(line)
@@ -664,16 +791,15 @@ def _checked(field: str, item: dict):
 def _remove_label(card, line) -> None:
     custom = _label_line(card, line)
     if custom is not None:
-        card.contents["x-ablabel"].remove(custom)
+        card.contents["x-ablabel"] = [z for z in card.contents["x-ablabel"] if z is not custom]
         if not card.contents["x-ablabel"]:
             del card.contents["x-ablabel"]
 
 
 def _set_label(card, line, label: str) -> None:
     _remove_label(card, line)
-    rest = [
-        w for value in line.params.get("TYPE", []) for w in value.split(",") if w.lower() not in TYPE_TO_LABEL
-    ]
+    rest = [w for w in _types(line) if w.lower() not in TYPE_TO_LABEL]
+    line.singletonparams = []
     if label in LABEL_TO_TYPE:
         rest.append(LABEL_TO_TYPE[label])
     elif label:
