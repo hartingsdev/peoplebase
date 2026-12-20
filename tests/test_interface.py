@@ -179,3 +179,12 @@ def test_special_letters_in_the_index():
     from peoplebase.web import initial_letter
 
     assert [initial_letter(n) for n in ("Łukasz", "Ørjan", "Änne", "ßa", "3M")] == ["L", "O", "A", "S", "#"]
+
+
+def test_the_message_page_has_no_stray_padding(browser):
+    browser.allowed_errors = ("404",)
+    browser.goto("/contacts/missing")
+    style = browser.locator("body").evaluate(
+        "e => [getComputedStyle(e).padding, getComputedStyle(e).borderRadius]"
+    )
+    assert style == ["0px", "0px"]

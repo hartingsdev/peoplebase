@@ -213,7 +213,7 @@
   "Contact methods: put the name of the service under “Type”, for example Signal.": "Kontaktweg: Schreib unter „Art“ den Namen des Dienstes, zum Beispiel Signal.",
   "Introduced by: choose someone else from your contacts.": "Kennengelernt über: Wähle eine andere, vorhandene Person.",
   "Gender: only m, f, x or nothing is allowed.": "Geschlecht: Erlaubt sind m, f, x oder leer.",
-  "Birthday: use YYYY-MM-DD, or --MM-DD without a year.": "geburtstag: Erwartet wird JJJJ-MM-TT, ohne Jahr --MM-TT.",
+  "Birthday: use YYYY-MM-DD, or --MM-DD without a year.": "Geburtstag: Erwartet wird JJJJ-MM-TT, ohne Jahr --MM-TT.",
   "A birthday needs a day and a month. The year is optional.": "Der Geburtstag braucht Tag und Monat. Das Jahr darf fehlen.",
   "The year of birth needs four digits. You can also leave it out.": "Das Geburtsjahr braucht vier Ziffern. Es darf auch fehlen.",
   "That type of entry doesn’t exist.": "Diese Art von Eintrag gibt es nicht.",

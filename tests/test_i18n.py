@@ -528,3 +528,7 @@ def test_network_builds_english_sentences(server, service):
         expect(pair.locator("option")).to_contain_text(["Anna is the mother of Ben"])
         pair.locator("select").select_option("parent")
         expect(pair.locator(".inverse")).to_have_text("Ben is the child of Anna.")
+
+
+def test_german_messages_name_no_internal_fields():
+    assert [v for v in i18n.CATALOGUES["de"].values() if re.match(r"[a-z_]+: ", v)] == []

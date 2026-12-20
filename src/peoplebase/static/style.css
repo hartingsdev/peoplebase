@@ -90,7 +90,7 @@ kbd { padding: 0 6px; border: 1px solid var(--line-2); border-radius: 5px; backg
 .centered { height: 100%; align-content: center; }
 
 /* Page frame */
-body:not(.alone) { display: grid; grid-template-columns: 224px minmax(0, 1fr); height: 100dvh; }
+body:not(.message-page) { display: grid; grid-template-columns: 224px minmax(0, 1fr); height: 100dvh; }
 main { min-width: 0; overflow: auto; }
 .sidebar { display: flex; flex-direction: column; gap: 22px; padding: 16px 12px; overflow: auto; background: var(--sidebar); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 0; font-weight: 680; font-size: 16px; letter-spacing: -.02em; text-decoration: none; }
@@ -227,7 +227,7 @@ section:not(.wide) > .entries > .entry-row:first-child { border-top: 0; padding-
 
 /* Today */
 body.network-page { background: #0c0f15; }
-body:is(.today, .standalone, .alone), .today main, .standalone main { background: var(--warm); }
+body:is(.today, .standalone, .message-page), .today main, .standalone main { background: var(--warm); }
 .page { width: min(1120px, 100% - 64px); margin: 0 auto; padding: 52px 0 80px; }
 .today .page > h1 { text-align: center; font-size: 38px; line-height: 1.1; font-weight: 680; letter-spacing: -.04em; }
 .search.large { max-width: 620px; height: 58px; margin: 22px auto 0; padding: 0 18px; gap: 13px; border-radius: 17px; background: var(--surface); border-color: light-dark(transparent, var(--line-2)); box-shadow: 0 1px 2px #1b1c2010, 0 16px 36px -18px #1b1c2040; font-size: 16px; }
@@ -454,7 +454,7 @@ body:is(.today, .standalone, .alone), .today main, .standalone main { background
 }
 
 @media (max-width: 1180px) {
-  body:not(.alone) { grid-template-columns: 68px minmax(0, 1fr); }
+  body:not(.message-page) { grid-template-columns: 68px minmax(0, 1fr); }
   .sidebar .more-nav { display: none; }
   .brand span, .nav-item .suffix { display: none; }
   .brand { justify-content: center; padding: 2px 0 0; }
@@ -466,8 +466,8 @@ body:is(.today, .standalone, .alone), .today main, .standalone main { background
   .detail { padding: 0 28px 60px; }
 }
 @media (max-width: 900px) {
-  body:not(.alone) { display: block; height: auto; }
-  .alone main { padding: 0 !important; }
+  body:not(.message-page) { display: block; height: auto; }
+  .message-page main { padding: 0 !important; }
   main { overflow: visible; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .sidebar { position: fixed; z-index: 20; inset: auto 0 0; flex-direction: row; gap: 0; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--sidebar) 92%, transparent); backdrop-filter: blur(16px); }
   .brand { display: none; }
