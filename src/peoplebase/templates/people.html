@@ -23,7 +23,9 @@
       <li><a class="list-item" data-person href="/contacts/{{ p.uid|slug }}{{ w.query_string }}"{% if k and k.uid == p.uid %} aria-current="true"{% endif %}>{{ avatar(p) }}<span><strong>{{ p.name }}{{ cross(p) }}</strong>
         {% if w.view == "to-complete" %}<small>{{ p.since|since }}{% if p.by %}, {{ p.by }}{% endif %}</small>
         {% elif w.view == "birthdays" %}<small>{{ ("--" ~ p.date[5:])|format_date }}{% if p.turns %}, {{ t("turns {n}", n=p.turns) }}{% endif %}</small>
-        {% elif p|subtitle %}<small>{{ p|subtitle }}</small>{% endif %}</span></a></li>
+        {% elif p|subtitle %}<small>{{ p|subtitle }}</small>{% endif %}</span></a>
+        {% if w.view == "to-complete" %}<form class="skip" method="post" action="/contacts/{{ p.uid|slug }}/complete"><input type="hidden" name="version" value="{{ p.version }}"><input type="hidden" name="back" value="/people?view=to-complete">
+          <button class="round" name="skip" value="yes" aria-label="{{ t("Skip") }}: {{ p.first_name or p.name }}" title="{{ t("Don’t ask about {name} again", name=p.first_name or p.name) }}">{{ ic("x") }}</button></form>{% endif %}</li>
       {% endfor %}
     </ul>
     {% endfor %}

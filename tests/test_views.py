@@ -214,18 +214,19 @@ def test_views_and_fragments(me, service, anna):
     assert "<html" in full and "<html" not in part and "Anna" in part
 
 
-def test_someone_to_complete_can_be_skipped_on_their_page(me, service):
+def test_someone_to_complete_is_skipped_in_the_list_not_on_their_page(me, service):
     tom = service.create({"first_name": "Tom"}, "Test")
-    page = me.get(f"/contacts/{tom}").text
-    assert 'name="skip"' in page
-    version = service.contact(tom)["version"]
+    service.create({"first_name": "Ida"}, "Test")
+    assert 'name="skip"' not in me.get(f"/contacts/{tom}").text
+    page = me.get("/people?view=to-complete").text
+    assert page.count('name="skip"') == 2 and 'aria-label="Skip: Tom"' in page
     response = me.post(
         f"/contacts/{tom}/complete",
-        data={"version": version, "skip": "yes", "back": "/people?view=to-complete"},
+        data={"version": service.contact(tom)["version"], "skip": "yes", "back": "/people?view=to-complete"},
         follow_redirects=False,
     )
     assert response.headers["location"] == "/people?view=to-complete"
-    assert service.contacts_to_complete() == [] and 'name="skip"' not in me.get(f"/contacts/{tom}").text
+    assert [k["name"] for k in service.contacts_to_complete()] == ["Ida"]
 
 
 @pytest.mark.parametrize("back", ["https://example.org/", "//example.org/", "people"])
