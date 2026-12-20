@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 from helpers import ADDRESS_BOOK, field, read_form, vcard
-from playwright.sync_api import expect
+from playwright.sync_api import expect, sync_playwright
 from source_texts import visible
 from test_interface import browser  # noqa: F401
 from test_mcp import call_tools, key  # noqa: F401
@@ -290,3 +290,13 @@ def test_over_mcp(server, key, service):  # noqa: F811
     )
     assert e[1]["birthday"] == "~1980" and "born" not in e[1]
     assert "is in the future" in e[2] and "before the birth" in e[3] and len(service.contacts()) == 1
+
+
+def test_the_message_is_in_sight_even_after_coming_from_the_birthday_on_the_page(server, anna):
+    with sync_playwright() as p:
+        page = p.chromium.launch().new_page(base_url=server)  # not `browser`, the 400 is meant to happen
+        page.goto("/login")
+        page.goto(f"/contacts/{anna}/edit#birthday")
+        page.locator("[name=year]").fill("2190")
+        page.locator(".save button").click()
+        expect(page.get_by_role("alert")).to_be_in_viewport()

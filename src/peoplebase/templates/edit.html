@@ -67,7 +67,8 @@
   {% endif %}
 </header>
 
-<form id="contact-form" class="form" method="post">
+{# "#": an error is at the top, not at the field the link led to. #}
+<form id="contact-form" class="form" method="post" action="#">
   {% if k %}<input type="hidden" name="version" value="{{ k.version }}">{% endif %}
   {% if me %}<input type="hidden" name="me" value="yes">{% endif %}
 
