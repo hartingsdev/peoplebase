@@ -115,8 +115,7 @@
             {{ value(t("Key"), new.secret) }}
             {% endif %}
           </dl>
-          {% if z.kind == "dav" %}<p>{{ t("On Android with DAVx5: set the contact group method to “Groups are per-contact categories”. Otherwise people lose their circles as soon as you edit them on the phone.") }} {{ t("Google Calendar shows the birthdays only once the new account is switched on there under Settings → Manage accounts.") }}</p>
-          {% else %}<p>{{ t("Or copy it ready to use:") }}</p>{{ agents("new-key", new.secret) }}{% endif %}
+          {% if z.kind != "dav" %}<p>{{ t("Or copy it ready to use:") }}</p>{{ agents("new-key", new.secret) }}{% endif %}
         </div>
         {% endif %}</li>
       {% endfor %}

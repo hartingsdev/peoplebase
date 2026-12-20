@@ -349,12 +349,10 @@ def test_the_button_says_what_one_gets(me, store):
     assert "New password: Phone" in page and "New key: Agent" in page and "Renew" not in page
 
 
-def test_a_new_password_comes_with_the_setting_that_keeps_circles_on_android(me):
-    """With the default of DAVx5 every contact that is edited on the phone loses its circles."""
-    hint = "Groups are per-contact categories"
+def test_a_new_password_comes_without_hints_for_single_apps(me):
+    """The settings for DAVx5 and Google Calendar are in docs/operations.md, not on the page."""
     page = me.post("/settings", data={"name": "Phone", "kind": "dav"}).text
-    assert hint in page and "Manage accounts" in page
-    assert hint not in me.post("/settings", data={"name": "Bot", "kind": "api"}).text
+    assert "Groups are per-contact categories" not in page and "Manage accounts" not in page
 
 
 @pytest.mark.parametrize("which", ["New password", "Revoke"])
