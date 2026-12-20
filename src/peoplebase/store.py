@@ -9,59 +9,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import i18n
+from . import i18n, schema
 
 TIMEZONE = ZoneInfo("Europe/Berlin")
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS access_key (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('dav', 'api', 'api-read')),
-    hash TEXT NOT NULL UNIQUE,
-    created TEXT NOT NULL,
-    last_used TEXT,
-    revoked TEXT,
-    expires TEXT, -- empty: no end
-    valid_days INTEGER
-);
-CREATE TABLE IF NOT EXISTS history (
-    id INTEGER PRIMARY KEY,
-    time TEXT NOT NULL,
-    actor TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    uid TEXT NOT NULL,
-    before TEXT,
-    after TEXT
-);
-CREATE INDEX IF NOT EXISTS history_uid ON history (uid);
-CREATE TABLE IF NOT EXISTS session (
-    hash TEXT PRIMARY KEY,
-    sub TEXT NOT NULL,
-    expires TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS extras (uid TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS entry (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    uid TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    title TEXT NOT NULL,
-    date TEXT NOT NULL,
-    value TEXT NOT NULL,
-    text TEXT NOT NULL,
-    done INTEGER NOT NULL,
-    people TEXT NOT NULL DEFAULT '[]' -- who else it belongs to, as JSON
-);
-CREATE INDEX IF NOT EXISTS entry_uid ON entry (uid);
-CREATE TABLE IF NOT EXISTS relationship (
-    id INTEGER PRIMARY KEY,
-    a TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    b TEXT NOT NULL,
-    UNIQUE (a, kind, b),
-    CHECK (a <> b)
-);
-"""
 
 # Who changed something, for the history, if it was neither a device nor a key.
 # Translated only when shown.
@@ -86,7 +36,7 @@ def _hash(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-# Single details about a person. Each one has a column, new ones are added at start.
+# Single details about a person. Each one has a column, a new one needs a step in schema.py.
 NO_EXTRAS = {
     "how_met": "",
     "met_on": "",
@@ -108,23 +58,8 @@ class Store:
     def __init__(self, folder: Path):
         folder.mkdir(parents=True, exist_ok=True)
         self.file = folder / "peoplebase.sqlite"
+        schema.upgrade(self.file)
         with self.db() as db:
-            db.executescript(SCHEMA)
-            existing = {z["name"] for z in db.execute("PRAGMA table_info(extras)")}
-            for column, default in NO_EXTRAS.items():
-                if column not in existing:
-                    column_type = (
-                        "INTEGER NOT NULL DEFAULT 0"
-                        if isinstance(default, bool)
-                        else "TEXT NOT NULL DEFAULT ''"
-                    )
-                    db.execute(f"ALTER TABLE extras ADD COLUMN {column} {column_type}")
-            keys = {z["name"] for z in db.execute("PRAGMA table_info(access_key)")}
-            for column, column_type in (("expires", "TEXT"), ("valid_days", "INTEGER")):
-                if column not in keys:
-                    db.execute(f"ALTER TABLE access_key ADD COLUMN {column} {column_type}")
-            if "people" not in {z["name"] for z in db.execute("PRAGMA table_info(entry)")}:
-                db.execute("ALTER TABLE entry ADD COLUMN people TEXT NOT NULL DEFAULT '[]'")
             saved = db.execute("SELECT value FROM setting WHERE name = 'language'").fetchone()
         i18n.select_language(saved["value"] if saved else i18n.DEFAULT)
 

@@ -47,6 +47,7 @@ One Python service, one data folder.
 | `dav.py` | Checks app passwords, records every change, keeps the birthday calendar in sync. |
 | `vcard.py` | Reads and changes vCards without touching unknown fields. |
 | `store.py` (SQLite) | Relationships, extras, history, keys. |
+| `schema.py` | The tables, and the numbered steps that bring an older database up to date. |
 | `relationships.py` | Kinds of relationships and their labels. |
 | `entries.py`, `dates.py` | Kinds of entries described in one place, imprecise dates. |
 | `forms.py`, `photos.py` | Edit form and shrinking uploaded photos. |
@@ -67,6 +68,7 @@ Rules:
 - The start page never lists everyone, that is what People is for. `ContactService.home` works out what it shows, and an AI gets the same with `overview`. Anniversaries of the day you met count after 1, 5, 10, 15 … years. "It's been a while" means three months without a moment, and whoever never had one isn't listed, because nothing is known about them. No reminders, no scores.
 - There is one language for the whole installation. Texts are translated only when shown: the common labels are types of the vCard, the history stores only values. So switching changes no data, only the titles in the birthday calendar are computed again. What the user entered is never translated.
 - Tools and field names of the MCP endpoint are the same in every language, their descriptions are in English.
+- The database knows its version (`PRAGMA user_version`, the number of steps in `schema.py`). To change the format, append a function to `STEPS` and never change an older one. Each step runs in one transaction, before the first one a copy of the file is kept, and a database from a newer app stops the start.
 - Contact methods are in the vCard (`URL`, `IMPP`) and go to the devices. Entries, food and date of death stay in the app.
 - Circles (family, friends, work, custom ones) are categories of the vCard, so they go to the devices too.
 - "To complete" lists everyone who has neither an answer to "How do you know each other?" nor a relationship, is not deceased and was not skipped.

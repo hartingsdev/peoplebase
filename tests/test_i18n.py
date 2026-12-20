@@ -345,7 +345,7 @@ def test_calendar_in_another_language_is_translated_at_start(tmp_path, store, pc
     service.set_language("de")
     pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "BDAY:1990-05-06"), new=True)
     with store.db() as db:
-        db.execute("DROP TABLE setting")  # as if no language had ever been set
+        db.execute("DELETE FROM setting")  # as if no language had ever been set
     Dav(tmp_path, Store(tmp_path))
     (event,) = pc.events().values()
     assert field(event, "SUMMARY") == "Birthday: Anna Muster (1990)"

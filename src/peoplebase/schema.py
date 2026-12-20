@@ -1,0 +1,148 @@
+"""The tables of the database, and the steps that bring an older file up to date.
+
+The file knows its version (`PRAGMA user_version`), which is the number of steps it has behind it.
+To change the format, write a function and append it to STEPS. A step that has been used with real
+data is never changed again.
+"""
+
+import logging
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+BASELINE = """
+CREATE TABLE IF NOT EXISTS access_key (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('dav', 'api', 'api-read')),
+    hash TEXT NOT NULL UNIQUE,
+    created TEXT NOT NULL,
+    last_used TEXT,
+    revoked TEXT
+);
+CREATE TABLE IF NOT EXISTS history (
+    id INTEGER PRIMARY KEY,
+    time TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    uid TEXT NOT NULL,
+    before TEXT,
+    after TEXT
+);
+CREATE INDEX IF NOT EXISTS history_uid ON history (uid);
+CREATE TABLE IF NOT EXISTS session (
+    hash TEXT PRIMARY KEY,
+    sub TEXT NOT NULL,
+    expires TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS extras (uid TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS entry (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    date TEXT NOT NULL,
+    value TEXT NOT NULL,
+    text TEXT NOT NULL,
+    done INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS entry_uid ON entry (uid);
+CREATE TABLE IF NOT EXISTS relationship (
+    id INTEGER PRIMARY KEY,
+    a TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    b TEXT NOT NULL,
+    UNIQUE (a, kind, b),
+    CHECK (a <> b)
+)
+"""
+
+
+def add_columns(db: sqlite3.Connection, table: str, **columns: str) -> None:
+    """Adds the columns that are missing, for example `met_on="TEXT NOT NULL DEFAULT ''"`."""
+    existing = {z["name"] for z in db.execute(f"PRAGMA table_info({table})")}
+    for name, definition in columns.items():
+        if name not in existing:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+
+
+def _baseline(db: sqlite3.Connection) -> None:
+    """Everything up to 20 December 2026. Files from before that have no version."""
+    for statement in BASELINE.split(";"):
+        db.execute(statement)
+    text, yes_or_no = "TEXT NOT NULL DEFAULT ''", "INTEGER NOT NULL DEFAULT 0"
+    add_columns(
+        db,
+        "extras",
+        how_met=text,
+        met_on=text,
+        met_place=text,
+        met_through=text,
+        food=text,
+        gender=text,
+        deceased=yes_or_no,
+        death_date=text,
+        skipped=yes_or_no,
+    )
+    add_columns(db, "access_key", expires="TEXT", valid_days="INTEGER")  # without `expires`: no end
+    add_columns(db, "entry", people="TEXT NOT NULL DEFAULT '[]'")  # who else it belongs to, as JSON
+
+
+STEPS = (_baseline,)
+
+
+def upgrade(file: Path) -> None:
+    """Creates the database or brings it up to date, each step completely or not at all."""
+    with closing(sqlite3.connect(file, timeout=10, isolation_level=None)) as db:
+        db.row_factory = sqlite3.Row
+        version = _version(db)
+        if version > len(STEPS):
+            raise SystemExit(
+                f"{file} was written by a newer version of Peoplebase (format {version}, this one knows up to"
+                f" {len(STEPS)}). Start the newer version again, or restore a backup from before the update."
+            )
+        if version < len(STEPS) and db.execute("SELECT 1 FROM sqlite_master").fetchone():
+            _keep_copy(db, file, version)
+        for number, step in enumerate(STEPS, 1):
+            db.execute("BEGIN IMMEDIATE")
+            if _version(db) < number:
+                step(db)
+                db.execute(f"PRAGMA user_version = {number}")
+            db.execute("COMMIT")
+        _shrink(db)
+
+
+def copies(file: Path) -> list[Path]:
+    """What `upgrade` kept from before, usually one file."""
+    return list(file.parent.glob(f"{file.name}.v*"))
+
+
+def _version(db: sqlite3.Connection) -> int:
+    return db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def _keep_copy(db: sqlite3.Connection, file: Path, version: int) -> None:
+    target = file.with_name(f"{file.name}.v{version}")
+    unfinished = file.with_name(f"{target.name}.part")
+    unfinished.unlink(missing_ok=True)
+    unfinished.touch(0o600)
+    with closing(sqlite3.connect(unfinished)) as copy:
+        db.backup(copy)
+    unfinished.chmod(file.stat().st_mode & 0o777)
+    unfinished.replace(target)
+    for old in copies(file):
+        if old != target:
+            old.unlink()
+
+
+def _shrink(db: sqlite3.Connection) -> None:
+    """A step may leave a lot of empty space. This also catches up if the last start was interrupted."""
+    empty, pages = (db.execute(f"PRAGMA {name}").fetchone()[0] for name in ("freelist_count", "page_count"))
+    if empty * 4 > pages:
+        try:
+            db.execute("VACUUM")
+        except sqlite3.Error:  # for example a full disk, the data is complete all the same
+            log.exception("The database could not be made smaller")

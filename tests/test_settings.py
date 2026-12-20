@@ -62,6 +62,7 @@ def test_a_database_from_before_still_works(store):
     with sqlite3.connect(store.file) as db:
         db.execute("ALTER TABLE access_key DROP COLUMN expires")
         db.execute("ALTER TABLE access_key DROP COLUMN valid_days")
+        db.execute("PRAGMA user_version = 0")
     assert Store(store.file.parent).check_key(secret, "dav")
 
 

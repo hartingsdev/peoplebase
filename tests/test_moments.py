@@ -156,6 +156,7 @@ def test_a_database_from_before_still_works(service, store, people):
     service.set_entry(people["Anna"], "pet", {"title": "Bello"}, ACTOR)
     with sqlite3.connect(store.file) as db:
         db.execute("ALTER TABLE entry DROP COLUMN people")
+        db.execute("PRAGMA user_version = 0")
         db.execute("UPDATE history SET after = json_remove(after, '$.people') WHERE kind = 'entry'")
     Store(store.file.parent)
     (pet,) = service.contact(people["Anna"])["entries"]["pet"]
