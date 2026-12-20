@@ -210,6 +210,11 @@ a.value { cursor: pointer; }
 .circumstances .add-link { font-weight: 570; text-decoration: none; }
 .circumstances .add-link:hover { text-decoration: underline; }
 .notice { font-size: 12.5px; color: var(--text-2); }
+/* A hint behind a small i: on hover, and on a tap or with the keyboard through focus */
+.info { position: relative; display: inline-flex; vertical-align: -2px; margin-left: 4px; color: var(--text-2); border-radius: 50%; cursor: help; outline: 0; }
+.info .ic { width: 15px; height: 15px; }
+.info:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.info:hover::after, .info:focus::after { content: attr(data-tip); position: absolute; left: -60px; bottom: calc(100% + 8px); z-index: 5; width: max-content; max-width: min(260px, 80vw); padding: 7px 10px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 500; line-height: 1.4; letter-spacing: 0; white-space: normal; }
 .entries { display: grid; }
 .entry-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .wide .entries { margin-top: 12px; }

@@ -122,9 +122,9 @@
     </section>
 
     <section class="wide">
-      <h2>{{ t("Notes") }}</h2>
+      {% set hint = t("You’ll also see this note on your devices.") %}
+      <h2>{{ t("Notes") }} <span class="info" role="note" tabindex="0" aria-label="{{ hint }}" data-tip="{{ hint }}">{{ ic("info") }}</span></h2>
       {{ value("note", k.note, t("Something you want to remember"), long=True) }}
-      <p class="notice">{{ t("You’ll also see this note on your devices.") }}</p>
       {% if k.entries.note %}<ul class="entries">{% for e in k.entries.note %}{{ entry_row(path, "note", entry_kinds.note, e) }}{% endfor %}</ul>{% endif %}
     </section>
     {% for kind, a in entry_kinds.items() if kind not in ("note", "moment") and k.entries[kind] %}

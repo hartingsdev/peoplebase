@@ -211,3 +211,15 @@ def test_what_changed_unfolds_with_the_keyboard(browser, service, anna):
     browser.keyboard.press("Enter")
     expect(changes.locator("dd")).to_contain_text("+49 111")
     expect(changes.locator("dd")).to_contain_text("+49 222")
+
+
+def test_the_hint_on_notes_is_behind_an_info_icon(browser, service):
+    uid = service.create({"first_name": "Ben"}, "Test")
+    browser.goto(f"/contacts/{uid}")
+    info = browser.get_by_role("note", name="You’ll also see this note on your devices.")
+    expect(info).to_be_visible()
+    expect(browser.locator("p.notice", has_text="also see this note")).to_have_count(0)
+    tip = info.evaluate("e => getComputedStyle(e, '::after').content")
+    assert "also see this note" not in tip
+    info.focus()
+    assert "also see this note" in info.evaluate("e => getComputedStyle(e, '::after').content")
