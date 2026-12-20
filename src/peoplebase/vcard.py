@@ -378,7 +378,8 @@ def merge(text: str, other_text: str, taken: set[str]) -> tuple[str, list[str]]:
         unreadable = prop == "bday" and birthday(other) is None
         for line in lines if unreadable or prop not in KNOWN else []:
             value, existing = _text(line.value), card.contents.get(prop, [])
-            if not value or value in (_text(z.value) for z in existing):
+            known = ((_text(z.value), _label(card, z)) for z in existing)
+            if not value or (value, _label(other, line)) in known:
                 continue
             if unreadable or (existing and ONLY_ONE.fullmatch(prop)):
                 notes.append(t("The detail {name} is dropped: {value}", name=prop.upper(), value=value))
@@ -422,7 +423,8 @@ def _adopt(card, other, line) -> None:
     """Moves a line from another card, together with its label."""
     card.contents.setdefault(line.name.lower(), []).append(line)
     label = _label_line(other, line)
-    if label is not None and label not in card.contents.get("x-ablabel", []):
+    # Two labels with the same text count as equal, but each belongs to a line of its own.
+    if label is not None and not any(z is label for z in card.contents.get("x-ablabel", [])):
         card.contents.setdefault("x-ablabel", []).append(label)
 
 
@@ -612,24 +614,36 @@ def _set_birthday(card, value: str) -> None:
         line.value = value
 
 
+def _matching(remaining: list, items: list, *tests) -> list:
+    """The line of each item, or None. A test is only used for what the ones before didn't find.
+
+    What was found is no longer in `remaining`."""
+    found = [None] * len(items)
+    for test in tests:
+        for n, item in enumerate(items):
+            if found[n] is None:
+                at = next((i for i, z in enumerate(remaining) if test(z, *item)), None)
+                found[n] = None if at is None else remaining.pop(at)
+    return found
+
+
 def _set_list(card, field: str, items) -> None:
     prop = LISTS[field]
     remaining = list(card.contents.get(prop, []))
     items = [_checked(field, item) for item in items]
-    lines = []
-    for value, _ in items:
-        lines.append(next((z for z in remaining if _value(z) == value), None))
-        if lines[-1] is not None:
-            remaining.remove(lines[-1])
+    lines = _matching(
+        remaining,
+        items,
+        lambda z, value, label: _value(z) == value and _has_label(card, z, label),
+        lambda z, value, label: _value(z) == value,
+        # Probably a changed value: its line knows things that only the device shows.
+        lambda z, value, label: _has_label(card, z, label),
+    )
     new = []
     for (value, label), line in zip(items, lines, strict=True):
         if line is None:
-            # Probably a changed value: its line knows things that only the device shows.
-            line = next((z for z in remaining if _has_label(card, z, label)), None)
-            if line is None:
-                line = card.add(prop)
-            else:
-                remaining.remove(line)
+            line = card.add(prop)
+        if _value(line) != value:
             line.value = (
                 Address(**{ADDRESS_PARTS[f]: w for f, w in value.items()}) if prop == "adr" else value
             )
@@ -664,7 +678,7 @@ def _checked(field: str, item: dict):
 def _remove_label(card, line) -> None:
     custom = _label_line(card, line)
     if custom is not None:
-        card.contents["x-ablabel"].remove(custom)
+        card.contents["x-ablabel"] = [z for z in card.contents["x-ablabel"] if z is not custom]
         if not card.contents["x-ablabel"]:
             del card.contents["x-ablabel"]
 

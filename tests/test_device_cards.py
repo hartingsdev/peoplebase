@@ -1,0 +1,113 @@
+"""Nothing a device knows about a contact may get lost when it is edited here.
+
+The cards are written the way eM Client 11 and DAVx5 (4.5, with ez-vcard) really write them."""
+
+import pytest
+from helpers import vcard
+
+from peoplebase.vcard import apply, as_dict, merge, parse
+
+EM_CLIENT = vcard(
+    "a1",
+    "Cem",
+    "Beispiel",
+    "PRODID:-//MailClient.VObject/11.0.1841.0",
+    "ADR;TYPE=HOME:;;Street 1;Town;;12345;Germany",
+    "ADR;TYPE=HOME:;;Street 2;Town;;12345;Germany",
+    "ADR;TYPE=WORK:;;Street 3;Town;;12345;Germany",
+    "BDAY:20000229",
+    "CATEGORIES:Hot Contacts",
+    "EMAIL;TYPE=PREF:cem@example.org",
+    "EMAIL;TYPE=WORK:work@example.org",
+    "NICKNAME:Cemi",
+    "NOTE:One\\, two\\nthree 🎉 שלום",
+    "OFFICE:Office",
+    "ORG:Example;Research",
+    "REV:2026-12-19T22:43:28Z",
+    "SORT-STRING:Beispiel\\, Cem",
+    "TEL;TYPE=CELL:012",
+    "TEL;TYPE=WORK:0123",
+    "TEL;TYPE=SECR:01234",
+    "TITLE:Engineer",
+    "URL:https://one.example.org",
+    "URL:https://two.example.org",
+    "X-MS-MANAGER:Dora",
+    "X-MS-SPOUSE:Eda",
+)
+DAVX5 = vcard(
+    "a1",
+    "Cem",
+    "Beispiel",
+    "PRODID:+//IDN bitfire.at//DAVx5/4.5 ez-vcard/0.12.2",
+    "X-PHONETIC-FIRST-NAME:Dschem",
+    "NICKNAME;TYPE=x-short-name:Cemi",
+    "CATEGORIES:Choir,Family",
+    "ORG:Example;Research / Team 2",
+    "TITLE:Engineer",
+    "ROLE:Tests things\\, mostly",
+    "item1.X-ABLabel:Boat",
+    "item1.TEL;TYPE=pref:1",
+    "item2.X-ABLabel:Boat",
+    "item2.TEL:2",
+    "TEL;TYPE=x-assistant:3",
+    "TEL;TYPE=fax,work:4",
+    "TEL;TYPE=cell,work:5",
+    "EMAIL;TYPE=x-mobile:cem@example.org",
+    "IMPP:signal:+49%20170%201",
+    "IMPP;TYPE=home:whatsapp:+491702",
+    "URL;TYPE=x-homepage:https://example.org/a\\,b",
+    "ADR;TYPE=home:Box 9;c/o Otto;Street 1,Courtyard;Town;;12345;Germany",
+    "BDAY;X-APPLE-OMIT-YEAR=1604:1604-05-06",
+    "item3.X-ABLabel:_$!<Anniversary>!$_",
+    "item3.X-ABDATE:2010-05-06",
+    "item4.X-ABLabel:_$!<Father>!$_",
+    "item4.X-ABRELATEDNAMES:Otto",
+    "REV:2026-12-19T22:43:28Z",
+).replace("N:Beispiel;Cem;;;", "N:Beispiel;Cem;Maria,Luise;Dr.,med.;")
+
+
+def lines(text: str) -> list[str]:
+    return parse(text).serialize().replace("\r\n ", "").splitlines()
+
+
+def changed(before: str, after: str) -> tuple[list[str], list[str]]:
+    """The lines that are gone and the ones that are new."""
+    old, new = lines(before), lines(after)
+    return [z for z in old if z not in new], [z for z in new if z not in old]
+
+
+@pytest.mark.parametrize("card", [EM_CLIENT, DAVX5], ids=["eM Client", "DAVx5"])
+def test_saving_the_same_values_changes_nothing(card):
+    values = as_dict(parse(card))
+    for field in values.keys() - {"uid", "name", "photo"}:
+        assert lines(apply(card, {field: values[field]})) == lines(card), field
+
+
+# --- Several values that look the same ---
+
+
+def test_removing_one_of_two_numbers_with_the_same_label():
+    phones = as_dict(parse(DAVX5))["phones"]
+    new = apply(DAVX5, {"phones": [phones[0], *phones[2:]]})
+    assert changed(DAVX5, new) == (["item2.TEL:2", "item2.X-ABLABEL:Boat"], [])
+    new = apply(DAVX5, {"phones": phones[1:]})
+    assert changed(DAVX5, new) == (["item1.TEL;TYPE=pref:1", "item1.X-ABLABEL:Boat"], [])
+
+
+def test_removing_one_of_two_equal_numbers_keeps_the_right_one():
+    card = vcard("a1", "A", "B", "TEL;TYPE=HOME,PREF:1", "TEL;TYPE=WORK,SECR:1")
+    new = apply(card, {"phones": [{"value": "1", "label": "Work"}]})
+    assert changed(card, new) == (["TEL;TYPE=HOME,PREF:1"], [])
+
+
+def test_merging_keeps_both_labels_with_the_same_text():
+    other = vcard("b2", "Cem", "Beispiel", "item1.X-ABLabel:Boat", "item1.TEL:9")
+    phones = as_dict(parse(merge(DAVX5, other, set())[0]))["phones"]
+    assert {"value": "9", "label": "Boat"} in phones
+
+
+def test_merging_keeps_the_same_name_with_another_label():
+    other = vcard("b2", "Cem", "Beispiel", "item1.X-ABLabel:_$!<Friend>!$_", "item1.X-ABRELATEDNAMES:Otto")
+    new = lines(merge(DAVX5, other, set())[0])
+    assert sum("X-ABRELATEDNAMES:Otto" in z for z in new) == 2
+    assert sum("Friend" in z for z in new) == 1
