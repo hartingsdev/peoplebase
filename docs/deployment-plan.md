@@ -4,14 +4,11 @@ Plan only, nothing of this is done. Written on 20 December 2026. Delete this fil
 
 The pattern is the one of Boardrobe: GitHub Actions builds the image, the private GitHub registry (ghcr.io) holds it, and the `infrastructure` repository pins it by digest and deploys it with pyinfra. Nothing updates itself.
 
-## To decide
+## Decided (20 December 2026)
 
-| Question | Suggestion |
-|---|---|
-| Address | `peoplebase.hartings.cloud`. Devices and Claude store it, so it should not change later. |
-| Order | After Boardrobe is live, because it tries out the same registry login, backup and sign-in first. |
-| Monica | Keep it running until the trial is accepted. Its eM Client token expires on 30 January 2027. |
-| Existing contacts | No import in the software. Copy the contacts in eM Client from the Monica account to the new one, then add the relationships in the browser or with Claude. |
+- **Address:** `contacts.hartings.cloud`, taken over from Monica. Both run on charlie, so it is a change of the route, not of DNS.
+- **Order:** Boardrobe is live, so the registry, the sign-in and the backup are proven ways.
+- **Existing contacts:** Claude creates all contacts and relationships itself, completely. The user copies nothing. There is still no import in the software.
 
 ## 1. Image (this repository)
 
@@ -19,7 +16,8 @@ The pattern is the one of Boardrobe: GitHub Actions builds the image, the privat
 - Trial run: healthy, user 10001, `/data` writable, clean stop, second start on existing data, all with a limit on memory. This is also the first build of the `Dockerfile` ever.
 - Tag `<date>-<commit, 12 characters>`. The summary of the run prints the tag with its digest.
 - Check first: the repository uses SHA-256. `actions/checkout` and the link between package and repository have to cope with that. If they don't, go back to SHA-1 before anything depends on it.
-- The `gh` token on the admin machine cannot see this repository. It needs read access to its Actions, or the user reads out the digest.
+- `gh` can read the run and its digest. If GitHub refuses the workflow file, the user adds the `workflow` scope.
+- Claude gets its own public client without a secret, as in Boardrobe, so the web client no longer opens `/mcp`. That needs two settings more in the app (`MCP_OIDC_ISSUER`, `MCP_OIDC_CLIENT_ID`), test first.
 
 ## 2. Configuration (`infrastructure` repository)
 
@@ -29,27 +27,38 @@ The pattern is the one of Boardrobe: GitHub Actions builds the image, the privat
   - Outgoing traffic only for the sign-in through Authentik (`peoplebase_egress`).
 - `app.env` holds `OIDC_CLIENT_SECRET` and `OIDC_SUBJECT`, both from `secrets/peoplebase.sops.json`. The app creates its session secret in the data folder.
 - Registry login: the existing `secrets/ghcr.sops.json`. Check that the token may read this package too.
-- Authentik blueprint `peoplebase.yaml`: confidential client, group with the user only, signing key, scopes `openid`, `profile`, `offline_access`, redirect URIs `/login/callback` and `https://claude.ai/api/mcp/auth_callback`.
+- Authentik blueprints: `peoplebase.yaml`, confidential client for the browser with `/login/callback`, and `peoplebase-claude.yaml`, public client with `https://claude.ai/api/mcp/auth_callback`. Both for a group with the user only, with signing key and the scopes `openid`, `profile`, `offline_access`.
+- `peoplebase_domain` becomes `contacts.hartings.cloud`. Monica loses its route in the same change, but its containers, data and backup stay.
 - Backup job `peoplebase` with its own restic key. It stops the app for a moment, because the vCards and `peoplebase.sqlite` belong together.
-- Monitoring: web check on `/healthz` and the backup in the list of expected jobs.
+- Monitoring: the existing check `contacts` moves to `/healthz`, and the backup joins the list of expected jobs.
 
-## 3. Rollout
+## 3. Switch
 
-Each step that changes a server or DNS needs its own approval, with a dry run before.
+Each step that changes a server needs its own approval, with a dry run before. Reading Monica's data needs one too.
 
-1. DNS record for the address, if there is none.
-2. Authentik on bravo: blueprint and client secret.
-3. charlie: first start, deliberately empty (`peoplebase_empty=true`).
-4. Sign in once without `OIDC_SUBJECT`. The page refuses and shows the ID. Put it into SOPS and deploy again.
-5. Run the backup and restore it into a scratch folder.
+1. Authentik on bravo: blueprints and client secret.
+2. Fresh backup of Monica. Claude reads the contacts from it: names, contact methods, addresses, birthdays, notes, how met, photos and relationships. They are stored only in a private folder outside all repositories and deleted after the acceptance.
+3. The user removes the Monica accounts from eM Client and DAVx5. Otherwise they would go on asking the same address with old access.
+4. charlie: Monica's route goes, Peoplebase starts deliberately empty (`peoplebase_empty=true`) at `contacts.hartings.cloud`.
+5. Sign in once without `OIDC_SUBJECT`. The page refuses and shows the ID. Put it into SOPS and deploy again.
+6. Trial with one made-up contact in eM Client and DAVx5 as in [device-trial.md](device-trial.md), then delete it. Check that Traefik passes `PROPFIND` and `REPORT` and that `/.well-known/carddav` leads to the address book.
 
-## 4. Acceptance
+## 4. Claude creates the contacts
+
+- Claude uses the normal interface (`create_contact`, `set_relationship`, `set_entry`), so every change is in the history. Photos have no tool there yet, two contacts had one: upload them in the browser or add a tool.
+- Duplicates and the repeated birthdays from Monica are not taken over. Contacts in Monica's trash stay out. Unclear cases go to the user as one list.
+- Check by comparing, not by trusting: every field of every contact against the source. On 19 December 2026 there were 38 active contacts, 48 pairs of relationships and 26 birthdays. Count again on the day.
+- Afterwards the devices sync the finished address book. A second sync without changes must not change anything.
+
+## 5. Acceptance
 
 - Sign-in works for the user and is refused for another account.
-- Sync with eM Client and DAVx5 as in [device-trial.md](device-trial.md), first with made-up contacts. Check that Traefik passes `PROPFIND` and `REPORT` and that `/.well-known/carddav` leads to the address book.
 - Claude as a connector: read, change, and refresh its access after a day.
-- Then copy the real contacts, use both for two weeks, and only then decide about switching Monica off.
+- Restore the backup into a scratch folder.
+- After two weeks without trouble, decide about removing Monica and its data.
 
 ## Updates and going back
 
 New version: take tag and digest from the workflow, change the line in `compose.yml.j2`, back up, deploy. Going back means the previous digest, plus the backup if the data format changed.
+
+Back to Monica: give it its route again. Its data is unchanged, but changes made in Peoplebase since then are not in it.
