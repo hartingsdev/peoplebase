@@ -554,3 +554,9 @@ def test_only_the_first_row_has_visible_captions(browser, service):  # noqa: F81
     expect(rows.nth(0).get_by_text("Number")).to_be_visible()
     assert rows.nth(1).get_by_text("Number").bounding_box()["height"] <= 1  # hidden from the eye only
     expect(rows.nth(1).get_by_role("textbox", name="Number")).to_have_value("2")  # still read out
+
+
+def test_every_dropdown_shows_its_arrow(browser):  # noqa: F811
+    browser.goto("/new")
+    arrow = browser.locator("select[name=month]").evaluate("e => getComputedStyle(e).backgroundImage")
+    assert "select.svg" in arrow

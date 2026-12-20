@@ -68,8 +68,9 @@ main:focus { outline: 0; }
 .round { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--button); color: var(--on-button); }
 .round:hover { opacity: .86; }
 .round.close { border-radius: 50%; background: var(--fill); color: var(--text); }
-select { appearance: none; padding-right: 38px !important; background: var(--surface) url(/static/select.svg) no-repeat right 14px center / 12px; }
 input:not([type=checkbox], [type=file]), select, textarea { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); outline: 0; }
+/* After the rule above, whose background would wipe out the arrow */
+select { appearance: none; padding-right: 38px !important; background: var(--surface) url(/static/select.svg) no-repeat right 14px center / 12px; }
 textarea { resize: vertical; line-height: 1.5; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 ::placeholder { color: var(--text-2); opacity: 1; }
