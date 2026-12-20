@@ -25,7 +25,7 @@
         {% elif w.view == "birthdays" %}<small>{{ ("--" ~ p.date[5:])|format_date }}{% if p.turns %}, {{ t("turns {n}", n=p.turns) }}{% endif %}</small>
         {% elif p|subtitle %}<small>{{ p|subtitle }}</small>{% endif %}</span></a>
         {% if w.view == "to-complete" %}<form class="skip" method="post" action="/contacts/{{ p.uid|slug }}/complete"><input type="hidden" name="version" value="{{ p.version }}"><input type="hidden" name="back" value="/people?view=to-complete">
-          <button class="round" name="skip" value="yes" aria-label="{{ t("Skip") }}: {{ p.first_name or p.name }}" title="{{ t("Don’t ask about {name} again", name=p.first_name or p.name) }}">{{ ic("x") }}</button></form>{% endif %}</li>
+          <button class="round" name="skip" value="yes" aria-label="{{ t("Skip") }}: {{ p.first_name or p.name }}" title="{{ t("Don’t ask about {name} again", name=p.first_name or p.name) }}">{{ ic("skip") }}</button></form>{% endif %}</li>
       {% endfor %}
     </ul>
     {% endfor %}

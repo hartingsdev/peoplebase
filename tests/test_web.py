@@ -182,3 +182,11 @@ def test_devices_find_the_sync_from_the_base_address(server, store):
 
 def test_health(guest):
     assert guest.get("/healthz").json() == {"ok": True}
+
+
+def test_files_of_the_page_are_checked_again_after_an_update(guest):
+    """Otherwise a browser keeps the old icons or styles for a while after a new version."""
+    first = guest.get("/static/icons.svg")
+    assert first.headers["Cache-Control"] == "no-cache" and first.headers["ETag"]
+    again = guest.get("/static/icons.svg", headers={"If-None-Match": first.headers["ETag"]})
+    assert again.status_code == 304
