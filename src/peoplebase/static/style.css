@@ -402,7 +402,9 @@ body:is(.today, .standalone, .message-page), .today main, .standalone main { bac
 .line.thread { opacity: .5; }
 .background.muted .line, .background[data-only="0"] .line:not(.g0), .background[data-only="1"] .line:not(.g1), .background[data-only="2"] .line:not(.g2), .background[data-only="3"] .line:not(.g3) { opacity: .16; }
 .background:is([data-only="1"], [data-only="2"], [data-only="3"]) .family-name { opacity: .55; }
-.family-name { fill: var(--g0); font-weight: 620; }
+#network .family-name { fill: var(--g0); font-weight: 620; pointer-events: auto; cursor: default; outline: 0; }
+#network .family-name:is(:hover, :focus-visible) { fill: #fff; }
+.background.away .family-name { visibility: hidden; }
 .spokes path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-opacity: .85; stroke-linecap: round; }
 .spokes .open { stroke: #93a3bf; stroke-opacity: .5; stroke-dasharray: 2 7; }
 #network .name { font-weight: 570; font-size: 13px; fill: #eef1f6; paint-order: stroke; stroke: #131822; stroke-width: 4.5px; stroke-linejoin: round; }
@@ -445,7 +447,7 @@ body:is(.today, .standalone, .message-page), .today main, .standalone main { bac
 .network-filter button[aria-pressed=true][aria-pressed] { border-color: var(--g, var(--accent)); background: color-mix(in srgb, var(--g, var(--accent)) 16%, #1b212c); }
 .network-filter button:has(.g0) { --g: var(--g0); } .network-filter button:has(.g1) { --g: var(--g1); } .network-filter button:has(.g2) { --g: var(--g2); } .network-filter button:has(.g3) { --g: var(--g3); }
 .swatch { width: 16px; height: 3px; border-radius: 2px; background: var(--g); }
-.network-stage :is(.network-button, .network-filter button, .network-question button, .zoom button, .alone a, .grip, .close):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.network-stage :is(.network-button, .network-filter button, .network-question button, .zoom button, .alone :is(a, summary), .grip, .close):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 .network-footer { position: absolute; z-index: 3; left: 18px; right: 18px; bottom: 18px; display: flex; align-items: flex-end; gap: 12px; pointer-events: none; }
 .network-footer > * { pointer-events: auto; }
@@ -456,12 +458,13 @@ body:is(.today, .standalone, .message-page), .today main, .standalone main { bac
 @media (hover: hover) { .zoom button:hover { background: var(--hover); } .network-button:hover, .network-filter button:hover { background: #252d3a; } }
 .zoom button[aria-pressed=true] { color: var(--accent); }
 .zoom button + button { border-left: 1px solid var(--line); }
-.alone { min-width: 0; padding: 10px 6px 4px; border-radius: 18px; }
-.alone h2 { padding: 0 12px 6px; font-size: 12.5px; font-weight: 570; color: var(--text-2); }
-.alone ul { display: flex; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #ffffff30 transparent; }
-.alone li a { display: grid; justify-items: center; gap: 5px; width: 68px; padding: 4px 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500; text-align: center; text-decoration: none; }
+.alone summary { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 570; color: var(--text-2); white-space: nowrap; }
+.alone summary:hover, .alone[open] summary { color: var(--text); }
+.alone > div { position: absolute; left: 0; bottom: calc(100% + 10px); width: 270px; max-width: calc(100vw - 36px); max-height: min(420px, 55dvh); overflow: auto; padding: 8px; border-radius: 18px; }
+.alone p { padding: 6px 10px 8px; font-size: 12.5px; color: var(--text-2); }
+.alone li a { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 4px 10px; border-radius: 11px; font-weight: 550; text-decoration: none; }
 .alone li a:hover { background: var(--hover); }
-.alone li span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alone li span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alone li a.dimmed .avatar { opacity: .5; } .alone li a.dimmed { color: #97a2b7; }
 .network-empty { position: absolute; inset: 0; align-content: center; pointer-events: none; }
 .network-empty p { max-width: 320px; }
@@ -573,11 +576,9 @@ body:is(.today, .standalone, .message-page), .today main, .standalone main { bac
   .network-filter { width: 100%; margin: 0 -12px; padding: 0 12px; box-sizing: content-box; overflow-x: auto; scrollbar-width: none; }
   .network-filter button { padding: 0 13px; }
   .network-question { width: 100%; justify-content: space-between; } .network-question button { min-height: 44px; margin: -5px 0; }
-  .network-footer { inset: auto 12px 12px; flex-direction: column-reverse; align-items: stretch; gap: 10px; }
-  .zoom { align-self: flex-end; }
+  .network-footer { inset: auto 12px 12px; flex-direction: row-reverse; align-items: flex-end; justify-content: space-between; gap: 10px; }
   .as-list .network-list, .with-person .as-list .network-list { inset: 116px 0 0; } .as-list .alone { display: none; }
   .with-person .network-footer { display: none; }
-  .alone { padding-top: 8px; }
   /* The person is a sheet at the bottom edge, small at first and large with the grip. */
   .network-person, .network-person.pair { inset: auto 8px 8px; width: auto; height: 196px; padding: 0 16px 16px; overflow: hidden; transition: height .28s cubic-bezier(.2, .8, .2, 1); }
   .network-person.open { height: calc(100% - 68px); overflow: auto; }
@@ -600,7 +601,7 @@ body:is(.today, .standalone, .message-page), .today main, .standalone main { bac
 @media (max-width: 900px) { .rows a.name { min-height: 44px; display: flex; align-items: center; } .page section > header > a:not(.button), .delete summary { min-height: 44px; display: inline-flex; align-items: center; } }
 @media (max-width: 900px) {
   .person .value { min-height: 44px; padding-top: 11px; padding-bottom: 11px; }
-  .popover .row, .popover input[type=file], .alone li a { min-height: 44px; }
+  .popover .row, .popover input[type=file] { min-height: 44px; }
   .form .address details summary { min-height: 44px; display: flex; align-items: center; }
 }
 @container (max-width: 560px) { .entry-form { grid-template-columns: minmax(0, 1fr); } }

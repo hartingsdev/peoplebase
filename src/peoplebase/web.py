@@ -74,6 +74,7 @@ NETWORK_TEXTS = {
     "through": q("Connected through {names}."),
     "circle": q("Circle"),
     "family": q("{name} family"),
+    "family_hint": q("{n} people who are related or married to each other"),
     "and": q("{a} and {b}"),
     "nothing_found": q("Nobody found"),
     "connections": q("{name}, connections: {n}"),

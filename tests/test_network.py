@@ -253,7 +253,7 @@ def test_connecting_with_the_keyboard_only(browser, service, family):  # noqa: F
         ("Sabine Berger", "parent")
     ]
     browser.keyboard.press("Escape")
-    expect(browser.locator("#alone-title")).to_have_text("11 not connected yet")
+    expect(browser.locator("#network-alone > summary")).to_have_text("11 not connected yet")
     expect(person(browser, "Lena")).to_be_focused()
 
 
@@ -404,6 +404,83 @@ def test_nothing_yet_and_nobody_connected_yet(browser, service):  # noqa: F811
     browser.locator("#network-alone a").click()
     browser.locator("#network-content h1", has_text="Lena").wait_for()
     expect(browser.locator("#network .plus")).to_be_visible()
+
+
+def lit(page):
+    return {
+        e.split(" ")[0] for e in page.locator("#network .node:not(.gone, .dimmed) .name").all_text_contents()
+    }
+
+
+@pytest.mark.parametrize("way", ["mouse", "keyboard", "touch"])
+def test_the_family_name_lights_up_the_family(browser, family, way):  # noqa: F811
+    browser.goto("/network")
+    wait_until_still(browser)
+    label = browser.locator("#network .family-name")
+    expect(label).to_contain_text("Sommer and Berger family")
+    box = label.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    if way == "mouse":
+        browser.mouse.move(x - 60, y - 40)
+        browser.mouse.move(x, y, steps=4)
+    elif way == "keyboard":
+        label.focus()
+        browser.keyboard.press("Enter")
+    else:
+        label.dispatch_event("click", {"pointerType": "touch"})
+    everyone = {n for n in samples.FAMILIES if n not in ("Cem", "Oskar", "Greta", "Marek", "Özlem")}
+    assert lit(browser) == everyone
+    # The lines of the tree light up, those to friends don't.
+    count = browser.locator("#network .spokes path").count()
+    assert count >= len(everyone) - 1
+    family_lines = browser.locator("#network .background .line:not(.thread)").evaluate_all(
+        "es => es.map(e => e.getAttribute('d')).join('')"
+    )
+    threads = browser.locator("#network .background .thread").evaluate_all(
+        "es => es.map(e => e.getAttribute('d'))"
+    )
+    shown = browser.locator("#network .spokes path").evaluate_all("es => es.map(e => e.getAttribute('d'))")
+    assert family_lines and not set(threads) & set(shown)
+    if way == "mouse":
+        browser.mouse.move(5, 5)
+    elif way == "keyboard":
+        browser.keyboard.press("Tab")
+        browser.keyboard.press("Tab")
+    else:
+        label.dispatch_event("click", {"pointerType": "touch"})
+    assert len(lit(browser)) == len(samples.FAMILIES)
+
+
+def test_the_family_name_says_what_it_means(browser, family):  # noqa: F811
+    browser.goto("/network")
+    expect(browser.locator("#network .family-name title")).to_have_text(
+        "22 people who are related or married to each other"
+    )
+    person(browser, "Jan").click()
+    expect(browser.locator("#network .family-name")).to_be_hidden()
+
+
+def test_people_without_a_connection_are_behind_a_button(browser, family):  # noqa: F811
+    browser.goto("/network")
+    wait_until_still(browser)
+    button, people = browser.locator("#network-alone > summary"), browser.locator("#network-alone a")
+    expect(button).to_have_text("12 not connected yet")
+    assert button.bounding_box()["height"] <= 46
+    expect(people.first).to_be_hidden()
+    button.click()
+    expect(people).to_have_count(12)
+    expect(people.first).to_be_visible()
+    browser.keyboard.press("Escape")
+    expect(people.first).to_be_hidden()
+    expect(button).to_be_focused()
+    button.click()
+    browser.mouse.click(700, 120)
+    expect(people.first).to_be_hidden()
+    button.click()
+    people.filter(has_text="Lena").click()
+    browser.locator("#network-content h1", has_text="Lena").wait_for()
+    browser.locator("#network-all").click()
+    expect(people.first).to_be_hidden()
 
 
 def test_same_first_names_get_the_last_name_added():

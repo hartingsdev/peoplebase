@@ -82,7 +82,19 @@ function drawBackground() {
     if (!name) continue;
     const positions = group.people.map((i) => layout.positions[i]), top = Math.min(...positions.map((o) => o.y));
     const row = positions.filter((o) => o.y === top).map((o) => o.x);
-    const label = el("text", { class: "family-name", x: (Math.min(...row) + Math.max(...row)) / 2, y: top - 62 }, name);
+    const label = el("text", { class: "family-name", x: (Math.min(...row) + Math.max(...row)) / 2, y: top - 62, tabindex: 0, role: "button" }, name);
+    label.append(el("title", {}, text(data.texts.family_hint, { n: group.people.length })));
+    // Pointing is enough with a mouse. A finger or the keyboard switches it on and off.
+    label.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" && hovered?.group !== group) hoverFamily(group); });
+    label.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hover(null); });
+    const toggle = () => (hovered?.group === group ? hover(null) : hoverFamily(group));
+    label.addEventListener("click", (e) => { if (e.pointerType !== "mouse" && !dragged) toggle(); });
+    label.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      toggle();
+    });
+    label.addEventListener("blur", () => { if (hovered?.group === group) hover(null); });
     familyNames.push(label);
   }
   background.append(...layout.lines.map((l) => el("path", { d: l.d, class: `line ${l.kind} g${l.group}` })), ...familyNames);
@@ -317,7 +329,7 @@ function highlight() {
   const whole = state.kind === "all" || state.kind === "choose";
   let bright = null;
   if (whole && filter && !hovered) bright = matching();
-  if (whole && hovered) bright = new Set([hovered.i, ...hovered.neighbors.map((n) => n.i)]);
+  if (whole && hovered) bright = new Set(hovered.group?.people ?? [hovered.i, ...hovered.neighbors.map((n) => n.i)]);
   for (const k of nodes) k.e.classList.toggle("dimmed", !!bright && !bright.has(k.i));
   background.classList.toggle("muted", whole && (!!hovered || filter?.circle !== undefined));
   background.dataset.only = whole && !hovered ? (filter?.group ?? "") : "";
@@ -328,8 +340,9 @@ const matching = () => new Set(nodes.filter((k) => (filter.circle !== undefined
   ? k.circles.includes(filter.circle)
   : neighborsOf(k.i, data.edges).some((n) => n.edges.some((x) => groupOf(x.kind) === filter.group)))).map((k) => k.i));
 
+const canHover = () => (state.kind === "all" || state.kind === "choose") && !pointers.size;
 function hover(i) {
-  if ((state.kind !== "all" && state.kind !== "choose") || pointers.size || (i === null && !hovered)) return;
+  if (!canHover() || (i === null && !hovered)) return;
   for (const k of nodes) k.role = "";
   spokes = [];
   hovered = i === null ? null : { i, neighbors: neighborsOf(i, data.edges) };
@@ -339,6 +352,20 @@ function hover(i) {
     for (const s of layout.segments)
       if ((s.a === i && s.b === n.i) || (s.b === i && s.a === n.i)) spokes.push({ el: el("path", { d: s.d }) });
   }
+  showHovered();
+}
+/** Everyone in a family and the lines of their tree. */
+function hoverFamily(group) {
+  if (!canHover()) return;
+  for (const k of nodes) k.role = "";
+  hovered = { group };
+  const people = new Set(group.people), related = data.edges.filter((k) => groupOf(k.kind) === 0);
+  spokes = layout.segments
+    .filter((s) => people.has(s.a) && people.has(s.b) && related.some((k) => (k.a === s.a && k.b === s.b) || (k.a === s.b && k.b === s.a)))
+    .map((s) => ({ el: el("path", { d: s.d }) }));
+  showHovered();
+}
+function showHovered() {
   spokeLayer.replaceChildren(...spokes.map((s) => s.el));
   highlight();
   updateLabels(true);
@@ -396,7 +423,7 @@ function moveFocus() {
   const { kind, i } = state;
   if (kind === "pair") $("h2", pairCard).focus({ preventScroll: true });
   else if (kind === "person") nodes[i].e.focus({ preventScroll: true });
-  else if (kind === "all") canvas.querySelector('[tabindex="0"]:not(.plus)')?.focus({ preventScroll: true });
+  else if (kind === "all") canvas.querySelector('.node[tabindex="0"]')?.focus({ preventScroll: true });
 }
 function back() {
   if (state.kind === "all") return setFilter(null);
@@ -662,7 +689,11 @@ canvas.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === "Escape") stage.classList.contains("as-list") ? showList(false) : back();
+  const alone = $("#network-alone[open]");
+  if (e.key === "Escape" && alone) {
+    alone.open = false;
+    $("summary", alone).focus();
+  } else if (e.key === "Escape") stage.classList.contains("as-list") ? showList(false) : back();
   else if (e.key === "+") zoomStep(1.3);
   else if (e.key === "-") zoomStep(0.77);
   else if (e.key === "0") zoomStep(0);

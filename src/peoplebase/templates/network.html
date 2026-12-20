@@ -43,10 +43,11 @@
       <button type="button" id="as-list" aria-pressed="false" aria-controls="network-list" aria-label="{{ t("As a list") }}" title="{{ t("As a list") }}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></svg></button>
     </div>
     {% if alone %}
-    <section class="alone glass" id="network-alone" aria-labelledby="alone-title">
-      <h2 id="alone-title">{{ t("{n} not connected yet", n=alone|length) }}</h2>
-      <ul>{% for p in alone %}<li><a data-person href="/contacts/{{ p.uid|slug }}" title="{{ p.name }}">{{ avatar(p) }}<span>{{ p.first_name or p.name }}</span></a></li>{% endfor %}</ul>
-    </section>
+    <details class="alone menu" id="network-alone"{% if not network.edges %} open{% endif %}>
+      <summary class="glass">{{ t("{n} not connected yet", n=alone|length) }}</summary>
+      <div class="glass"><p>{{ t("Open someone to connect them.") }}</p>
+      <ul>{% for p in alone %}<li><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p) }}<span>{{ p.name }}</span></a></li>{% endfor %}</ul></div>
+    </details>
     {% endif %}
   </div>
 
