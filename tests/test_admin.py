@@ -77,6 +77,18 @@ def test_a_wrong_token_is_refused_and_tries_are_limited(guest):
     assert blocked.status_code == 429 and "Accounts" not in blocked.text
 
 
+def test_wrong_tries_at_the_same_time_are_limited_too(server):
+    def guess(_):
+        with httpx.Client(base_url=server, headers={"Origin": server}) as c:
+            return c.post("/admin/login", data={"token": "guess"}).status_code
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(20) as pool:
+        answers = list(pool.map(guess, range(20)))
+    assert answers.count(401) == 5 and answers.count(429) == 15
+
+
 def test_forms_from_elsewhere_are_refused(server):
     with httpx.Client(base_url=server, headers={"Origin": "https://evil.example.org"}) as c:
         assert c.post("/admin/login", data={"token": TOKEN}).status_code == 403

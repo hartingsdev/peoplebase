@@ -158,14 +158,20 @@ def admin_routes(
 
     async def login(request):
         address = client_address(request, trusted_proxies)
-        recent = [moment for moment in failures.get(address, []) if moment > time.time() - FAILURE_WINDOW]
-        failures[address] = recent
+        since = time.time() - FAILURE_WINDOW
+        for gone in [key for key, moments in failures.items() if all(m <= since for m in moments)]:
+            del failures[gone]
+        recent = failures.setdefault(address, [])
+        recent[:] = [moment for moment in recent if moment > since]
         if len(recent) >= MAX_FAILURES:
             return sign_in_page(429, t("Too many wrong tries. Please wait a quarter of an hour."))
+        # Counted before checking, so tries sent at the same time can't all slip through.
+        attempt = time.time()
+        recent.append(attempt)
         token = str((await request.form()).get("token", ""))
         if not await run_in_threadpool(token_matches, token, configured):
-            recent.append(time.time())
             return sign_in_page(401, t("That token is wrong."))
+        recent.remove(attempt)
         secret = secrets.token_urlsafe(32)
         for ended in [key for key, end in sessions.items() if end < time.time()]:
             del sessions[ended]
