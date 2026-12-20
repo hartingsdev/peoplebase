@@ -762,8 +762,16 @@ def routes(
             "history",
             days=by_day(service.history()),
             existing={k["uid"] for k in service.contacts()},
+            deleted=service.deleted_contacts(),
             notice=notice(request),
         )
+
+    def erase(request, _):
+        uid = uid_from(request.path_params["uid"])
+        name = next((d["name"] for d in service.deleted_contacts() if d["uid"] == uid), "")
+        service.erase(uid)
+        flash(request, t("{name} has been erased for good.", name=name))
+        return redirect("/history")
 
     def restore(request, _):
         service.restore(request.path_params["number"], ACTOR)
@@ -888,6 +896,7 @@ def routes(
         Route(contact_url + "/complete", protected(complete), methods=["POST"]),
         Route(contact_url + "/edit", protected(edit), methods=["GET", "POST"]),
         Route(contact_url + "/delete", protected(delete), methods=["POST"]),
+        Route(contact_url + "/erase", protected(erase), methods=["POST"]),
         Route(contact_url + "/photo", protected(photo)),
         Route(contact_url + "/photo", protected(set_photo), methods=["POST"]),
         Route(contact_url + "/relationships", protected(add_relationship), methods=["POST"]),

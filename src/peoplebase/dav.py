@@ -8,6 +8,7 @@ import base64
 import hashlib
 import io
 import logging
+import shutil
 import threading
 import uuid
 import xml.etree.ElementTree as ET
@@ -67,7 +68,7 @@ class Conflict(Exception):
 
 class Dav:
     def __init__(self, folder: Path, store: Store):
-        self.store = store
+        self.store, self.folder = store, folder / "radicale"
         self.lock = threading.RLock()
         rights = folder / "radicale-rights.ini"
         rights.write_text(RIGHTS)
@@ -81,7 +82,7 @@ class Dav:
                     "permit_delete_collection": "False",
                     "permit_overwrite_collection": "False",
                 },
-                "storage": {"filesystem_folder": str(folder / "radicale"), "strict_preconditions": "True"},
+                "storage": {"filesystem_folder": str(self.folder), "strict_preconditions": "True"},
                 "web": {"type": "none"},
                 "logging": {"level": "warning"},
             },
@@ -168,6 +169,13 @@ class Dav:
             if existing is None:
                 raise Conflict(t("That contact no longer exists."))
             self._internal("DELETE", existing[0], "", actor, HTTP_IF_MATCH=etag)
+
+    def forget_deleted(self) -> None:
+        """Radicale remembers deleted cards by file name, for the devices. Without that they compare
+        all contacts once, and whoever hasn't seen a deletion yet notices it then."""
+        with self.lock, self._radicale._storage.acquire_lock("w"):
+            for cache in list(self.folder.rglob(".Radicale.cache")):
+                shutil.rmtree(cache)
 
     # --- Birthday calendar ---
 

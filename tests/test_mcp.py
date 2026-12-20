@@ -161,7 +161,9 @@ def test_tools_are_marked_as_reading_or_changing(server, key):
         async with connected(server, key) as client:
             return {t.name: t.annotations.read_only_hint for t in (await client.list_tools()).tools}
 
-    read_only = {name for name, read_only in asyncio.run(run()).items() if read_only}
+    tools = asyncio.run(run())
+    assert not any("erase" in name for name in tools)  # Only a person deletes for good.
+    read_only = {name for name, read_only in tools.items() if read_only}
     assert read_only == {
         "search_contacts",
         "get_contact",

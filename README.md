@@ -62,3 +62,11 @@ In the identity provider (Authentik) the client needs:
 ### Backup
 
 Everything is in the data folder: the vCards under `radicale/`, the rest in `peoplebase.sqlite`. Stop the service briefly for a file backup. An export contains all contacts, extras and relationships, but neither history nor access keys.
+
+Someone you erase for good on the page "History" is gone from the data folder at once, but stays in backups and exports made before, until those are deleted. Restoring such a backup brings them back.
+
+### Updates
+
+The database has a version. When a new version of the app needs another format, it converts the file at start and keeps one copy from before next to it, for example `peoplebase.sqlite.v1`. The next conversion replaces that copy. An app that is older than the database refuses to start and says so.
+
+To go back to an older app, stop the service and either restore the backup from before the update or put the copy in the place of `peoplebase.sqlite`. The vCards have no version, but what was changed in the app since the update is missing then. The copy doesn't replace a backup, it is on the same disk.

@@ -128,6 +128,7 @@ def test_every_message_of_the_walkthrough_really_occurs(me, service, store):
     """Otherwise the two tests above would only ever check the same error page."""
     status = {n: a.status_code for n, a in walkthrough(me, service, store).items()}
     assert status["conflict"] == status["field_conflict"] == status["entry_conflict2"] == 409
+    assert (status["erase_existing"], status["erased"]) == (400, 200)
     assert status["control_chars"] == status["date"] == status["relationship_self"] == 400
     assert status["unknown"] == status["entry_gone"] == status["history_gone"] == 404
     assert (status["too_big"], status["foreign_page"], status["deleted"]) == (413, 403, 200)
@@ -345,7 +346,7 @@ def test_calendar_in_another_language_is_translated_at_start(tmp_path, store, pc
     service.set_language("de")
     pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "BDAY:1990-05-06"), new=True)
     with store.db() as db:
-        db.execute("DROP TABLE setting")  # as if no language had ever been set
+        db.execute("DELETE FROM setting")  # as if no language had ever been set
     Dav(tmp_path, Store(tmp_path))
     (event,) = pc.events().values()
     assert field(event, "SUMMARY") == "Birthday: Anna Muster (1990)"
@@ -508,6 +509,24 @@ def test_date_in_english():
         "September 2014",
         "6 May",
     ]
+
+
+@pytest.mark.parametrize("language", ["de"])
+def test_partly_known_birthday_in_german(me, service, language):
+    uid = service.create({"first_name": "Anna"}, ACTOR)
+    shown = (
+        "Geboren 1980 ungefähr",
+        "Geboren Mai 1980",
+        "Geboren um 1980 ungefähr",
+        "Geburtstag 6. Mai 1980",
+    )
+    for known, text in zip(("1980", "1980-05", "~1980", "1980-05-06"), shown, strict=True):
+        service.update(uid, {"birthday": known}, None, ACTOR)
+        assert text in " ".join(visible(me.get(f"/contacts/{uid}").text))
+    with pytest.raises(
+        InvalidInput, match=r"^Kennengelernt am: 1970 liegt vor der Geburt \(6. Mai 1980\)\.$"
+    ):
+        service.update(uid, {"met_on": "1970"}, None, ACTOR)
 
 
 def test_network_builds_english_sentences(server, service):

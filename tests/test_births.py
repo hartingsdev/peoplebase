@@ -12,7 +12,6 @@ from source_texts import visible
 from test_interface import browser  # noqa: F401
 from test_mcp import call_tools, key  # noqa: F401
 
-from peoplebase.dates import format_date
 from peoplebase.store import NO_EXTRAS
 from peoplebase.vcard import InvalidInput, apply
 from peoplebase.web import age
@@ -114,21 +113,12 @@ def test_age_is_only_as_certain_as_the_birthday(birthday, today, text):
     assert age(birthday, today) == text
 
 
-@pytest.mark.parametrize(
-    "language, shown",
-    [
-        ("en", ("Born 1980 about", "Born May 1980", "Born around 1980 about", "Birthday 6 May 1980")),
-        (
-            "de",
-            ("Geboren 1980 ungefähr", "Geboren Mai 1980", "Geboren um 1980 ungefähr", "Geburtstag 6. Mai"),
-        ),
-    ],
-)
-def test_person_page(me, service, anna, shown):
+def test_person_page(me, service, anna):
+    shown = ("Born 1980 about 46", "Born May 1980", "Born around 1980 about 46", "Birthday 6 May 1980")
     for known, text in zip((*PARTIAL, "1980-05-06"), shown, strict=True):
         service.update(anna, {"birthday": known}, None, ACTOR)
-        assert text in " ".join(visible(me.get(f"/contacts/{anna}").text))
-    assert format_date("~1980") in shown[2]
+        page = " ".join(visible(me.get(f"/contacts/{anna}").text))
+        assert text.removesuffix(" about 46") in page and ("about" in page) == (" about 46" in text)
 
 
 # --- The form ---
@@ -277,6 +267,14 @@ def test_what_a_device_sends_is_never_refused_and_stays_editable(me, service, pc
     service.restore(service.history("a1")[0]["id"], ACTOR)  # restoring is never refused either
     assert service.contact("a1")["birthday"] == "2190-05-06"
     assert field(pc.get(ADDRESS_BOOK + "a1.vcf").text, "BDAY") == "2190-05-06"
+
+
+def test_old_history_without_the_field_can_still_be_restored(service, store, anna):
+    service.update(anna, {"birthday": "1980"}, None, ACTOR)
+    store.record(ACTOR, "extras", anna, '{"how_met": "Choir"}', "{}")
+    service.restore(service.history(anna)[0]["id"], ACTOR)
+    k = service.contact(anna)
+    assert (k["how_met"], k["birthday"]) == ("Choir", "")
 
 
 def test_over_mcp(server, key, service):  # noqa: F811
