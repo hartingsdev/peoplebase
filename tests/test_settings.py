@@ -288,7 +288,8 @@ def test_the_version_is_at_the_bottom_but_not_public(me, guest):
 
 def test_without_a_client_for_agents_the_page_offers_only_keys(me):
     page = me.get("/settings").text
-    assert "Client ID" not in page and "isn’t set up" in page and "claude mcp add" in page
+    assert "Client ID" not in page and "isn’t set up here yet" in page
+    assert "claude mcp add" in page and "no secret to copy" not in page
 
 
 def test_a_new_key_is_ready_to_copy_for_every_agent(browser, server, store):  # noqa: F811

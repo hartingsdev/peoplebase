@@ -8,12 +8,14 @@
 {% endmacro %}
 {% macro agent(group, name, command, hint="") %}
 <details name="{{ group }}"><summary>{{ name }}</summary>
+  {% if not new or group == "agents" %}<p>{{ t("Add it above under “Devices and apps” first. The text to copy then already contains its key.") }}</p>{% endif %}
   {% if hint %}<p>{{ hint }}</p>{% endif %}
   <div class="command"><pre><code>{{ command }}</code></pre><button type="button" class="secondary" data-copy data-copied="{{ t("Copied") }}" hidden>{{ t("Copy") }}</button></div></details>
 {% endmacro %}
 {# What to enter where. With the new key while it is shown, otherwise with a placeholder. #}
-{% macro agents(group, key) %}
+{% macro agents(group, key, first="") %}
 <div class="agents">
+  {{ first }}
   {{ agent(group, "Claude Code", 'claude mcp add --transport http peoplebase ' ~ origin ~ '/mcp --header "Authorization: Bearer ' ~ key ~ '"') }}
   {{ agent(group, "Codex", 'export PEOPLEBASE_KEY="' ~ key ~ '"\ncodex mcp add peoplebase --url ' ~ origin ~ '/mcp --bearer-token-env-var PEOPLEBASE_KEY', t("Codex reads the key from this variable every time it starts. Set it permanently, for example in your shell’s profile.")) }}
   {{ agent(group, t("Others"), origin ~ '/mcp\nAuthorization: Bearer ' ~ key, t("The address of the MCP server, and the header it needs:")) }}
@@ -142,23 +144,24 @@
   <div><h2 id="agents">{{ t("Connect an AI agent") }}</h2>
     <p>{{ t("An agent such as Claude can look things up for you and maintain your contacts.") }}</p></div>
   <div class="card padded">
-    {% if agent_client_id %}
-    <h3>{{ t("Claude, by signing in") }}</h3>
-    <p>{{ t("Works in the browser, on the computer and on the phone.") }}</p>
-    <ol class="steps">
-      <li>{{ t("In Claude’s settings, add a custom connector with this address:") }}
-        <dl>{{ value(t("Address"), origin ~ "/mcp") }}</dl></li>
-      <li>{{ t("Enter this client ID. Leave the secret empty.") }}
-        <dl>{{ value(t("Client ID"), agent_client_id) }}</dl></li>
-      <li>{{ t("Sign in with your own account. That is safer than a key: there is no secret to copy, and each access only lasts for minutes before it is renewed.") }}</li>
-      <li>{{ t("Then ask: “Whose birthday is next?”") }}</li>
-    </ol>
-    <h3>{{ t("Other agents, with a key") }}</h3>
-    {% else %}
-    <p>{{ t("Signing in isn’t set up for agents here. They can use a key.") }}</p>
-    {% endif %}
-    <p>{{ t("Add the agent above under “Devices and apps”. The text to copy then already contains its key.") }}</p>
-    {{ agents("agents", t("YOUR_KEY")) }}
+    <p>{{ t("Which one do you want to connect?") }}</p>
+    {% set claude %}
+    <details name="agents" open><summary>{{ "Claude" }}</summary>
+      {% if agent_client_id %}
+      <p>{{ t("In the browser, on the computer and on the phone.") }}</p>
+      <ol class="steps">
+        <li>{{ t("In Claude’s settings, add a custom connector with this address:") }}
+          <dl>{{ value(t("Address"), origin ~ "/mcp") }}</dl></li>
+        <li>{{ t("Enter this client ID. Leave the secret empty.") }}
+          <dl>{{ value(t("Client ID"), agent_client_id) }}</dl></li>
+        <li>{{ t("Sign in with your own account. That is safer than a key: there is no secret to copy, and each access only lasts for minutes before it is renewed.") }}</li>
+      </ol>
+      {% else %}
+      <p>{{ t("Claude needs you to sign in, and that isn’t set up here yet. Other agents can use a key.") }}</p>
+      {% endif %}</details>
+    {% endset %}
+    {{ agents("agents", t("YOUR_KEY"), claude) }}
+    <p>{{ t("Then ask: “Whose birthday is next?”") }}</p>
   </div>
 </section>
 

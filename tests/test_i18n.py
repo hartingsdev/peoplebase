@@ -436,8 +436,8 @@ def test_texts_from_javascript_follow_the_language(server, service, store):
             page.goto(f"/network?person={anna}")
             expect(page.locator(".role:not(:empty)")).to_have_text(role)
             page.goto("/settings")
-            page.locator(".agents summary").first.click()
-            button = page.locator("[data-copy]").first
+            page.locator(".agents summary", has_text="Codex").click()
+            button = page.locator(".agents [open] [data-copy]")
             expect(button).to_have_text(copy)
             button.click()
             expect(button).to_have_text(copied)
