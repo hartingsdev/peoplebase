@@ -1,10 +1,10 @@
 # Peoplebase
 
-Kleine Kontaktverwaltung für eine Person: Kontakte, Geburtstage, Beziehungen und woher man sich kennt. Kontakte pflegst du am Handy (DAVx5) in eM Client oder im Browser, Beziehungen im Browser, und eine KI kann alles davon.
+A small contact manager for one person: contacts, birthdays, relationships and how you know each other. You maintain contacts on your phone (DAVx5), in eM Client or in the browser, relationships in the browser, and an AI can do all of it.
 
-Was sie können soll und wie sie aufgebaut ist, steht in [docs/requirements-and-design.md](docs/requirements-and-design.md). Die Probe mit den echten Apps steht in [docs/device-trial.md](docs/device-trial.md).
+What it should do and how it is built is described in [docs/requirements-and-design.md](docs/requirements-and-design.md). The trial with the real apps is in [docs/device-trial.md](docs/device-trial.md).
 
-## Entwickeln
+## Development
 
 ```sh
 uv sync
@@ -12,51 +12,53 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-Die Tests starten die ganze Anwendung samt Anmeldedienst auf diesem Rechner und benutzen nur erfundene Kontakte.
+The tests start the whole app including an identity provider on this computer and use only made-up contacts.
 
-### Ansehen
+### Preview
 
 ```sh
 uv run python scripts/preview.py
 ```
 
-Startet <http://localhost:8000> mit erfundenen Kontakten und einem Test-Anmeldedienst, der jeden hineinlässt. Nur auf diesem Rechner erreichbar. `--sprache de` stellt die Vorschau auf Deutsch um, `--sprache en` auf Englisch.
+Starts <http://localhost:8000> with made-up contacts and a test identity provider that lets everyone in. It can only be reached from this computer. `--samples` adds missing sample people. `--lang de` switches the preview to German, `--lang en` to English.
 
-### Sprachen
+### Languages
 
-Es gibt eine Sprache für die ganze Installation. Vorgabe ist Englisch, umgestellt wird sie auf der Seite „Geräte und KI“. Die englischen Texte stehen im Code und in den Vorlagen als `t("…")` oder `q("…")`, jede weitere Sprache ist eine Datei in `src/peoplebase/locales`.
+There is one language for the whole installation. The default is English, and you switch it on the page "Devices and AI". The English texts are in the code and in the templates as `t("…")` or `q("…")`, every other language is a file in `src/peoplebase/locales`.
 
-Eine neue Sprache: `de.json` kopieren, zum Beispiel als `fr.json`, und die rechten Seiten übersetzen. Unter `English` steht, wie die Sprache sich selbst nennt. Mehr ist nicht nötig, der Umschalter zeigt sie dann an. `uv run pytest tests/test_i18n.py` meldet fehlende, überflüssige und falsch übersetzte Platzhalter.
+To add a language, copy `de.json`, for example to `fr.json`, and translate the right-hand sides. The entry `English` says what the language calls itself. That is all, the switch then offers it. `uv run pytest tests/test_i18n.py` reports missing and unused texts and wrong placeholders.
 
-## Betreiben
+Everything else in the repository is in English. `tests/test_english_only.py` checks that and lists the exceptions.
 
-Ein Container, ein Datenordner (`/data`), Port 8000, davor ein Reverse-Proxy mit HTTPS. Die Anwendung schützt alle Wege selbst. Eine zusätzliche Anmeldung im Proxy würde den Abgleich und die KI aussperren.
+## Operation
 
-| Variable | Bedeutung |
+One container, one data folder (`/data`), port 8000, behind a reverse proxy with HTTPS. The app protects all its routes itself. An additional sign-in at the proxy would lock out sync and AI.
+
+| Variable | Meaning |
 |---|---|
-| `ORIGIN` | Öffentliche Adresse, zum Beispiel `https://peoplebase.example.org` |
-| `OIDC_ISSUER` | Aussteller, genau wie im Discovery-Dokument, samt Schrägstrich am Ende |
-| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Vertraulicher Client beim Anmeldedienst |
-| `OIDC_NUTZER` | Kennung (`sub`) des einen Kontos mit Zugang. Fehlt sie, kommt niemand hinein. |
-| `DATEN` | Datenordner, im Container `/data` |
+| `ORIGIN` | Public address, for example `https://peoplebase.example.org` |
+| `OIDC_ISSUER` | Issuer, exactly as in the discovery document, including the trailing slash |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Confidential client at the identity provider |
+| `OIDC_SUBJECT` | ID (`sub`) of the one account with access. If it is missing, nobody gets in. |
+| `DATA_DIR` | Data folder, `/data` in the container |
 
-Die eigene Kennung erfährst du so: ohne `OIDC_NUTZER` starten und dich anmelden. Die Seite lehnt ab und nennt sie.
+To find out your own ID, start without `OIDC_SUBJECT` and sign in. The page turns you away and tells you the ID.
 
-Im Anmeldedienst (Authentik) braucht der Client:
+In the identity provider (Authentik) the client needs:
 
-- Rückkehradressen `<ORIGIN>/anmelden/zurueck` und für Claude `https://claude.ai/api/mcp/auth_callback`
-- einen RSA-Schlüssel zum Signieren und die Scopes `openid`, `profile`, `offline_access`
+- the redirect URIs `<ORIGIN>/login/callback` and, for Claude, `https://claude.ai/api/mcp/auth_callback`
+- an RSA key for signing and the scopes `openid`, `profile`, `offline_access`
 
-### Zugänge
+### Access
 
-| Wer | Adresse | Anmeldung |
+| Who | Address | Sign-in |
 |---|---|---|
 | Browser | `<ORIGIN>` | OAuth |
-| eM Client, DAVx5 | `<ORIGIN>/dav/` | Benutzer `ich`, App-Passwort aus „Geräte und KI“ |
-| Claude | `<ORIGIN>/mcp` | OAuth mit Client-ID und Geheimnis |
-| Andere KI-Programme | `<ORIGIN>/mcp` | API-Schlüssel als Bearer-Token |
-| Skripte | `<ORIGIN>/export` | API-Schlüssel als Bearer-Token |
+| eM Client, DAVx5 | `<ORIGIN>/dav/` | User `me`, app password from "Devices and AI" |
+| Claude | `<ORIGIN>/mcp` | OAuth with client ID and secret |
+| Other AI programs | `<ORIGIN>/mcp` | API key as a bearer token |
+| Scripts | `<ORIGIN>/export` | API key as a bearer token |
 
-### Sichern
+### Backup
 
-Alles liegt im Datenordner: die vCards unter `radicale/`, der Rest in `peoplebase.sqlite`. Halte den Dienst für eine Dateisicherung kurz an. Ein Export enthält alle Kontakte, Zusatzangaben und Beziehungen, aber weder Verlauf noch Zugänge.
+Everything is in the data folder: the vCards under `radicale/`, the rest in `peoplebase.sqlite`. Stop the service briefly for a file backup. An export contains all contacts, extras and relationships, but neither history nor access keys.

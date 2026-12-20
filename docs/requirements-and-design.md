@@ -1,73 +1,75 @@
-# Peoplebase: Anforderungen und Plan
+# Peoplebase: requirements and design
 
-Stand: 19.12.2026. Eigene, kleine Kontaktverwaltung als Ersatz für Monica.
+As of 20 December 2026. A small contact manager of our own, replacing Monica.
 
-## Wozu
+## Purpose
 
-Kontakte entstehen dort, wo man gerade ist, oft am Handy. Am Desktop pflegt man nach, was in kein Adressbuch passt: wer zu wem gehört und woher man jemanden kennt. Eine KI soll dieselben Daten ansehen, nutzen und pflegen können.
+Contacts are created wherever you happen to be, often on the phone. On the desktop you add what doesn't fit into an address book: who belongs to whom and how you know someone. An AI should be able to view, use and maintain the same data.
 
-## Vom Nutzer entschieden
+## Decided by the user
 
-- Möglichst kleines, flexibles, erweiterbares MVP. Nur der Kern.
-- Keine Erinnerungen in der ersten Version (Entscheidung vom 19.12.2026; vorher eine Muss-Anforderung).
-- Technik nach Eignung, nicht nach anderen Projekten. Selbst bauen ist erlaubt, wo es besser passt als Zurechtbiegen.
-- Keine Übernahme aus Monica als Teil der Software (Entscheidung vom 19.12.2026; vorher eine Muss-Anforderung).
-- Alles an einem Kontakt lässt sich auch im Browser bearbeiten (19.12.2026).
-- Drei Ansichten (20.12.2026): **Heute** als Startseite, **Menschen** als Arbeitsplatz und Grundlage, **Netz** für die Beziehungen. Entwürfe dazu in `docs/entwuerfe`.
-- KI-Zugriff ist Teil des Kerns. Anmeldung mit OAuth, dazu App-Passwörter und API-Schlüssel.
-- Testgetriebene Entwicklung.
-- Mehrsprachig mit Englisch als erster Wahl, Deutsch als zweiter (20.12.2026).
+- An MVP that is as small, flexible and extensible as possible. Only the core.
+- No reminders in the first version (decided on 19 December 2026; a must-have before that).
+- Technology is chosen for this project, not to match other ones. Building something ourselves is fine where it fits better than bending an existing tool.
+- No import from Monica as part of the software (decided on 19 December 2026; a must-have before that).
+- Everything about a contact can be edited in the browser too (19 December 2026).
+- Three views (20 December 2026): **Today** as the start page, **People** as the workspace and basis, **Network** for the relationships. The drafts are in `docs/drafts`.
+- AI access is part of the core. Sign-in with OAuth, plus app passwords and API keys.
+- Test-driven development.
+- Multilingual, with English as the first choice and German as the second (20 December 2026).
+- The repository is in English only (20 December 2026).
 
-## Muss
+## Must have
 
-1. Kontakte mit Vor- und Nachname, mehreren Telefonnummern, E-Mails und Adressen, jeweils mit Label.
-2. Beziehungen, von beiden Seiten richtig sichtbar.
-3. Geburtstage, auch ohne Jahr und am 29. Februar.
-4. Abgleich in beide Richtungen mit eM Client und DAVx5.
-5. Geburtstagskalender in beiden Apps, nur lesend.
-6. Export aller Daten in offenem Format.
-7. KI kann suchen, lesen, anlegen, ändern und Beziehungen pflegen.
+1. Contacts with first and last name, several phone numbers, emails and addresses, each with a label.
+2. Relationships that are shown correctly from both sides.
+3. Birthdays, also without a year and on 29 February.
+4. Two-way sync with eM Client and DAVx5.
+5. A birthday calendar in both apps, read-only.
+6. Export of all data in an open format.
+7. An AI can search, read, create, change and maintain relationships.
 
-Dazu: „Woher kenne ich die Person“ mit Datum, Ort und über wen, Notiz, Geschlecht, verstorben mit Todestag, Essen, weitere Kontaktwege (Website, Signal und andere). Mehrfach je Person: Notizen mit Datum, Ereignisse, Geschenkideen, Haustiere, Links (zum Beispiel zu Immich). Wunsch des Nutzers vom 20.12.2026.
+In addition: how you know the person, with date, place and who introduced you, a note, gender, deceased with date of death, food, other contact methods (website, Signal and others). Several of these per person: dated notes, events, gift ideas, pets, links (for example to Immich). Requested by the user on 20 December 2026.
 
-## Nicht in dieser Version
+## Not in this version
 
-Erinnerungen, mehrere Benutzer, alles Weitere aus Monica.
+Reminders, several users, everything else from Monica.
 
-## Aufbau (Entscheidungen des Entwicklers)
+## Design (decided by the developer)
 
-Ein Python-Dienst, ein Datenordner.
+One Python service, one data folder.
 
-| Teil | Aufgabe |
+| Part | Job |
 |---|---|
-| Radicale, eingebettet | Spricht CardDAV/CalDAV und speichert die vCards. Einzige Quelle für Kontaktdaten. |
-| `dav.py` | Prüft App-Passwörter, protokolliert jede Änderung, gleicht den Geburtstagskalender ab. |
-| `vcard.py` | Liest und ändert vCards, ohne unbekannte Felder anzutasten. |
-| `store.py` (SQLite) | Beziehungen, Zusatzangaben, Verlauf, Schlüssel. |
-| `eintraege.py`, `daten.py` | Arten von Einträgen an einer Stelle beschrieben, ungenaue Datumsangaben. |
-| `formular.py`, `fotos.py` | Bearbeiten-Formular und Verkleinern hochgeladener Fotos. |
-| `sprache.py`, `sprachen/` | Texte der Oberfläche: Englisch im Code, jede weitere Sprache als eine Datei. |
-| `service.py` | Alle Aktionen. Web und KI benutzen dieselben. |
-| `ki.py` | MCP-Schnittstelle unter `/mcp`. |
-| `web.py`, `auth.py` | Oberfläche und Anmeldung über OpenID Connect. |
+| Radicale, embedded | Speaks CardDAV/CalDAV and stores the vCards. The only source of contact data. |
+| `dav.py` | Checks app passwords, records every change, keeps the birthday calendar in sync. |
+| `vcard.py` | Reads and changes vCards without touching unknown fields. |
+| `store.py` (SQLite) | Relationships, extras, history, keys. |
+| `relationships.py` | Kinds of relationships and their labels. |
+| `entries.py`, `dates.py` | Kinds of entries described in one place, imprecise dates. |
+| `forms.py`, `photos.py` | Edit form and shrinking uploaded photos. |
+| `i18n.py`, `locales/` | Texts of the interface: English in the code, every other language as one file. |
+| `service.py` | All actions. Web and AI use the same ones. |
+| `mcp_server.py` | MCP endpoint at `/mcp`. |
+| `web.py`, `auth.py` | Interface and sign-in with OpenID Connect. |
 
-Regeln:
+Rules:
 
-- Eine neue Art von Eintrag braucht nur eine Zeile in `eintraege.py`. Formular, Verlauf, Suche, Export und KI kennen sie dann.
-- Es gibt eine Sprache für die ganze Installation. Übersetzt wird erst bei der Anzeige: Die üblichen Labels sind Typen der vCard, der Verlauf speichert nur Werte. Umschalten ändert deshalb keine Daten, nur die Titel im Geburtstagskalender werden neu berechnet. Was der Nutzer selbst eingegeben hat, wird nie übersetzt.
-- Werkzeuge und Feldnamen der KI-Schnittstelle bleiben in jeder Sprache gleich, ihre Beschreibungen sind englisch.
-- Kontaktwege stehen in der vCard (`URL`, `IMPP`) und gehen an die Geräte. Einträge, Essen und Todestag bleiben in der Anwendung.
-- Kreise (Familie, Freunde, Arbeit, eigene) sind Kategorien der vCard und gehen deshalb an die Geräte mit.
-- „Zu ergänzen“ ist, wer weder „Woher“ noch eine Beziehung hat, nicht verstorben ist und nicht übersprungen wurde.
-- Das Netz zeigt die Familie als Stammbaum nach Generationen, Freunde und Arbeit daneben. Beim Zeigen leuchten nur vorhandene Linien auf. Die Anordnung rechnet `netz-ordnung.js`, das Zeichnen und Bedienen liegt in `netz.js`.
-- Dieselbe Personenansicht (`person.html`) steht in allen drei Ansichten. Ohne JavaScript bleiben Links und Formulare benutzbar, nur das Netz braucht es.
-- Die Notiz steht in der vCard und ist überall dieselbe. „Woher“, Geschlecht, verstorben und Beziehungen gibt es nur in der Anwendung.
-- Der Geburtstagskalender wird nach jeder Änderung und beim Start vollständig aus den Kontakten berechnet. Geschrieben wird nur, was abweicht.
-- Radicales eigene Geburtstagsansicht wird nicht benutzt: Sie übergeht Geburtstage in der Form `--0506` und bietet keine Abgleichmarke.
-- Überschreiben ohne passenden Versionsstand (`If-Match`) wird abgelehnt.
-- Das Adressbuch als Ganzes lässt sich über eine App nicht löschen oder ersetzen.
-- Beziehungen gelöschter Kontakte bleiben verborgen erhalten und sind nach dem Wiederherstellen wieder da.
+- A new kind of entry needs only one line in `entries.py`. Form, history, search, export and AI then know it.
+- There is one language for the whole installation. Texts are translated only when shown: the common labels are types of the vCard, the history stores only values. So switching changes no data, only the titles in the birthday calendar are computed again. What the user entered is never translated.
+- Tools and field names of the MCP endpoint are the same in every language, their descriptions are in English.
+- Contact methods are in the vCard (`URL`, `IMPP`) and go to the devices. Entries, food and date of death stay in the app.
+- Circles (family, friends, work, custom ones) are categories of the vCard, so they go to the devices too.
+- "To complete" lists everyone who has neither an answer to "How do you know each other?" nor a relationship, is not deceased and was not skipped.
+- The network shows families as family trees by generation, with friends and work beside them. Pointing at someone only lights up existing lines. `network-layout.js` works out the arrangement, `network.js` draws it and handles the interaction.
+- The same person view (`person.html`) is used in all three views. Links and forms keep working without JavaScript, only the network needs it.
+- The note is in the vCard and is the same everywhere. How you met, gender, deceased and relationships exist only in the app.
+- The birthday calendar is computed completely from the contacts after every change and at start. Only what differs is written.
+- Radicale's own birthday view is not used: it skips birthdays in the form `--0506` and offers no sync token.
+- Overwriting without a matching version (`If-Match`) is rejected.
+- The address book as a whole can't be deleted or replaced by an app.
+- Relationships of deleted contacts are kept, hidden, and are back after restoring.
 
-## Reihenfolge
+## Order
 
-1. Abgleich, 2. Kontakte und Beziehungen, 3. KI und Anmeldung, 4. Oberfläche und Export, 5. Probe mit beiden Apps, 6. Betrieb und Umzug (nur nach Freigabe).
+1. Sync, 2. contacts and relationships, 3. AI and sign-in, 4. interface and export, 5. trial with both apps, 6. operation and move (only after approval).

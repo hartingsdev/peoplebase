@@ -1,21 +1,21 @@
-# Probe mit eM Client und DAVx5
+# Trial with eM Client and DAVx5
 
-Mit erfundenen Kontakten, vor dem Umzug. Beide Geräte sind mit eigenem App-Passwort verbunden. Nach jedem Schritt auf beiden Geräten abgleichen.
+With made-up contacts, before the move. Both devices are connected with an app password of their own. Sync both devices after every step.
 
-| Nr. | Schritt | Erwartet auf beiden Geräten | eM Client | DAVx5 |
+| No. | Step | Expected on both devices | eM Client | DAVx5 |
 |---|---|---|---|---|
-| 1 | Kontakt mit Geburtstag am Handy anlegen | Kontakt und genau ein Geburtstag | | |
-| 2 | Denselben Kontakt zehnmal speichern | Weiter genau ein Geburtstag | | |
-| 3 | Geburtstag in eM Client ändern | Ein Termin am neuen Tag, nicht einen Tag daneben | | |
-| 4 | Geburtstag entfernen | Termin weg | | |
-| 5 | Telefonnummer am Handy ändern | Kein zweiter Kontakt | | |
-| 6 | Letzte Telefonnummer in eM Client löschen | Nummer weg | | |
-| 7 | Zwei Nummern mit eigenem Label, dann Reihenfolge ändern | Labels bei der richtigen Nummer | | |
-| 8 | Einen von drei Kontakten löschen | Genau dieser weg | | |
-| 9 | Beide offline, denselben Kontakt verschieden ändern, dann abgleichen | Nichts geht still verloren, beide Stände sind im Verlauf oder werden gemeldet | | |
-| 10 | Geburtstag am 29. Februar | Erscheint 2027 am 28. Februar | | |
-| 11 | Geburtstag ohne Jahr am Handy | Erscheint ohne Jahr. Was zeigt eM Client beim Kontakt an? | | |
-| 12 | Termin im Geburtstagskalender ändern | Wird abgelehnt oder zurückgesetzt | | |
-| 13 | Foto in eM Client setzen | Erscheint am Handy und im Browser | | |
-| 14 | Im Browser einen Kreis vergeben, in eM Client die Kategorie ändern | Kategorie erscheint und ändert sich auf beiden Seiten | | |
-| 15 | Im Browser Website und Signal eintragen, danach in eM Client etwas anderes am Kontakt ändern | Beide Kontaktwege sind noch da | | |
+| 1 | Create a contact with a birthday on the phone | The contact and exactly one birthday | | |
+| 2 | Save the same contact ten times | Still exactly one birthday | | |
+| 3 | Change the birthday in eM Client | One event on the new day, not one day off | | |
+| 4 | Remove the birthday | Event gone | | |
+| 5 | Change the phone number on the phone | No second contact | | |
+| 6 | Delete the last phone number in eM Client | Number gone | | |
+| 7 | Two numbers with custom labels, then change their order | Labels stay with the right number | | |
+| 8 | Delete one of three contacts | Exactly this one gone | | |
+| 9 | Both offline, change the same contact differently, then sync | Nothing is lost silently, both versions are in the history or get reported | | |
+| 10 | Birthday on 29 February | Appears on 28 February in 2027 | | |
+| 11 | Birthday without a year on the phone | Appears without a year. What does eM Client show on the contact? | | |
+| 12 | Change an event in the birthday calendar | Is rejected or reset | | |
+| 13 | Set a photo in eM Client | Appears on the phone and in the browser | | |
+| 14 | Assign a circle in the browser, change the category in eM Client | The category appears and changes on both sides | | |
+| 15 | Enter a website and Signal in the browser, then change something else on the contact in eM Client | Both contact methods are still there | | |

@@ -1,7 +1,7 @@
 [project]
 name = "peoplebase"
 version = "0.1.0"
-description = "Kleine persönliche Kontaktverwaltung mit CardDAV, Geburtstagskalender und KI-Zugriff"
+description = "Small personal contact manager with CardDAV, a birthday calendar and AI access"
 requires-python = ">=3.12"
 dependencies = [
     "a2wsgi",
