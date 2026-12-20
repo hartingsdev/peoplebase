@@ -184,6 +184,12 @@ def test_everyone_has_a_language_of_their_own(me, ben, accounts):
     assert accounts.known("ben").store.language == "de"
 
 
+def test_everyone_chooses_their_own_map_service(me, ben, accounts, store):
+    ben.post("/settings/map", data={"map_service": "apple"})
+    assert accounts.known("ben").store.map_service == "apple"
+    assert store.map_service == "ask" and 'value="ask" selected' in me.get("/settings").text
+
+
 def test_the_export_contains_only_the_own_account(server, me, ben, store, accounts):
     add(me, "Anna")
     add(ben, "Zacharias")

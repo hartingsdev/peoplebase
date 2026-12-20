@@ -68,6 +68,9 @@ class Change:
     after: str | None
 
 
+MAP_CHOICES = ("ask", "openstreetmap", "google", "apple")  # where the map button of a contact leads
+
+
 class Store:
     def __init__(self, folder: Path):
         folder.mkdir(parents=True, exist_ok=True)
@@ -76,6 +79,7 @@ class Store:
         self.language = self._setting("language") or i18n.DEFAULT
         self.name = self._setting("name")  # what the identity provider calls the owner
         self.username = self._setting("username") or "me"  # for setting up devices, they ask for one
+        self.map_service = self._setting("map_service") or "ask"
         i18n.select_language(self.language)
 
     @contextmanager
@@ -111,6 +115,10 @@ class Store:
     def set_username(self, username: str) -> None:
         self._set("username", username)
         self.username = username
+
+    def set_map_service(self, name: str) -> None:
+        self._set("map_service", name)
+        self.map_service = name
 
     def me(self) -> str:
         """The UID of the contact that is the owner, or nothing."""

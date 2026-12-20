@@ -111,6 +111,11 @@ def test_every_shown_text_comes_from_the_catalogue(me, service, store, monkeypat
         "claude",
         "code",
         "codex",
+        # Names of the map services
+        "openstreetmap",
+        "google",
+        "apple",
+        "maps",
     }
     for name, response in walkthrough(me, service, store).items():
         for text in shown_texts(response):

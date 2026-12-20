@@ -165,6 +165,15 @@
   </div>
 </section>
 
+<section aria-labelledby="maps">
+  <div><h2 id="maps">{{ t("Map service") }}</h2>
+    <p>{{ t("Where the map button of a contact shows the address.") }}</p></div>
+  <form class="card padded bar" method="post" action="/settings/map">
+    <select name="map_service" aria-label="{{ t("Map service") }}"><option value="ask"{% if map_service == "ask" %} selected{% endif %}>{{ t("Ask every time") }}</option>{% for name, (label, _) in map_services.items() %}<option value="{{ name }}"{% if map_service == name %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <button class="secondary">{{ t("Save") }}</button>
+  </form>
+</section>
+
 <section aria-labelledby="language">
   <div><h2 id="language">{{ t("Language") }}</h2>
     <p>{{ t("Applies to the whole app and the birthday calendar.") }}</p></div>

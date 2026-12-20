@@ -380,3 +380,60 @@ def test_removing_a_circle_can_be_cancelled(browser, service):  # noqa: F811
     )
     row.get_by_role("link", name="Cancel").click()
     expect(row.locator("summary:visible")).to_have_text(["Rename", "Remove"])
+
+
+# --- Map service ---
+
+ADDRESS = {
+    "street": "Main Street 1\nBack house",
+    "postal_code": "12345",
+    "city": "Example Town",
+    "country": "Germany",
+}
+MAPS = {
+    "openstreetmap": "https://www.openstreetmap.org/search?query=",
+    "google": "https://www.google.com/maps/search/?api=1&amp;query=",
+    "apple": "https://maps.apple.com/?q=",
+}
+QUERY = "Main+Street+1+Back+house+12345+Example+Town+Germany"
+
+
+def test_map_links_are_built_from_the_address():
+    from peoplebase.web import map_link
+
+    assert map_link(ADDRESS, "openstreetmap") == f"https://www.openstreetmap.org/search?query={QUERY}"
+    assert map_link(ADDRESS, "google") == f"https://www.google.com/maps/search/?api=1&query={QUERY}"
+    assert map_link({"city": "A&B", "street": ""}, "apple") == "https://maps.apple.com/?q=A%26B"
+
+
+def test_the_map_service_is_asked_for_every_time_by_default(me, service, store):
+    assert store.map_service == "ask"
+    page = me.get(f"/contacts/{service.create({'first_name': 'Anna', 'addresses': [ADDRESS]}, 'Test')}").text
+    # Without JavaScript a <details> opens and shows all three as plain links.
+    menu = page[
+        page.index('<details class="menu map">') : page.index("</details>", page.index('class="menu map"'))
+    ]
+    for start in MAPS.values():
+        assert f'href="{start}{QUERY}" target="_blank" rel="noreferrer"' in menu
+    assert ">OpenStreetMap<" in menu and ">Google Maps<" in menu and ">Apple Maps<" in menu
+
+
+@pytest.mark.parametrize("choice", MAPS)
+def test_a_chosen_map_service_is_linked_directly(me, service, store, choice):
+    assert me.post("/settings/map", data={"map_service": choice}).url.path == "/settings"
+    assert store.map_service == choice and Store(store.file.parent).map_service == choice
+    assert f'value="{choice}" selected' in me.get("/settings").text
+    page = me.get(f"/contacts/{service.create({'first_name': 'Anna', 'addresses': [ADDRESS]}, 'Test')}").text
+    assert f'href="{MAPS[choice]}{QUERY}" target="_blank" rel="noreferrer"' in page
+    assert 'class="menu map"' not in page
+    assert all(start not in page for name, start in MAPS.items() if name != choice)
+
+
+def test_an_unknown_map_service_is_refused(me, store):
+    assert me.post("/settings/map", data={"map_service": "bing"}).status_code == 400
+    assert store.map_service == "ask"
+
+
+def test_without_an_address_there_is_no_map(me, service):
+    page = me.get(f"/contacts/{service.create({'first_name': 'Anna'}, 'Test')}").text
+    assert 'class="menu map"' not in page and "openstreetmap" not in page

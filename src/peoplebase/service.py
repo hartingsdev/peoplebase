@@ -19,7 +19,7 @@ from .dates import format_date, parse_date
 from .dav import Conflict, Dav
 from .i18n import CATALOGUES, capitalized, current, in_all_languages, q, t
 from .photos import shrink
-from .store import AI, BROWSER, NO_EXTRAS, TIMEZONE, Change, Store, to_json
+from .store import AI, BROWSER, MAP_CHOICES, NO_EXTRAS, TIMEZONE, Change, Store, to_json
 from .text import searchable
 from .vcard import FIELD_LABELS, InvalidInput
 
@@ -902,6 +902,13 @@ class ContactService:
         if uid and uid not in self.dav.cards():
             raise NotFound(t("That contact doesn’t exist."))
         self.store.set_me(uid or "")
+
+    # --- Map service ---
+
+    def set_map_service(self, name: str) -> None:
+        if name not in MAP_CHOICES:
+            raise InvalidInput(t("That map service isn’t available. Please choose one from the list."))
+        self.store.set_map_service(name)
 
     # --- Language ---
 

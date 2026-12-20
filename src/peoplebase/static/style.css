@@ -164,8 +164,10 @@ main { min-width: 0; overflow: auto; }
 .tags a { padding: 2px 10px; border-radius: 20px; background: var(--fill); color: var(--text); font-size: 12.5px; font-weight: 550; text-decoration: none; }
 .tags a:hover { background: var(--line); }
 .actions { margin-top: 12px !important; }
-.actions a { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px 0 12px; border: 1px solid var(--line-2); border-radius: 10px; color: var(--text); font-size: 14px; font-weight: 570; text-decoration: none; box-shadow: 0 1px 2px #0000000a; }
-.actions a:hover { background: var(--hover); }
+.actions a, .actions summary { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px 0 12px; border: 1px solid var(--line-2); border-radius: 10px; color: var(--text); font-size: 14px; font-weight: 570; text-decoration: none; box-shadow: 0 1px 2px #0000000a; }
+.actions a:hover, .actions summary:hover, .actions details[open] > summary { background: var(--hover); }
+.actions .popover { left: 0; right: auto; width: max-content; min-width: 180px; display: grid; }
+.actions .popover a { display: block; min-height: 0; border: 0; box-shadow: none; padding: 9px 10px; border-radius: 9px; font-size: 14px; }
 .actions .ic { width: 16px; height: 16px; color: var(--accent); }
 .how-met { display: flex; gap: 14px; margin-bottom: 32px; padding: 15px 18px 12px; border: 1px solid var(--accent-line); border-radius: 15px; background: var(--accent-fill); }
 .how-met > .ic { margin-top: 1px; color: var(--accent); }
@@ -731,7 +733,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
   .person .avatar.xl { width: 68px; height: 68px; font-size: 23px; }
   .person h1 { font-size: 24px; }
   .how-met { margin-bottom: 26px; }
-  .actions a { gap: 5px; padding: 0 11px 0 9px; font-size: 13.5px; }
+  .actions a, .actions summary { gap: 5px; padding: 0 11px 0 9px; font-size: 13.5px; }
 }
 
 /* The folded menu, see menu.js: only the icons are left, and every one stays exactly where it was.
@@ -780,7 +782,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
   kbd { display: none; }
   .page section > header > .button { margin-left: auto; }
   input:not([type=checkbox], [type=file]), select, textarea { font-size: 16px; min-height: 44px; }
-  .nav-item, .quiet, .button, .secondary, .remove, .value, .round, .languages button, .add-relationship summary, .actions a, .recent summary, .address summary, .selection span { min-height: 44px; }
+  .nav-item, .quiet, .button, .secondary, .remove, .value, .round, .languages button, .add-relationship summary, .actions a, .actions summary, .recent summary, .address summary, .selection span { min-height: 44px; }
   .tags a { position: relative; padding: 4px 12px; }
   .tags a::after { content: ""; position: absolute; inset: -8px -3px; }
   .remove, .round { min-width: 44px; }

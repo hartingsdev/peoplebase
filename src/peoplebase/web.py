@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from itertools import groupby
 from pathlib import Path
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote_plus, urlencode, urlsplit
 
 import httpx
 from jinja2 import Environment, PackageLoader, StrictUndefined
@@ -288,6 +288,21 @@ def message_link(k: dict) -> str | None:
     return f"sms:{dialable(numbers[0]['value'])}" if numbers else None
 
 
+# Where the map button leads. "ask" offers all of them.
+MAP_SERVICES = {
+    "openstreetmap": ("OpenStreetMap", "https://www.openstreetmap.org/search?query="),
+    "google": ("Google Maps", "https://www.google.com/maps/search/?api=1&query="),
+    "apple": ("Apple Maps", "https://maps.apple.com/?q="),
+}
+
+
+def map_link(address: dict, service: str) -> str:
+    """A search for the address in a map service."""
+    parts = [address.get(part) or "" for part in ("street", "postal_code", "city", "country")]
+    query = " ".join(" ".join(parts).split())
+    return MAP_SERVICES[service][1] + quote_plus(query)
+
+
 def color(k: dict) -> str:
     """Everyone keeps their colour, on every page and after every restart."""
     return f"f{zlib.crc32(k['uid'].encode()) % 12}"
@@ -364,11 +379,12 @@ TEMPLATES.filters |= {
     "period": lambda b: rel.period(b["since"], b["until"]),
     "dialable": dialable,
     "message_link": message_link,
+    "map_link": map_link,
     "since": since,
     "subtitle": subtitle,
     "capitalized": capitalized,
 }
-TEMPLATES.globals |= {"t": t, "plural": plural, "language": current}
+TEMPLATES.globals |= {"t": t, "plural": plural, "language": current, "map_services": MAP_SERVICES}
 
 
 def page(name: str, status: int = 200, **values) -> HTMLResponse:
@@ -562,6 +578,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "entry_kinds": ENTRY_KINDS,
             "places": service.place_suggestions(),
             "history": service.history(uid, 10),
+            "map_service": store.map_service,
         }
 
     def contact(request, _):
@@ -960,6 +977,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             username=store.username,
             account_name=store.name,
             languages=names(),
+            map_service=store.map_service,
             notice=notice(request),
         )
 
@@ -1002,6 +1020,11 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         flash(request, t("Access revoked."))
         return redirect("/settings")
 
+    def set_map_service(request, f):
+        service.set_map_service(f.get("map_service", ""))
+        flash(request, t("Saved."))
+        return redirect("/settings#maps")
+
     def set_language(request, f):
         service.set_language(f.get("language", ""))
         flash(request, t("The language is now English."))
@@ -1041,6 +1064,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/settings", endpoint(settings), methods=["GET", "POST"]),
         Route("/settings/circles", endpoint(set_circle), methods=["POST"]),
         Route("/settings/you", endpoint(set_me), methods=["POST"]),
+        Route("/settings/map", endpoint(set_map_service), methods=["POST"]),
         Route("/settings/access/{number:int}/renew", endpoint(renew), methods=["POST"]),
         Route("/settings/access/{number:int}/revoke", endpoint(revoke), methods=["POST"]),
         Route("/language", endpoint(set_language), methods=["POST"]),

@@ -82,3 +82,12 @@
   </details>
 </li>
 {% endmacro %}
+
+{# The map button of an address: straight to the chosen service, or a menu of all of them. #}
+{% macro map_button(address, service) %}
+{% if service in map_services %}<a href="{{ address|map_link(service) }}" target="_blank" rel="noreferrer">{{ ic("pin") }}{{ t("Map") }}</a>
+{% else %}<details class="menu map">
+  <summary>{{ ic("pin") }}{{ t("Map") }}</summary>
+  <div class="popover">{% for name, (label, _) in map_services.items() %}<a class="row" href="{{ address|map_link(name) }}" target="_blank" rel="noreferrer">{{ label }}</a>{% endfor %}</div>
+</details>{% endif %}
+{% endmacro %}
