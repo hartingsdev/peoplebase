@@ -233,3 +233,28 @@ def test_a_busy_account_does_not_stop_the_others(server, me, ben, accounts):
             db.execute("ROLLBACK")
             assert waiting.result().status_code == 200
     db.close()
+
+
+def test_a_damaged_account_does_not_stop_the_others(tmp_path):
+    accounts = Accounts(tmp_path)
+    first, last = sorted((accounts.open("ben"), accounts.open("the-owner")), key=lambda a: a.id)
+    key = last.store.create_key("Phone", "dav")
+    first.store.file.write_bytes(b"damaged" * 1000)
+    assert accounts.with_key(key, "dav")[0] is last
+    with pytest.raises(sqlite3.Error):  # it may be one of the damaged account, so it isn't called wrong
+        accounts.with_key("unknown", "dav")
+    again = Accounts(tmp_path)
+    assert [a.id for a in again.all()] == [last.id]
+    with pytest.raises(sqlite3.Error):  # no empty account in its place
+        again.open("ben" if first.id == accounts.known("ben").id else "the-owner")
+
+
+def test_only_folders_of_accounts_are_accounts(tmp_path):
+    accounts = Accounts(tmp_path)
+    account = accounts.open("ben")
+    key = account.store.create_key("Phone", "dav")
+    folder = accounts.folder / account.id
+    folder.rename(folder.with_name(f"{folder.name}.removed"))
+    (accounts.folder / "lost+found").mkdir()
+    again = Accounts(tmp_path)
+    assert again.all() == [] and again.with_key(key, "dav") is None
