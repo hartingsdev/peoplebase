@@ -9,7 +9,6 @@ import logging
 import re
 import sqlite3
 import threading
-from functools import cached_property
 from pathlib import Path
 
 from .dav import Dav, password_from, unauthorized
@@ -25,10 +24,7 @@ log = logging.getLogger(__name__)
 class Account:
     def __init__(self, number: str, store: Store, dav: Dav):
         self.id, self.store, self.dav = number, store, dav
-
-    @cached_property
-    def service(self) -> ContactService:
-        return ContactService(self.dav, self.store)
+        self.service = ContactService(dav, store)  # also completes what an interruption left open
 
 
 class Accounts:

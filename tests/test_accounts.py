@@ -258,3 +258,18 @@ def test_only_folders_of_accounts_are_accounts(tmp_path):
     (accounts.folder / "lost+found").mkdir()
     again = Accounts(tmp_path)
     assert again.all() == [] and again.with_key(key, "dav") is None
+
+
+def test_an_interrupted_action_is_completed_at_the_start(tmp_path, monkeypatch):
+    """Not only when somebody opens a page: until then the devices would see one half of it."""
+    account = Accounts(tmp_path).open("ben")
+    keep, other = (account.service.create({"first_name": n}, "Test") for n in ("Anna", "Bert"))
+
+    def cut(*_):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(account.dav, "delete", cut)
+        account.service.merge(keep, other, {"first_name": "Anna"}, "Test")
+    assert len(account.dav.cards()) == 2
+    assert len(Accounts(tmp_path).open("ben").dav.cards()) == 1
