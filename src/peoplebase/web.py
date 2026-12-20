@@ -1094,7 +1094,7 @@ def site(
         return account_pages(account, origin, version, agent_client_id)
 
     async def own_pages(scope, receive, send):
-        account = signed_in(Request(scope))
+        account = await run_in_threadpool(signed_in, Request(scope))  # the database can make it wait
         if account is None:
             return await redirect("/login")(scope, receive, send)
         scope["session"]["language"] = account.store.language

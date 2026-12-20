@@ -1,7 +1,9 @@
 """Several people in one installation. Nobody sees or changes anything of somebody else, on no way in."""
 
 import io
+import sqlite3
 import threading
+import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -218,3 +220,16 @@ def test_changing_the_person_ends_the_session_before(server, me, identity_provid
     assert me.get("/login").url.path == "/"
     old = httpx.get(server + "/people", cookies=before)
     assert old.headers.get("location") == "/login" and "Anna" not in old.text
+
+
+def test_a_busy_account_does_not_stop_the_others(server, me, ben, accounts):
+    with sqlite3.connect(accounts.known("ben").store.file, isolation_level=None) as db:
+        db.execute("BEGIN EXCLUSIVE")
+        with ThreadPoolExecutor(1) as pool:
+            waiting = pool.submit(ben.get, "/people", timeout=30)
+            time.sleep(0.3)
+            assert me.get("/people", timeout=5).status_code == 200
+            assert not waiting.done()
+            db.execute("ROLLBACK")
+            assert waiting.result().status_code == 200
+    db.close()
