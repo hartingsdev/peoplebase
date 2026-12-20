@@ -191,6 +191,7 @@ def test_i_stay_in_a_moment_that_is_saved_from_another_page(browser, service, pe
     form = browser.locator(".moments .entry-row form.entry-form")
     expect(form.locator(".people-picker")).not_to_contain_text("Rob")
     form.locator("[name=title]").fill("Picnic")
+    form.locator(".people-picker [type=search]").click()
     form.locator("label", has_text="Ada X").click()
     form.locator("button.button").click()
     expect(browser.locator(".moments strong.title")).to_have_text("Picnic")

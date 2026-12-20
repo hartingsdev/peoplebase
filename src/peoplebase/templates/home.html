@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import ic, avatar, success, entry_form, moment_icons, place_list %}
+{% from "macros.html" import window, ic, avatar, success, entry_form, moment_icons, place_list %}
 {% block title %}{{ t("Home|page") }} · Peoplebase{% endblock %}
 {% block body_class %}home{% endblock %}
 {% macro names(people) %}{% for p in people %}<a data-person href="/contacts/{{ p.uid|slug }}">{{ p.first_name or p.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
@@ -45,7 +45,7 @@
     {% if companions %}
     <details class="compose" id="write"{% if entered is not none %} open{% endif %}>
       <summary class="button">{{ ic("plus") }}{{ t("Add a moment") }}</summary>
-      <div class="card">{% if error %}<p class="warning" role="alert">{{ error }}</p>{% endif %}{{ place_list("home-places", places) }}{{ entry_form("", "moment", moment_kind, entered, companions, "/moments") }}</div>
+      {% call window(t("Add a moment")) %}{% if error %}<p class="warning" role="alert">{{ error }}</p>{% endif %}{{ place_list("home-places", places) }}{{ entry_form("", "moment", moment_kind, entered, companions, "/moments") }}{% endcall %}
     </details>
     {% endif %}
     {% endif %}
@@ -68,8 +68,7 @@
   </section>
   {% endif %}
 
-  {% if home.moments %}
-  {% if band %}
+  {% if companions %}
   <div class="band rows-{{ rows }}" role="group" aria-label="{{ t("The days around today") }}">
     {% for d in band %}
     {% set n = d.distance|abs %}
@@ -82,7 +81,9 @@
     {% endfor %}
   </div>
   {% endif %}
-  <div class="sides{% if not band %} plain{% endif %}">
+
+  {% if home.moments %}
+  <div class="sides">
     <div class="side">
       <section aria-labelledby="lately"><h2 id="lately">{{ t("Lately") }}</h2>
         <ul class="rowlist">{% for m in home.lately %}<li data-key="m{{ m.id }}"><time>{{ m.date|short_day }}</time><div><h3>{{ title(m) }}</h3><p>{{ around(m) }}</p></div></li>{% endfor %}</ul></section>
@@ -97,12 +98,13 @@
     </div>
   </div>
   {% else %}
-  <div class="sides plain">
-    {% if incomplete %}<div class="side">{{ questions() }}</div>{% endif %}
+  {% set coming %}{% if home.coming %}<section aria-labelledby="coming"><h2 id="coming">{{ t("Coming up") }}</h2>{{ coming_list(home.coming[:5]) }}</section>{% endif %}{% endset %}
+  <div class="sides{% if not companions %} plain{% endif %}">
     <div class="side">
-      <section><h2>{{ t("Nothing written down yet") }}</h2><p class="lead">{{ t("Moments are what you did together. Once there are a few, this page shows the weeks around today, with what just was and what is coming.") }}</p></section>
-      {% if home.coming %}<section aria-labelledby="coming"><h2 id="coming">{{ t("Coming up") }}</h2>{{ coming_list(home.coming[:5]) }}</section>{% endif %}
+      <section><h2>{{ t("Nothing written down yet") }}</h2><p class="lead">{{ t("Moments are what you did together, like a barbecue or a long call. Choose a day above or “Add a moment”, then they appear here.") }}</p></section>
+      {% if home.coming %}{{ questions() }}{% endif %}
     </div>
+    <div class="side">{{ coming }}{% if not home.coming %}{{ questions() }}{% endif %}</div>
   </div>
   {% endif %}
   {% endif %}

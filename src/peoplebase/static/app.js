@@ -260,29 +260,120 @@ document.addEventListener("submit", async (e) => {
   }
 });
 document.addEventListener("toggle", (e) => {
-  if (e.target.open && e.target.matches?.(".add details, .entry-row details, .surroundings details, .moments > details, .compose")) {
-    for (const search of e.target.querySelectorAll(".people-picker [type=search]")) search.hidden = false;
+  if (e.target.open && e.target.matches?.(".add details, .entry-row details, .surroundings details, .moments > .older")) {
+    for (const picker of e.target.querySelectorAll(".people-picker")) showChosen(picker);
     e.target.querySelector("input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
   }
 }, true);
 
-// --- Choosing people for a moment ---
+// --- Windows: a <details> with a <dialog> in it opens as one ---
+
+function openWindow(details) {
+  const dialog = $(":scope > dialog", details);
+  details.open = true;
+  dialog.removeAttribute("open"); // that is for browsers without JavaScript
+  dialog.showModal();
+  for (const picker of dialog.querySelectorAll(".people-picker")) showChosen(picker);
+  $("input:not([type=hidden], [type=radio], [type=checkbox])", dialog)?.focus();
+  dialog.addEventListener("close", () => (details.open = false), { once: true });
+}
+document.addEventListener("click", (e) => {
+  const details = e.target.closest("summary")?.parentElement;
+  if (details?.matches(":has(> dialog)")) {
+    e.preventDefault();
+    openWindow(details);
+  } else if (e.target.closest("[data-close]") || e.target.matches("dialog.window")) e.target.closest("dialog").close();
+});
+for (const details of document.querySelectorAll("details[open]:has(> dialog)")) openWindow(details);
+
+// --- Choosing people for a moment: a field with the chosen ones, and a list that can be filtered ---
 
 const simplified = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-document.addEventListener("input", (e) => {
-  if (!e.target.matches(".people-picker [type=search]")) return;
-  const words = simplified(e.target.value).split(/\s+/);
-  for (const label of e.target.closest(".people-picker").querySelectorAll("label"))
+const pickerOf = (e) => e.target.closest?.(".people-picker");
+const matches = (picker) => [...picker.querySelectorAll(".people label:not([hidden])")];
+function markOption(picker, option) {
+  for (const label of picker.querySelectorAll(".marked")) label.classList.remove("marked");
+  option?.classList.add("marked");
+  option?.scrollIntoView({ block: "nearest" });
+}
+function showPeople(picker, open) {
+  picker.classList.toggle("open", open);
+  const search = $("[type=search]", picker);
+  search.setAttribute("aria-expanded", open);
+  if (!open && search.value) search.value = "";
+  const words = simplified(search.value).split(/\s+/);
+  for (const label of picker.querySelectorAll(".people label"))
     label.hidden = !words.every((word) => simplified(label.textContent).includes(word));
+  const found = matches(picker);
+  $(".nobody", picker).hidden = found.length > 0;
+  markOption(picker, open && search.value ? found[0] : null);
+}
+/** Shows who is ticked as a row of buttons in the field. */
+function showChosen(picker) {
+  $(".picker-field", picker).hidden = false;
+  $(".chosen", picker).replaceChildren(...[...picker.querySelectorAll(".people :checked")].map((box) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: box.parentElement.textContent });
+    button.addEventListener("click", () => {
+      box.checked = false;
+      showChosen(picker);
+      $("[type=search]", picker).focus();
+    });
+    return button;
+  }));
+}
+function choose(picker, option) {
+  if (option) $("input", option).click(); // the change event does the rest
+}
+// The field keeps the focus while the mouse chooses in the list.
+document.addEventListener("mousedown", (e) => {
+  if (e.target.closest?.(".people-picker.open .people")) e.preventDefault();
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.isConnected) return; // somebody was just taken out, that button is gone
+  const picker = pickerOf(e);
+  for (const other of document.querySelectorAll(".people-picker.open")) if (other !== picker) showPeople(other, false);
+  if (!picker || !e.target.closest(".picker-field") || e.target.closest("button")) return;
+  $("[type=search]", picker).focus();
+  if (!picker.classList.contains("open")) showPeople(picker, true);
+});
+document.addEventListener("input", (e) => {
+  if (e.target.matches(".people-picker [type=search]")) showPeople(pickerOf(e), true);
+});
+document.addEventListener("change", (e) => {
+  if (!e.target.matches(".people-picker [type=checkbox]")) return;
+  const picker = pickerOf(e), search = $("[type=search]", picker);
+  showChosen(picker);
+  search.value = "";
+  search.focus();
+  showPeople(picker, true);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Enter" || !e.target.matches?.(".people-picker [type=search]")) return;
-  e.preventDefault(); // takes the first match instead of sending the form
-  const first = e.target.value.trim() && e.target.closest(".people-picker").querySelector("label:not([hidden]) input:not(:checked)");
-  if (first) first.checked = true;
-  e.target.value = "";
-  e.target.dispatchEvent(new Event("input", { bubbles: true }));
+  const picker = e.target.matches?.(".people-picker [type=search]") && pickerOf(e);
+  if (!picker) return;
+  const open = picker.classList.contains("open"), found = matches(picker), marked = found.indexOf($(".marked", picker));
+  if (e.key === "Tab") showPeople(picker, false);
+  else if (e.key === "Escape" && open && !picker.closest("dialog")) {
+    e.stopPropagation();
+    showPeople(picker, false);
+  } else if (e.key === "Enter") {
+    e.preventDefault(); // never sends the form
+    if (open) choose(picker, found[marked]);
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (!open) showPeople(picker, true);
+    else markOption(picker, found[Math.min(found.length - 1, Math.max(0, marked + (e.key === "ArrowDown" ? 1 : -1)))]);
+  } else if (e.key === "Backspace" && !e.target.value) {
+    $(".chosen button:last-child", picker)?.click();
+  }
 });
+
+// Escape in a window closes the open list first. The browser asks with `cancel` before it closes a window.
+document.addEventListener("cancel", (e) => {
+  const picker = $(".people-picker.open", e.target);
+  if (!picker) return;
+  e.preventDefault();
+  showPeople(picker, false);
+}, true);
 
 // --- Start page: pointing at a face shows the line it belongs to, and the other way round ---
 
@@ -292,4 +383,3 @@ for (const [type, on] of [["mouseover", true], ["mouseout", false], ["focusin", 
     for (const part of document.querySelectorAll(".lit")) part.classList.remove("lit");
     if (key && on) for (const part of document.querySelectorAll(`[data-key="${CSS.escape(key)}"]`)) part.classList.add("lit");
   });
-for (const search of document.querySelectorAll(".compose[open] .people-picker [type=search]")) search.hidden = false;

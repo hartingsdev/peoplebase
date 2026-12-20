@@ -217,12 +217,12 @@ def test_logging_a_moment_with_two_others(browser, service, people):  # noqa: F8
     for number in range(12):
         service.create({"first_name": f"Extra{number:02}"}, ACTOR)
     browser.goto(f"/contacts/{people['Anna']}")
-    browser.get_by_text("Add a moment").click()
-    form = browser.locator(".moments > details form")
+    browser.locator(".moments > details > summary").first.click()
+    form = browser.locator(".moments dialog form")
     form.get_by_label("Title").fill("Barbecue")
     form.locator(".choices label", has_text="Called").click()
     for name in ("Ben", "Cem"):
-        form.get_by_role("searchbox").fill(name)
+        form.locator(".people-picker [type=search]").fill(name)
         expect(form.locator(".people-picker label:visible", has_text="Extra")).to_have_count(0)
         form.locator(".people-picker label", has_text=name).click()
     form.get_by_role("button", name="Add").click()
@@ -233,14 +233,13 @@ def test_logging_a_moment_with_two_others(browser, service, people):  # noqa: F8
     assert moments(service, people["Cem"])[0]["value"] == "call"
 
 
-def test_editing_shows_who_was_there_first(browser, service, people):  # noqa: F811
+def test_editing_shows_who_was_there(browser, service, people):  # noqa: F811
     add(service, people["Anna"], people=[people["Cem"]])
     browser.goto(f"/contacts/{people['Anna']}")
     row = browser.locator(".moments .entry-row")
     row.hover()
     row.locator("summary").click()
-    choices = row.locator(".people-picker input[type=checkbox]")
-    assert choices.evaluate_all("es => es.map(e => e.checked)") == [True, False]
+    expect(row.locator(".people-picker .chosen button")).to_have_text(["Cem"])
     expect(row).to_contain_text("Removes it for Cem too.")
     row.get_by_role("button", name="Save").click()
     expect(browser.locator(".moments .entry-row a[data-person]")).to_have_text("Cem")

@@ -543,7 +543,7 @@ def routes(
             status,
             home=data,
             everyone=everyone,
-            band=days if sum(len(d["faces"]) + len(d["coming"]) for d in days) > 2 else [],
+            band=days,
             rows=min(4, max(2, *(len(d["faces"]) + len(d["coming"]) for d in days))),
             today=today.isoformat(),
             weekday=t(WEEKDAYS[today.weekday()]),
@@ -576,13 +576,14 @@ def routes(
 
     def person_data(uid: str) -> dict:
         k = service.contact(uid)
-        others = [a for a in service.contacts() if a["uid"] != uid]
+        everyone = {a["uid"]: a for a in service.contacts()}
+        others = [a for a in everyone.values() if a["uid"] != uid]
         others.sort(key=lambda a: not a["me"])
         connected = {b["uid"] for b in k["relationships"]}
         return {
             "k": k,
             "others": others,
-            "companions": sorted((a for a in others if not a["me"]), key=lambda a: a["uid"] not in connected),
+            "companions": sorted((a for a in others if not a["me"]), key=lambda a: searchable(a["name"])),
             "connected": connected,
             "similar": [
                 {**p, "reasons": pair["reasons"]}

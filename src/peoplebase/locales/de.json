@@ -519,7 +519,6 @@
   "It’s been a while": "Lange nicht gesehen",
   "Lately": "Zuletzt",
   "Moment added.": "Moment festgehalten.",
-  "Moments are what you did together. Once there are a few, this page shows the weeks around today, with what just was and what is coming.": "Momente sind, was ihr zusammen gemacht habt. Sobald es ein paar gibt, zeigt diese Seite die Wochen rund um heute: was gerade war und was kommt.",
   "New in your contacts": "Neu in deinen Kontakten",
   "Nothing written down yet": "Noch nichts festgehalten",
   "The days around today": "Die Tage rund um heute",
@@ -634,5 +633,7 @@
   "“{old}” has been removed.": "„{old}“ ist entfernt.",
   "“{old}” is now “{new}”": "„{old}“ heißt jetzt „{new}“",
   "“{old}” is now “{new}”.": "„{old}“ heißt jetzt „{new}“.",
-  "Save anyway": "Trotzdem speichern"
+  "Save anyway": "Trotzdem speichern",
+  "Moments are what you did together, like a barbecue or a long call. Choose a day above or “Add a moment”, then they appear here.": "Momente sind, was ihr zusammen gemacht habt, zum Beispiel ein Grillabend oder ein langes Telefonat. Wähle oben einen Tag oder „Moment festhalten“, dann erscheinen sie hier.",
+  "Choose people": "Menschen auswählen"
 }

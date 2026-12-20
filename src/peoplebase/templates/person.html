@@ -1,5 +1,5 @@
 {# One person. The same view in People, as a sheet on the start page and in the network. #}
-{% from "macros.html" import ic, avatar, cross, success, entry_form, entry_row, period_fields, place_list %}
+{% from "macros.html" import window, ic, avatar, cross, success, entry_form, entry_row, period_fields, place_list %}
 {% set path = "/contacts/" ~ (k.uid|slug) %}
 {% set short_name = k.first_name or k.name %}
 {% macro value(field, content, empty, index="", type="text", long=False) %}
@@ -67,7 +67,7 @@
   <section class="moments" aria-labelledby="moments">
     <h2 id="moments">{{ t("Moments") }}</h2>
     {{ place_list("places", places) }}
-    {% if not k.me %}<details name="add"><summary>{{ ic("plus") }}{{ t("Add a moment") }}</summary><div class="field-box">{{ entry_form(path, "moment", kind, None, companions) }}</div></details>{% endif %}
+    {% if not k.me %}<details name="add"><summary>{{ ic("plus") }}{{ t("Add a moment") }}</summary>{% call window(t("Add a moment")) %}{{ entry_form(path, "moment", kind, None, companions) }}{% endcall %}</details>{% endif %}
     {% if moments %}<ul class="entries">{% for e in moments[:5] %}{{ entry_row(path, "moment", kind, e, companions) }}{% endfor %}</ul>{% endif %}
     {% if moments|length > 5 %}<details class="older"><summary>{{ t("Show {n} older", n=moments|length - 5) }}</summary>
       <ul class="entries">{% for e in moments[5:] %}{{ entry_row(path, "moment", kind, e, companions) }}{% endfor %}</ul></details>{% endif %}

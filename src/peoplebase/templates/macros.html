@@ -13,6 +13,11 @@
 {% if e %}<div class="success" role="status">{{ ic("check") }}<span>{{ e.text }}</span>{% if e.undo is defined and e.undo %} <form method="post" action="/history/{{ e.undo }}/restore"><button>{{ t("Undo") }}</button></form>{% elif e.can_undo %} <a href="/history">{{ t("Undo") }}</a>{% endif %}</div>{% endif %}
 {% endmacro %}
 
+{# What a <details> contains, as a window of its own. Without JavaScript it simply unfolds. #}
+{% macro window(title) %}
+<dialog class="window" open aria-label="{{ title }}"><header><h2>{{ title }}</h2><button type="button" class="round" data-close aria-label="{{ t("Close") }}" title="{{ t("Close") }}">{{ ic("x") }}</button></header>{{ caller() }}</dialog>
+{% endmacro %}
+
 {% macro companion(p, checked=False) %}<label><input type="checkbox" name="people" value="{{ p.uid }}"{% if checked %} checked{% endif %}><span>{{ p.name }}</span></label>{% endmacro %}
 
 {# Since when and until when. Both are optional. #}
@@ -35,9 +40,9 @@
   {% if field == "people" %}{# Who isn't offered stays in it: you yourself. #}
   {% for uid in (e.people if e and e.people is defined else []) if uid not in companions|map(attribute="uid") %}<input type="hidden" name="people" value="{{ uid }}">{% endfor %}
   {% if companions %}<fieldset class="full people-picker"><legend>{{ t("Who was there?") if action else name }}</legend>
-    {% if companions|length > 8 %}<input type="search" placeholder="{{ t("Search people") }}" aria-label="{{ t("Search people") }}" autocomplete="off" hidden>{% endif %}
     {% set chosen = e.people if e and e.people is defined else [] %}
-    <div>{% for p in companions if p.uid in chosen %}{{ companion(p, True) }}{% endfor %}{% for p in companions if p.uid not in chosen %}{{ companion(p) }}{% endfor %}</div></fieldset>{% endif %}
+    <div class="picker-field" hidden><span class="chosen"></span><input type="search" role="combobox" aria-expanded="false" placeholder="{{ t("Choose people") }}" aria-label="{{ name }}" autocomplete="off"></div>
+    <div class="people">{% for p in companions %}{{ companion(p, p.uid in chosen) }}{% endfor %}<p class="nobody" hidden>{{ t("Nobody found") }}</p></div></fieldset>{% endif %}
   {% elif a.choices and field == "value" %}<fieldset class="full choices"><legend>{{ name }}</legend><div>{% for choice, label in a.choices.items() %}<label><input type="radio" name="value" value="{{ choice }}"{% if ((e.value == choice) if e and e.value is defined else loop.first) %} checked{% endif %}><span>{{ ic(moment_icons[choice]) }}{{ t(label) }}</span></label>{% endfor %}</div></fieldset>
   {% elif field == "text" %}<label class="full">{{ name }} <textarea name="text" rows="3"{% if loop.first %} required{% endif %}>
 {{ e.text if e and e.text is defined else "" }}</textarea></label>

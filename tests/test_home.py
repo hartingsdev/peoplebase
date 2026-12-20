@@ -137,10 +137,11 @@ def test_the_band_of_days_and_writing_for_a_past_day(browser, service, people): 
     expect(browser.locator("#sheet h1")).to_have_text("Anna")
     browser.locator("#sheet .close").click()
     browser.locator(f'.band .slot[data-day="{day(-5)}"] .fill').click(position={"x": 5, "y": 5})
-    form = browser.locator(".compose form")
+    form = browser.locator("#write dialog form")
     expect(form).to_be_visible()
     assert form.locator("[name=date]").input_value() != ""
     form.get_by_label("Title").fill("Phone call")
+    form.locator(".people-picker [type=search]").click()
     form.locator(".people-picker label", has_text="Ben").click()
     form.get_by_role("button", name="Add").click()
     expect(browser.locator(".rowlist", has_text="Phone call")).to_be_visible()
@@ -180,3 +181,106 @@ def test_ai_gets_the_same_overview(service, people):
         service.add_moment([], {}, ACTOR)
     service.add_moment([people["Ben"], people["Anna"]], {"title": "Tea"}, ACTOR)
     assert service.home()["lately"][0]["title"] == "Tea"
+
+
+# --- The band is always there, writing opens a window, only a few people are suggested ---
+
+
+def test_the_band_is_there_from_the_first_contact(me, service):
+    uid = service.create({"first_name": "Anna", "how_met": "Choir"}, ACTOR)
+    assert 'class="band' in me.get("/").text
+    service.set_me(uid)  # nobody to write something down with
+    assert 'class="band' not in me.get("/").text
+
+
+def is_window(page, selector):
+    return page.locator(selector).evaluate("e => e.matches(':modal')")
+
+
+def test_writing_opens_a_window_on_the_start_page(browser, service, people):  # noqa: F811
+    browser.goto("/")
+    before = browser.locator(".band").bounding_box()
+    browser.locator("#write > summary").click()
+    window = browser.locator("#write dialog")
+    expect(window).to_be_visible()
+    assert is_window(browser, "#write dialog")
+    expect(window.get_by_label("Title")).to_be_focused()
+    assert browser.locator(".band").bounding_box() == before  # nothing moves behind it
+    window.get_by_label("Title").fill("Tea")
+    browser.keyboard.press("Escape")
+    expect(window).to_be_hidden()
+    # What was typed is still there.
+    browser.locator("#write > summary").click()
+    expect(window.get_by_label("Title")).to_have_value("Tea")
+    window.get_by_role("button", name="Close").click()
+    expect(window).to_be_hidden()
+
+
+def test_an_error_comes_back_in_the_window(browser, service, people):  # noqa: F811
+    browser.allowed_errors = ("400",)
+    browser.goto("/")
+    browser.locator("#write > summary").click()
+    window = browser.locator("#write dialog")
+    window.get_by_label("Title").fill("Tea")
+    window.get_by_role("button", name="Add").click()
+    expect(window.locator(".warning")).to_have_text("Choose who was there.")
+    assert is_window(browser, "#write dialog")
+    expect(window.get_by_label("Title")).to_have_value("Tea")
+
+
+def test_writing_opens_a_window_on_the_page_of_a_person_too(browser, service, people):  # noqa: F811
+    browser.goto("/")
+    browser.keyboard.press("/")
+    browser.keyboard.type("anna")
+    browser.keyboard.press("Enter")
+    sheet = browser.locator("#sheet")
+    sheet.locator(".moments > details > summary").first.click()
+    window = sheet.locator(".moments dialog")
+    expect(window).to_be_visible()
+    window.get_by_label("Title").fill("Tea")
+    window.get_by_role("button", name="Add").click()
+    expect(sheet.locator(".moments .entry-row")).to_contain_text("Tea")
+    expect(sheet.locator(".moments dialog")).to_be_hidden()
+
+
+def test_choosing_people_is_a_multiselect_with_a_filter(browser, service, people):  # noqa: F811
+    for n in range(10):
+        service.create({"first_name": f"Zed{n}"}, ACTOR)
+    browser.goto("/")
+    browser.locator("#write > summary").click()
+    picker = browser.locator("#write .people-picker")
+    search, options, chosen = (
+        picker.locator(s) for s in ("[type=search]", ".people label:visible", ".chosen button")
+    )
+    expect(options).to_have_count(0)
+    search.click()
+    expect(options).to_have_count(14)
+    assert options.all_inner_texts()[:4] == ["Anna", "Ben", "Cem", "Dora"]
+    search.fill("be")
+    expect(options).to_have_text(["Ben"])
+    options.click()
+    expect(chosen).to_have_text(["Ben"])
+    # It stays open and the field is ready for the next one.
+    expect(search).to_have_value("")
+    expect(search).to_be_focused()
+    expect(options).to_have_count(14)
+    # By keyboard: Enter takes the marked one, the arrow keys mark another.
+    browser.keyboard.type("zed")
+    browser.keyboard.press("ArrowDown")
+    browser.keyboard.press("Enter")
+    expect(chosen).to_have_text(["Ben", "Zed1"])
+    browser.keyboard.press("Backspace")
+    expect(chosen).to_have_text(["Ben"])
+    # Escape closes the list first, not the window.
+    browser.keyboard.press("Escape")
+    expect(options).to_have_count(0)
+    expect(browser.locator("#write dialog")).to_be_visible()
+    chosen.click()
+    expect(chosen).to_have_count(0)
+    search.click()
+    browser.locator("#write").get_by_label("Title").click()
+    expect(options).to_have_count(0)
+    search.click()
+    options.nth(2).click()
+    browser.locator("#write dialog").get_by_role("button", name="Add", exact=True).click()
+    expect(browser.locator(".rowlist p").first).to_contain_text("Cem")
