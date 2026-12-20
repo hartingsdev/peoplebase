@@ -224,7 +224,7 @@ def test_more_rows_in_the_browser(server, anna, service):
         page.locator("[name=phone_value]").last.fill("+49 444")
         page.locator("[name=phone_label]").last.fill("Boat")
         page.locator("[data-remove]").first.click()  # the first phone number
-        page.locator("#contact-form button[type=submit]").first.click()
+        page.locator(".form-header [type=submit]").click()
         page.wait_for_url(server + anna)
         browser.close()
     assert errors == []
@@ -309,6 +309,95 @@ def test_address_fields_stand_in_reading_order(server, width):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+# --- The header with the title, Cancel and Save ---
+
+
+def test_the_title_follows_the_name_while_typing(browser, anna):  # noqa: F811
+    title = browser.locator(".form-header h1")
+    browser.goto("/new")
+    expect(title).to_have_text("New contact")
+    browser.get_by_label("First name").fill("Ben")
+    browser.get_by_label("Last name").fill("Example")
+    expect(title).to_have_text("New contact: Ben Example")
+    browser.get_by_label("First name").fill("")
+    browser.get_by_label("Last name").fill("")
+    browser.locator(".fold summary", has_text="Work").click()
+    browser.get_by_label("Company", exact=True).fill("Sample Works")
+    expect(title).to_have_text("New contact: Sample Works")
+    browser.get_by_label("Company", exact=True).fill("")
+    expect(title).to_have_text("New contact")
+
+    browser.goto(anna + "/edit")
+    expect(title).to_have_text("Edit Anna Muster")
+    browser.get_by_label("Last name").fill("Example")
+    expect(title).to_have_text("Edit Anna Example")
+    browser.get_by_label("First name").fill("")
+    browser.get_by_label("Last name").fill("")
+    expect(title).to_have_text("Edit Sample GmbH")
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_save_and_cancel_stay_at_the_top_while_scrolling(browser, anna, width):  # noqa: F811
+    browser.set_viewport_size({"width": width, "height": 800})
+    browser.goto(anna + "/edit")
+    assert browser.locator(".save").count() == 0
+    header = browser.locator(".form-header")
+    browser.get_by_label("Also visible on your devices").scroll_into_view_if_needed()
+    assert abs(header.bounding_box()["y"]) < 1
+    for name in ("Save", "Cancel"):
+        button = header.get_by_role("link" if name == "Cancel" else "button", name=name, exact=True)
+        expect(button).to_be_in_viewport()
+        assert button.bounding_box()["height"] >= (44 if width < 900 else 38)
+    # A field reached with the keyboard comes out from under the header.
+    browser.get_by_label("First name").evaluate(
+        "f => (innerWidth > 900 ? f.closest('main') : document.scrollingElement)"
+        ".scrollBy(0, f.getBoundingClientRect().top - 10)"
+    )
+    browser.get_by_label("First name").focus()
+    assert browser.get_by_label("First name").bounding_box()["y"] >= header.bounding_box()["height"]
+
+
+def test_a_part_linked_to_is_not_hidden_under_the_header(browser, anna):  # noqa: F811
+    browser.set_viewport_size({"width": 1280, "height": 600})
+    browser.goto(anna + "/edit#birthday")
+    header = browser.locator(".form-header").bounding_box()
+    assert browser.locator("#birthday").bounding_box()["y"] >= header["y"] + header["height"]
+
+
+def test_enter_in_a_field_saves_and_an_error_is_below_the_header(browser, service):  # noqa: F811
+    browser.allowed_errors = ("400 (Bad Request)",)
+    browser.goto("/new")
+    browser.get_by_label("Year", exact=True).fill("2190")
+    browser.get_by_label("Year", exact=True).press("Enter")
+    alert = browser.get_by_role("alert")
+    expect(alert).to_be_in_viewport()
+    header = browser.locator(".form-header").bounding_box()
+    assert alert.bounding_box()["y"] >= header["y"] + header["height"]
+    browser.get_by_label("Year", exact=True).fill("")
+    browser.get_by_label("First name").fill("Ben")
+    browser.get_by_label("First name").press("Enter")
+    browser.locator("#person").wait_for()
+    assert [k["name"] for k in service.contacts()] == ["Ben"]
+
+
+def test_without_javascript_the_header_saves_too(server, service):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        page = p.chromium.launch().new_page(base_url=server, java_script_enabled=False)
+        page.goto("/login")
+        page.goto("/new")
+        page.get_by_label("First name").fill("Ben")
+        expect(page.locator(".form-header h1")).to_have_text("New contact")
+        page.locator(".form-header [type=submit]").click()
+        page.wait_for_url("**/contacts/*")
+    assert [k["name"] for k in service.contacts()] == ["Ben"]
+
+
+def test_the_form_for_a_new_contact_has_no_lecture(me):
+    assert "everything else can wait" not in me.get("/new").text
+
+
 # --- Saving without a change leaves the card alone ---
 
 ODD = {
@@ -335,7 +424,7 @@ def test_saving_odd_cards_unchanged_in_the_browser(browser, pc, service):  # noq
     before, entries = pc.contacts(), len(service.history())
     for number in range(len(ODD)):
         browser.goto(f"/contacts/o{number}/edit")
-        browser.locator(".save button").click()
+        browser.locator(".form-header [type=submit]").click()
         expect(browser.locator("#person")).to_be_visible()
     assert pc.contacts() == before and len(service.history()) == entries
 
@@ -414,6 +503,6 @@ def test_removing_another_way_to_get_in_touch(browser, service):  # noqa: F811
     browser.goto(f"/contacts/{uid}/edit")
     browser.locator("#contact-methods [data-remove]").first.click()
     expect(browser.locator("[data-more=contact_method]")).to_be_focused()
-    browser.locator(".save button").click()
+    browser.locator(".form-header [type=submit]").click()
     expect(browser.locator("#person")).to_be_visible()
     assert service.contact(uid)["contact_methods"] == methods[1:]

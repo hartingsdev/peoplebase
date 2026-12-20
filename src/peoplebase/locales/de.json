@@ -324,7 +324,7 @@
   "Remove {entry}": "{entry} entfernen",
   "Recent changes": "Letzte Änderungen",
   "Edit {name}": "{name} bearbeiten",
-  "A name or a company is enough, everything else can wait.": "Ein Name oder eine Firma genügt, alles andere kann warten.",
+  "New contact: {name}": "Neuer Kontakt: {name}",
   "Nothing has been saved yet.": "Es ist noch nichts gespeichert.",
   "This contact has been changed somewhere else in the meantime. What you entered is still in the form, but not saved. Saving replaces the following values.": "Dieser Kontakt wurde inzwischen woanders geändert. Deine Eingabe steht noch im Formular, ist aber nicht gespeichert. Speichern ersetzt die folgenden Werte.",
   "New circle": "Neuer Kreis",

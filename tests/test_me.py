@@ -169,7 +169,7 @@ def test_adding_several_circles_while_creating(browser, service):  # noqa: F811
     field.fill("family")  # exists already, so it is ticked instead of added twice
     browser.locator("#circles button", has_text="Add").click()
     field.fill("Chess")  # not confirmed, counts anyway
-    browser.locator(".save button").click()
+    browser.locator(".form-header [type=submit]").click()
     browser.locator("#person").wait_for()
     (zed,) = service.contacts()
     assert zed["circles"] == ["Family", "Friends", "Climbing", "Chess"]

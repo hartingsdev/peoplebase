@@ -296,5 +296,5 @@ def test_the_message_is_in_sight_even_after_coming_from_the_birthday_on_the_page
         page.goto("/login")
         page.goto(f"/contacts/{anna}/edit#birthday")
         page.locator("[name=year]").fill("2190")
-        page.locator(".save button").click()
+        page.locator(".form-header [type=submit]").click()
         expect(page.get_by_role("alert")).to_be_in_viewport()

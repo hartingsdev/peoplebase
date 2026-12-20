@@ -498,7 +498,18 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .selection input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--on-button); font-weight: 620; }
 .selection input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .where { color: var(--text-2); }
-.save { position: sticky; bottom: 14px; z-index: 5; display: flex; flex-direction: row-reverse; gap: 8px; padding: 10px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 14px 40px -12px #0004; }
+/* The title, Cancel and Save stay at the top of the form. What scrolls to a field or a part, such as
+   the keyboard or a link, stops below them. */
+.form-header { position: sticky; z-index: 5; top: 0; display: flex; align-items: center; gap: 16px; margin-bottom: 26px; padding: 16px 0; }
+/* The background reaches a little past the cards, so that their shadows don't show beside it. The line ends with them. */
+.form-header::before { content: ""; position: absolute; z-index: -1; inset: 0 -18px; background: var(--warm); }
+.form-header::after { content: ""; position: absolute; inset: auto 0 0; border-bottom: 1px solid var(--line); }
+.form-header h1 { flex: 1; min-width: 0; font-size: 24px; line-height: 1.25; font-weight: 670; letter-spacing: -.025em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.form-actions { display: flex; flex: none; gap: 8px; }
+.page.narrow:has(> .form-header) { padding-top: 12px; }
+:is(html, main):has(.form-header) { scroll-padding-top: 90px; }
+.form-header ~ .warning { margin: 0 0 14px; }
+.form-header + .intro { margin: -8px 0 26px; color: var(--text-2); font-size: 15px; }
 .message { display: grid; justify-items: center; align-content: center; gap: 22px; min-height: 100dvh; padding: 24px; text-align: center; background: var(--warm); }
 .message h1 { max-width: 560px; font-size: 24px; line-height: 1.35; font-weight: 640; letter-spacing: -.02em; overflow-wrap: anywhere; }
 
@@ -717,7 +728,9 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
   .tags a::after { content: ""; position: absolute; inset: -8px -3px; }
   .remove, .round { min-width: 44px; }
   .data dt { padding-top: 11px; } .value { padding-top: 11px; padding-bottom: 11px; }
-  .save { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  /* Two short lines fit beside the buttons without making the header taller, so the name can be read. */
+  .form-header { gap: 12px; padding: 12px 0; }
+  .form-header h1 { display: -webkit-box; font-size: 18px; line-height: 1.2; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .network-page main { padding: 0; }
   .network-stage { height: calc(100dvh - 61px - env(safe-area-inset-bottom)); }
   .network-header { top: 12px; left: 12px; right: 12px; max-width: none; gap: 8px; }
