@@ -30,7 +30,7 @@ from .entries import summary
 from .i18n import capitalized, current, in_all_languages, names, plural, q, t
 from .service import ContactService, NotFound, searchable
 from .store import BROWSER, TIMEZONE, Store
-from .vcard import FIELD_LABELS, TYPE_TO_LABEL, InvalidInput, image_type
+from .vcard import FIELD_LABELS, TYPE_TO_LABEL, InvalidInput, has_day, image_type
 
 SESSION_DURATION = timedelta(days=30)
 ACTOR = BROWSER
@@ -143,9 +143,7 @@ def uid_from(slug: str) -> str:
 
 def display_value(field: str, value) -> str:
     """A stored value on one line, for comparing after a change made somewhere else."""
-    if field == "birthday":
-        value = value and format_date(value)
-    elif field in forms.DATE_FIELDS:
+    if field in ("birthday", *forms.DATE_FIELDS):
         value = format_date(value)
     elif field == "gender":
         value = t(GENDERS[value]) if value else ""
@@ -167,12 +165,17 @@ def in_days(days: int) -> str:
     return {0: t("today"), 1: t("tomorrow")}.get(days) or t("in {n} days", n=days)
 
 
-def age(birthday: str) -> int | None:
+def age(birthday: str, today: date | None = None) -> str:
+    """How old somebody is. Only about, if this year's birthday can be before or after today."""
     if not birthday or birthday.startswith("--"):
-        return None
-    today = datetime.now(UTC).astimezone(TIMEZONE).date()
-    born = tuple(map(int, birthday.split("-")))
-    return today.year - born[0] - ((today.month, today.day) < born[1:])
+        return ""
+    today = today or datetime.now(TIMEZONE).date()
+    year, *rest = map(int, birthday.removeprefix("~").split("-"))
+    so_far = [today.month, today.day][: len(rest)]
+    years = today.year - year - (so_far < rest)
+    if len(rest) < 2 and so_far == rest:
+        return plural(years, "about {n} year old", "about {n} years old") if years > 0 else ""
+    return plural(years, "{n} year old", "{n} years old") if years >= 0 else ""
 
 
 def initial_letter(name: str) -> str:
@@ -348,6 +351,7 @@ def routes(
         "timestamp": timestamp,
         "in_days": in_days,
         "age": age,
+        "has_day": has_day,
         "initials": initials,
         "time_of_day": time_of_day,
         "color": color,

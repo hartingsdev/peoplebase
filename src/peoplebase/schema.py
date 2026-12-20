@@ -126,7 +126,12 @@ def _period_and_place(db: sqlite3.Connection) -> None:
     add_columns(db, "entry", place=text)
 
 
-STEPS = (_baseline, _photos_once, _numbers_once, _period_and_place)
+def _partial_birthdays(db: sqlite3.Connection) -> None:
+    """A year of birth, perhaps with the month or estimated. The card only gets whole birthdays."""
+    add_columns(db, "extras", born="TEXT NOT NULL DEFAULT ''")
+
+
+STEPS = (_baseline, _photos_once, _numbers_once, _period_and_place, _partial_birthdays)
 
 
 def upgrade(file: Path) -> None:

@@ -23,7 +23,7 @@ Contacts are created wherever you happen to be, often on the phone. On the deskt
 
 1. Contacts with first and last name, several phone numbers, emails and addresses, each with a label.
 2. Relationships that are shown correctly from both sides.
-3. Birthdays, also without a year and on 29 February.
+3. Birthdays, also without a year, on 29 February, and as little of it as is known: the year, month and year, or an estimated year.
 4. Two-way sync with eM Client and DAVx5.
 5. A birthday calendar in both apps, read-only.
 6. Export of all data in an open format.
@@ -87,6 +87,8 @@ Rules:
 - The same person view (`person.html`) is used in all three views. Links and forms keep working without JavaScript, only the network needs it.
 - The note is in the vCard and is the same everywhere. How you met, gender, deceased and relationships exist only in the app.
 - The birthday calendar is computed completely from the contacts after every change and at start. Only what differs is written.
+- A birthday without a day (`1980`, `1980-05`, `~1980`) stays in the app (`extras.born`), because the vCards of the devices have no way to say that. So it is neither in the calendar nor among the coming birthdays. Everywhere else it is simply the birthday, also for an AI. If a device adds a whole birthday, that one counts. The imprecise one waits hidden behind it and is back if the device removes it. Entering or clearing a birthday in the app replaces both.
+- Impossible dates are refused in the form and over MCP: a birth, death or first meeting in the future, and death or first meeting before the birth. They are compared only as precisely as both are known, an estimated year may be off by ten. Only what is being changed is checked, so contacts with such dates from a device still open, sync and can be edited, and restoring is never refused. Moments, notes and events may be in the future.
 - Radicale's own birthday view is not used: it skips birthdays in the form `--0506` and offers no sync token.
 - Overwriting without a matching version (`If-Match`) is rejected.
 - The address book as a whole can't be deleted or replaced by an app.
