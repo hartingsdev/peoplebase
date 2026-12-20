@@ -419,5 +419,5 @@ def test_bogen_geht_ueber_wen_hinweg_der_dazwischen_steht(ordnen):
     ort = linien["ort"]
     reihe = sorted("ABC", key=lambda n: ort[n][0])
     hoehen = [float(li["d"].split("Q")[1].split()[1]) - ort[reihe[0]][1] for li in linien["linien"]]
-    if len({y for _, y in ort.values()}) == 1:
-        assert min(hoehen) <= -70  # Scheitel des Bogens liegt auf halber Höhe, also über dem Kreis
+    assert len({y for _, y in ort.values()}) == 1
+    assert min(hoehen) <= -70  # Der Scheitel liegt auf halber Höhe, also über dem Kreis.
