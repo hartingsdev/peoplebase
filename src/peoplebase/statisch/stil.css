@@ -226,7 +226,7 @@ section:not(.breit) > .eintraege > .eintragszeile:first-child { border-top: 0; p
 .zuletzt small { display: block; color: var(--t2); }
 
 /* Heute */
-.heute main, .einzeln main { background: var(--warm); }
+body:is(.heute, .einzeln, .allein), .heute main, .einzeln main { background: var(--warm); }
 .seite { width: min(1120px, 100% - 64px); margin: 0 auto; padding: 52px 0 80px; }
 .heute .seite > h1 { text-align: center; font-size: 38px; line-height: 1.1; font-weight: 680; letter-spacing: -.04em; }
 .suche.gross { max-width: 620px; height: 58px; margin: 22px auto 0; padding: 0 18px; gap: 13px; border-radius: 17px; background: var(--karte); border-color: light-dark(transparent, var(--l2)); box-shadow: 0 1px 2px #1b1c2010, 0 16px 36px -18px #1b1c2040; font-size: 16px; }
@@ -391,6 +391,7 @@ section:not(.breit) > .eintraege > .eintragszeile:first-child { border-top: 0; p
 }
 @media (max-width: 900px) {
   body:not(.allein) { display: block; height: auto; }
+  .allein main { padding: 0 !important; }
   main { overflow: visible; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .leiste { position: fixed; z-index: 20; inset: auto 0 0; flex-direction: row; gap: 0; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--l); background: color-mix(in srgb, var(--leiste) 92%, transparent); backdrop-filter: blur(16px); }
   .marke { display: none; }

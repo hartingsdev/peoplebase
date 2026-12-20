@@ -487,7 +487,11 @@ def routen(
             return formularseite({**k, "stand": f["stand"]}, eingabe, 400, str(fehler))
         except Konflikt:
             k = verwaltung.kontakt(uid)
-            anders = [(t(BEZEICHNUNGEN[x]), als_text(x, k[x])) for x in felder if k[x] != felder[x]]
+            anders = [
+                (t(BEZEICHNUNGEN[x]), als_text(x, k["ueber_name"] if x == "kennengelernt_ueber" else k[x]))
+                for x in felder
+                if k[x] != felder[x]
+            ]
             return formularseite(k, eingabe, 409, anders=anders)
         melden(request, t("Saved."))
         return zurueck(f"/kontakt/{kennung(uid)}")
