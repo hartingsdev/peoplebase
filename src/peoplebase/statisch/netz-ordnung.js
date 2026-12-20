@@ -463,14 +463,17 @@ export function bogen(a, b, biegung = 0.12) {
   return `M${runden(a.x)} ${runden(a.y)}Q${runden(mx)} ${runden(my)} ${runden(b.x)} ${runden(b.y)}`;
 }
 
-/** Die Linien des ganzen Netzes: Stammbäume als Klammern, alles andere als Bögen. */
+/**
+ * Die Linien des ganzen Netzes: Stammbäume als Klammern, alles andere als Bögen.
+ * `strecken` sagt zu je zwei Personen, welcher Teil davon sie verbindet.
+ */
 function linienziehen(orte, gen, kanten, familien, v) {
-  const linien = [], gezeichnet = new Set();
+  const linien = [], strecken = [], gezeichnet = new Set();
   const unten = R + 30;
   const spuren = new Map();
   const klammern = [];
   for (const f of familien) {
-    const ps = f.eltern.map((i) => orte[i]).sort((a, b) => a.x - b.x), ks = f.kinder.map((i) => orte[i]).sort((a, b) => a.x - b.x);
+    const ps = f.eltern.map((i) => ({ i, ...orte[i] })).sort((a, b) => a.x - b.x), ks = f.kinder.map((i) => ({ i, ...orte[i] })).sort((a, b) => a.x - b.x);
     const paar = ps.length === 2 && ps[1].x - ps[0].x < PAAR + 1;
     const wurzeln = paar || ps.length === 1 ? [[mittel(ps.map((p) => p.x)), ps[0].y + (paar ? 0 : unten)]] : ps.map((p) => [p.x, p.y + unten]);
     const xs = [...wurzeln.map((w) => w[0]), ...ks.map((k) => k.x)];
@@ -489,26 +492,37 @@ function linienziehen(orte, gen, kanten, familien, v) {
     const gerade = k.wurzeln.length === 1 && k.ks.find((kind) => Math.abs(kind.x - k.wurzeln[0][0]) < (k.paar ? 12 : 24));
     const mitte = gerade ? gerade.x : k.wurzeln[0][0];
     let d = k.paar ? zug([[k.ps[0].x, k.y], [k.ps[1].x, k.y]]) : "";
-    for (const kind of k.ks)
-      d += Math.abs(kind.x - mitte) < 1 ? zug([[mitte, k.wurzeln[0][1]], [mitte, kind.y - R]]) : zug([[mitte, k.wurzeln[0][1]], [mitte, yBus], [kind.x, yBus], [kind.x, kind.y - R]]);
-    for (const w of k.wurzeln.slice(1)) d += zug([w, [w[0], yBus], [mitte, yBus]]);
+    const seiten = k.wurzeln.map((w, n) => (n ? zug([w, [w[0], yBus], [mitte, yBus]]) : ""));
+    for (const kind of k.ks) {
+      const hinab = Math.abs(kind.x - mitte) < 1 ? zug([[mitte, k.wurzeln[0][1]], [mitte, kind.y - R]]) : zug([[mitte, k.wurzeln[0][1]], [mitte, yBus], [kind.x, yBus], [kind.x, kind.y - R]]);
+      d += hinab;
+      k.ps.forEach((p, n) => {
+        const vomElternteil = k.paar ? zug([[p.x, k.y], [mitte, k.y]]) + hinab
+          : n ? seiten[n] + zug(Math.abs(kind.x - mitte) < 1 ? [[mitte, yBus], [mitte, kind.y - R]] : [[mitte, yBus], [kind.x, yBus], [kind.x, kind.y - R]]) : hinab;
+        strecken.push({ a: p.i, b: kind.i, d: vomElternteil });
+      });
+    }
+    d += seiten.join("");
     linien.push({ d, gruppe: 0, art: "stamm" });
   }
   for (const k of kanten) {
     const a = orte[k.a], b = orte[k.b], gruppe = gruppeVon(k.art);
     if (v.abgeleitet(k) || gezeichnet.has(`${k.a}>${k.b}`)) continue;
     const gleich = a.y === b.y && gen[k.a]?.[0] === gen[k.b]?.[0];
+    let linie;
     if (gleich && (k.art === "verheiratet" || k.art === "partner") && Math.abs(a.x - b.x) < PAAR + 1)
-      linien.push({ d: zug([[a.x, a.y], [b.x, b.y]]), gruppe, art: "paar" });
+      linie = { d: zug([[a.x, a.y], [b.x, b.y]]), gruppe, art: "paar" };
     else if (gleich && k.art === "geschwister")
-      linien.push({ d: zug([[a.x, a.y - R], [a.x, a.y - R - 16], [b.x, a.y - R - 16], [b.x, b.y - R]]), gruppe, art: "stamm" });
+      linie = { d: zug([[a.x, a.y - R], [a.x, a.y - R - 16], [b.x, a.y - R - 16], [b.x, b.y - R]]), gruppe, art: "stamm" };
     else {
       // Steht jemand im Weg, geht der Bogen darüber hinweg, nach oben, wo keine Namen stehen.
       const imWeg = a.y === b.y && orte.some((p) => p !== a && p !== b && liegtAuf(p, a, b));
-      linien.push({ d: imWeg ? bogen(a, b, (a.x > b.x ? 1 : -1) * Math.min(0.5, 100 / Math.abs(a.x - b.x))) : bogen(a, b), gruppe, art: "faden" });
+      linie = { d: imWeg ? bogen(a, b, (a.x > b.x ? 1 : -1) * Math.min(0.5, 100 / Math.abs(a.x - b.x))) : bogen(a, b), gruppe, art: "faden" };
     }
+    linien.push(linie);
+    strecken.push({ a: k.a, b: k.b, d: linie.d });
   }
-  return linien;
+  return { linien, strecken };
 }
 
 /**
@@ -551,10 +565,11 @@ export function anordnen(knoten, kanten, { hoch = false, vorher = {} } = {}) {
   const xs = dabei.map((i) => orte[i].x), ys = dabei.map((i) => orte[i].y);
   const mx = dabei.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0, my = dabei.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
   for (const i of dabei) orte[i] = { x: runden(orte[i].x - mx), y: runden(orte[i].y - my) };
-  const linien = linienziehen(orte, stufen, ks, familien, v);
+  const { linien, strecken } = linienziehen(orte, stufen, ks, familien, v);
   return {
     orte: knoten.map((_, i) => orte[platz[i]]),
     linien,
+    strecken: strecken.map((s) => ({ ...s, a: folge[s.a], b: folge[s.b] })),
     gruppen: bloecke.map((b) => ({ gruppe: b.gruppe, familie: b.familie, leute: [...b.orte.keys()].map((i) => folge[i]) })),
   };
 }

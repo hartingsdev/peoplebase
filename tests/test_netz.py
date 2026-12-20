@@ -421,3 +421,38 @@ def test_bogen_geht_ueber_wen_hinweg_der_dazwischen_steht(ordnen):
     hoehen = [float(li["d"].split("Q")[1].split()[1]) - ort[reihe[0]][1] for li in linien["linien"]]
     assert len({y for _, y in ort.values()}) == 1
     assert min(hoehen) <= -70  # Der Scheitel liegt auf halber Höhe, also über dem Kreis.
+
+
+AUF_LINIE = """() => {
+  const linien = [...document.querySelectorAll("#netz .linie")];
+  for (const l of linien) l.style.strokeWidth = "6px";
+  const daneben = [];
+  const wege = [...document.querySelectorAll("#netz .speichen path")];
+  for (const w of wege)
+    for (let n = 0; n <= 20; n++) {
+      const p = w.getPointAtLength((w.getTotalLength() * n) / 20);
+      if (!linien.some((l) => l.isPointInStroke(p))) daneben.push([p.x, p.y]);
+    }
+  for (const l of linien) l.style.strokeWidth = "";
+  return { wege: wege.length, daneben };
+}"""
+
+
+# Wie viele gezeichnete Linien an einer Person hängen. Onkel, Cousins und Großeltern haben keine eigene.
+@pytest.mark.parametrize("name, linien", [("Özlem", 1), ("Cem", 2), ("Jan", 8), ("Petra", 6), ("Greta", 1)])
+def test_zeigen_mit_der_maus_hebt_vorhandene_linien_hervor(browser, verwaltung, familie, name, linien):  # noqa: F811
+    browser.goto("/netz")
+    ruhig(browser)
+    kreis = person(browser, verwaltung.kontakt(familie[name])["name"]).locator(".scheibe").bounding_box()
+    x, y = kreis["x"] + kreis["width"] / 2, kreis["y"] + kreis["height"] / 2
+    browser.mouse.move(x - 5, y - 5)
+    browser.mouse.move(x, y)
+    ergebnis = browser.evaluate(AUF_LINIE)
+    assert ergebnis["wege"] == linien
+    assert ergebnis["daneben"] == []
+
+
+def test_hinter_den_personen_liegen_keine_flaechen(browser, familie):  # noqa: F811
+    browser.goto("/netz")
+    browser.locator("#netz .linie").first.wait_for(state="attached")
+    assert browser.locator("#netz .gebiet").count() == 0

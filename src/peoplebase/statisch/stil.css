@@ -342,8 +342,6 @@ body:is(.heute, .einzeln, .allein), .heute main, .einzeln main { background: var
 #netz text { text-anchor: middle; pointer-events: none; }
 .grund, .grund > * { transition: opacity .3s; }
 .grund.fern { opacity: 0; transition-duration: .12s; }
-.gebiet { opacity: .1; fill: var(--g); stroke: var(--g); stroke-width: 124px; stroke-linejoin: round; stroke-linecap: round; }
-.gebiet path { fill: none; } .gebiet circle { stroke: none; }
 .linie { fill: none; stroke: var(--g); stroke-width: 1.75; stroke-linecap: round; opacity: .62; }
 .linie.paar { stroke-width: 3; }
 .linie.faden { opacity: .5; }

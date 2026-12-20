@@ -77,9 +77,7 @@ function familienname(gruppe) {
 function grundZeichnen() {
   grund.replaceChildren();
   familiennamen = [];
-  const gebiete = [0, 1, 2, 3].map((g) => el("g", { class: `gebiet g${g}` }));
   for (const gruppe of netz.gruppen) {
-    if (!gruppe.familie) for (const i of gruppe.leute) gebiete[gruppe.gruppe].append(el("circle", { cx: netz.orte[i].x, cy: netz.orte[i].y + 12, r: 62 }));
     const name = gruppe.familie && familienname(gruppe);
     if (!name) continue;
     const orte = gruppe.leute.map((i) => netz.orte[i]), oben = Math.min(...orte.map((o) => o.y));
@@ -87,13 +85,7 @@ function grundZeichnen() {
     const schrift = el("text", { class: "familienname", x: (Math.min(...reihe) + Math.max(...reihe)) / 2, y: oben - 62 }, name);
     familiennamen.push(schrift);
   }
-  // Wer aus Freundschaft oder Arbeit nebeneinander steht, steht auf einem gemeinsamen Gebiet.
-  const einzelne = netz.gruppen.filter((g) => !g.familie).map((g) => ({ g: g.gruppe, ...netz.orte[g.leute[0]] }));
-  einzelne.forEach((a, n) => {
-    for (const b of einzelne.slice(0, n))
-      if (a.g === b.g && Math.hypot(a.x - b.x, a.y - b.y) < 170) gebiete[a.g].append(el("path", { d: `M${a.x} ${a.y + 12}L${b.x} ${b.y + 12}` }));
-  });
-  grund.append(...gebiete, ...netz.linien.map((l) => el("path", { d: l.d, class: `linie ${l.art} g${l.gruppe}` })), ...familiennamen);
+  grund.append(...netz.linien.map((l) => el("path", { d: l.d, class: `linie ${l.art} g${l.gruppe}` })), ...familiennamen);
 }
 
 function knotenBauen() {
@@ -174,7 +166,7 @@ function malen() {
   plus.setAttribute("transform", `translate(${p.x} ${p.y}) scale(${p.k})`);
   plus.setAttribute("opacity", p.o);
   plus.classList.toggle("weg", p.o < 0.02);
-  for (const s of speichen) s.el.setAttribute("d", bogen(knoten[s.a].jetzt, s.b === null ? p : knoten[s.b].jetzt, s.biegung));
+  for (const s of speichen) if (s.a !== undefined) s.el.setAttribute("d", bogen(knoten[s.a].jetzt, s.b === null ? p : knoten[s.b].jetzt, s.biegung));
 }
 
 // --- Bewegen ---
@@ -343,7 +335,9 @@ function ansehen(i) {
   angesehen = i === null ? null : { i, nachbarn: nachbarnVon(i, daten.kanten) };
   for (const n of angesehen?.nachbarn ?? []) {
     knoten[n.i].rolle = [...new Set(n.kanten.map((k) => (k.a === i ? k.b_ist : k.a_ist)))].join(", ");
-    speichen.push({ a: i, b: n.i, biegung: 0.1, el: el("path") });
+    // Nur vorhandene Linien leuchten auf. Wer bloß abgeleitet verwandt ist, bekommt seine Bezeichnung.
+    for (const s of netz.strecken)
+      if ((s.a === i && s.b === n.i) || (s.b === i && s.a === n.i)) speichen.push({ el: el("path", { d: s.d }) });
   }
   speichenebene.replaceChildren(...speichen.map((s) => s.el));
   hervorheben();

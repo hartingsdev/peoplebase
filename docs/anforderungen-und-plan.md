@@ -59,7 +59,7 @@ Regeln:
 - Kontaktwege stehen in der vCard (`URL`, `IMPP`) und gehen an die Geräte. Einträge, Essen und Todestag bleiben in der Anwendung.
 - Kreise (Familie, Freunde, Arbeit, eigene) sind Kategorien der vCard und gehen deshalb an die Geräte mit.
 - „Zu ergänzen“ ist, wer weder „Woher“ noch eine Beziehung hat, nicht verstorben ist und nicht übersprungen wurde.
-- Das Netz zeigt die Familie als Stammbaum nach Generationen, Freunde und Arbeit als eigene Inseln. Die Anordnung rechnet `netz-ordnung.js`, das Zeichnen und Bedienen liegt in `netz.js`.
+- Das Netz zeigt die Familie als Stammbaum nach Generationen, Freunde und Arbeit daneben. Beim Zeigen leuchten nur vorhandene Linien auf. Die Anordnung rechnet `netz-ordnung.js`, das Zeichnen und Bedienen liegt in `netz.js`.
 - Dieselbe Personenansicht (`person.html`) steht in allen drei Ansichten. Ohne JavaScript bleiben Links und Formulare benutzbar, nur das Netz braucht es.
 - Die Notiz steht in der vCard und ist überall dieselbe. „Woher“, Geschlecht, verstorben und Beziehungen gibt es nur in der Anwendung.
 - Der Geburtstagskalender wird nach jeder Änderung und beim Start vollständig aus den Kontakten berechnet. Geschrieben wird nur, was abweicht.
