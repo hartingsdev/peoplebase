@@ -11,11 +11,11 @@ Running it, backups and updates: [docs/operations.md](docs/operations.md). Chang
 ```sh
 uv sync
 uv run playwright install chromium   # once, for the tests in the browser
-uv run pytest
+uv run pytest tests/test_merging.py   # the tests a change needs, GitHub runs all of them
 uv run ruff check . && uv run ruff format --check .
 ```
 
-The tests start the whole app including an identity provider on this computer and use only made-up contacts.
+The tests start the whole app including an identity provider on this computer and use only made-up contacts. `uv run pytest` runs all of them, which takes a while because most drive a real browser.
 
 ### Preview
 

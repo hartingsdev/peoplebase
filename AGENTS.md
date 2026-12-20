@@ -21,18 +21,24 @@ The tests in the browser need `uv run playwright install chromium` once.
 
 | Path | Contents |
 |---|---|
+| `src/peoplebase/app.py`, `cli.py` | Puts the service together, environment variables; the commands `serve`, `export`, `admin-token` |
 | `src/peoplebase/accounts.py` | One folder, store and service per person, and who a key or password belongs to |
 | `src/peoplebase/service.py` | All actions. Web, MCP and export use the same ones. |
-| `src/peoplebase/vcard.py`, `dav.py` | Reading and changing vCards, sync with the devices |
-| `src/peoplebase/store.py`, `schema.py` | What the app itself stores, and the steps of the database |
+| `src/peoplebase/vcard.py` | Reads and changes vCards without touching unknown fields |
+| `src/peoplebase/dav.py` | Sync with the devices: embedded Radicale behind it, app passwords, history, the birthday calendar |
+| `src/peoplebase/store.py`, `schema.py` | What the app itself stores in SQLite, and the numbered steps of the database |
+| `src/peoplebase/photo_archive.py`, `photos.py` | Every photo in the history only once; shrinking uploaded photos |
 | `src/peoplebase/changes.py` | What a line in the history changed, field by field |
 | `src/peoplebase/entries.py`, `relationships.py`, `dates.py` | Kinds of entries and relationships, imprecise dates |
-| `src/peoplebase/duplicates.py`, `merging.py` | Finding and merging duplicates |
-| `src/peoplebase/mcp_server.py` | Tools for an AI |
+| `src/peoplebase/duplicates.py`, `text.py`, `merging.py` | Finding duplicates, comparing names and numbers, merging |
+| `src/peoplebase/mcp_server.py` | Tools for an AI at `/mcp` |
 | `src/peoplebase/web.py`, `forms.py`, `templates/`, `static/` | Interface |
-| `src/peoplebase/auth.py`, `app.py` | Sign-in, environment variables |
+| `src/peoplebase/auth.py` | Sign-in with OpenID Connect, OAuth tokens and API keys |
+| `src/peoplebase/admin.py`, `jobs.py` | Admin page; work the app does by itself, such as erasing deleted contacts |
 | `src/peoplebase/i18n.py`, `locales/` | Languages |
-| `scripts/release.py`, `.github/workflows/` | Releases |
+| `tests/` | Tests; `helpers.py`, `identity_provider.py` and `walkthrough.py` are shared by them |
+| `scripts/preview.py` | The app with made-up people, see the [README](README.md#preview) |
+| `scripts/release.py`, `.github/` | Releases and the workflows, see [CONTRIBUTING.md](CONTRIBUTING.md#releases) |
 
 ## Rules
 

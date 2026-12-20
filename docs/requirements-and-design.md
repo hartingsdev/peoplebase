@@ -44,23 +44,7 @@ One Python service, one data folder.
 
 Every account is a folder of its own with everything in it: vCards, history, keys, sessions, language. The folder is named after the hash of the ID from the identity provider. The alternative, one database with the owner in every row, would need the right condition in every query, and one forgotten condition would show foreign contacts. Here the pages, the sync and the tools of an account only have the objects of this account. For devices the address is the same for everyone and the password decides, so nothing has to change there.
 
-| Part | Job |
-|---|---|
-| Radicale, embedded | Speaks CardDAV/CalDAV and stores the vCards. The only source of contact data. |
-| `dav.py` | Checks app passwords, records every change, keeps the birthday calendar in sync. |
-| `vcard.py` | Reads and changes vCards without touching unknown fields. |
-| `store.py` (SQLite) | Relationships, extras, history, keys. |
-| `schema.py` | The tables, and the numbered steps that bring an older database up to date. |
-| `photo_archive.py` | Keeps every photo in the history only once. |
-| `relationships.py` | Kinds of relationships, their labels, their period, and which ones can't be true together. |
-| `duplicates.py`, `text.py` | Who is probably in the address book twice, comparing names and numbers. |
-| `merging.py` | What becomes of two contacts as one: values, lists, everything that points to them. |
-| `entries.py`, `dates.py` | Kinds of entries described in one place, imprecise dates. |
-| `forms.py`, `photos.py` | Edit form and shrinking uploaded photos. |
-| `i18n.py`, `locales/` | Texts of the interface: English in the code, every other language as one file. |
-| `service.py` | All actions. Web and AI use the same ones. |
-| `mcp_server.py` | MCP endpoint at `/mcp`. |
-| `web.py`, `auth.py` | Interface and sign-in with OpenID Connect. |
+Radicale, embedded, speaks CardDAV/CalDAV and stores the vCards, the only source of contact data. In front of it `dav.py` checks app passwords, records every change and keeps the birthday calendar in sync. SQLite holds everything else: relationships, extras, history, keys. Which module does what is listed in [AGENTS.md](../AGENTS.md#where-things-are).
 
 Rules:
 
