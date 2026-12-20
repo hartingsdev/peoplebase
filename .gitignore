@@ -12,3 +12,6 @@ __pycache__/
 *.zip
 *.sqlite
 *.sqlite.v*
+
+# Local worktrees of coding agents
+/.claude/
