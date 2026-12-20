@@ -104,11 +104,13 @@
 
   <fieldset id="birthday">
     <legend>{{ t("Birthday") }}</legend>
+    <p class="where">{{ t("Enter what you know. The year alone, or month and year, is fine too.") }}</p>
     <div class="row birthday">
       <label>{{ t("Day") }} <input name="day" inputmode="numeric" maxlength="2" value="{{ e.day }}" autocomplete="off"></label>
       <label>{{ t("Month") }} <select name="month"><option value=""></option>{% for number, name in months %}<option value="{{ number }}"{% if e.month == number|string %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-      <label>{{ t("Year, if known") }} <input name="year" inputmode="numeric" maxlength="4" value="{{ e.year }}" autocomplete="off"></label>
+      <label>{{ t("Year") }} <input name="year" inputmode="numeric" maxlength="4" value="{{ e.year }}" autocomplete="off"></label>
     </div>
+    <label class="check"><input type="checkbox" name="estimated" value="yes"{% if e.estimated %} checked{% endif %}> {{ t("The year is only an estimate") }}</label>
   </fieldset>
 
   <fieldset id="address">

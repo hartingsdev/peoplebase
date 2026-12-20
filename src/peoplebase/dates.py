@@ -67,7 +67,11 @@ def parse_date(entered) -> str:
 
 
 def format_date(iso: str) -> str:
-    """`2014-09-01` becomes `1 September 2014`, `2014-09` `September 2014` and `--05-06` `6 May`."""
+    """`2014-09-01` becomes `1 September 2014`, `2014-09` `September 2014` and `--05-06` `6 May`.
+
+    An estimated year such as `~1980` becomes `around 1980`."""
+    if iso.startswith("~"):
+        return t("around {year}", year=iso[1:])
     if iso.startswith("--"):
         return t("{day} {month}", day=int(iso[-2:]), month=t(MONTHS[int(iso[2:4]) - 1]))
     year, month, day = [*iso.split("-"), "", ""][:3]

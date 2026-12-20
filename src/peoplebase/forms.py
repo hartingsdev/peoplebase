@@ -1,13 +1,14 @@
 """Translates between a contact and the edit form."""
 
 import re
+from datetime import date
 from itertools import zip_longest
 from urllib.parse import urlsplit
 
-from .dates import format_date
+from .dates import MONTHS, format_date
 from .entries import KINDS
 from .i18n import in_all_languages, q, t
-from .vcard import InvalidInput
+from .vcard import YEARS, InvalidInput
 
 TEXT_FIELDS = (
     "first_name",
@@ -25,6 +26,7 @@ TEXT_FIELDS = (
 )
 DATE_FIELDS = ("met_on", "death_date")
 MULTILINE = {"how_met", "food", "note", "street"}
+BIRTHDAY = ("day", "month", "year", "estimated")
 # The website of the company is one of the contact methods. The form shows it next to the company and
 # remembers its label and place, so that saving without a change changes nothing.
 WORK_URL = ("work_url", "work_url_label", "work_url_position")
@@ -33,9 +35,8 @@ ADDRESS_FIELDS = ("street", "extra", "po_box", "postal_code", "city", "region", 
 
 def from_contact(k: dict) -> dict:
     """The values the form starts with."""
-    year, month, day = "", "", ""
-    if k["birthday"]:
-        year, month, day = k["birthday"][:-6].strip("-"), k["birthday"][-5:-3], k["birthday"][-2:]
+    known = re.fullmatch(r"~?(\d{4}|-)?(?:-(\d\d))?(?:-(\d\d))?", k["birthday"])
+    year, month, day = known.groups("")
     methods = list(k["contact_methods"])
     work = next((n for n, m in enumerate(methods) if _is_work_url(m)), None)
     url = methods.pop(work) if work is not None else {"value": "", "label": ""}
@@ -46,7 +47,8 @@ def from_contact(k: dict) -> dict:
         "death_date": format_date(k["death_date"]) if k["deceased"] else "",  # not shown otherwise
         "day": day.lstrip("0"),
         "month": month.lstrip("0"),
-        "year": year,
+        "year": year.strip("-"),
+        "estimated": k["birthday"].startswith("~"),
         "deceased": k["deceased"],
         "phones": k["phones"],
         "emails": k["emails"],
@@ -83,6 +85,7 @@ def from_form(f) -> dict:
             x: f.get(x, "").replace("\r\n", "\n").strip()
             for x in (*TEXT_FIELDS, *DATE_FIELDS, *WORK_URL, "day", "month", "year")
         },
+        "estimated": f.get("estimated") == "yes",
         # The form only shows the date of death if this is ticked.
         **({"deceased": True} if f.get("deceased") == "yes" else {"deceased": False, "death_date": ""}),
         "phones": rows("phone", ("value", "label")),
@@ -96,7 +99,7 @@ def from_form(f) -> dict:
 def fields(entered: dict, stored_url: str = "") -> dict:
     """The input as fields for the service. `stored_url` is the website of the company so far, it may be
     something the form wouldn't accept."""
-    rest = {f: w for f, w in entered.items() if f not in ("day", "month", "year", *WORK_URL)}
+    rest = {f: w for f, w in entered.items() if f not in (*BIRTHDAY, *WORK_URL)}
     if entered["work_url"]:
         url = entered["work_url"] if entered["work_url"] == stored_url else _web_address(entered["work_url"])
         position = entered["work_url_position"]
@@ -104,7 +107,7 @@ def fields(entered: dict, stored_url: str = "") -> dict:
         at = int(position) if position.isdecimal() else len(methods)
         methods.insert(at, {"value": url, "label": entered["work_url_label"] or t("Work")})
         rest["contact_methods"] = methods
-    return {**rest, "birthday": _birthday(entered["day"], entered["month"], entered["year"])}
+    return {**rest, "birthday": _birthday(*(entered[f] for f in BIRTHDAY))}
 
 
 def changes(entered: dict, k: dict) -> dict:
@@ -179,11 +182,27 @@ def single_value(k: dict, field: str, index: str, value: str) -> dict:
     return {field: [e for e in items if e["value"]]}
 
 
-def _birthday(day: str, month: str, year: str) -> str:
+def _birthday(day: str, month: str, year: str, estimated: bool) -> str:
+    """As precise as entered. `estimated` only counts for a year alone."""
     if not (day or month or year):
         return ""
-    if not (day.isdecimal() and month.isdecimal()):
-        raise InvalidInput(t("A birthday needs a day and a month. The year is optional."))
-    if year and not (year.isdecimal() and len(year) == 4):
-        raise InvalidInput(t("The year of birth needs four digits. You can also leave it out."))
-    return f"{year or '-'}-{int(month):02}-{int(day):02}"
+    numbers = all(part.isdecimal() for part in (day, month) if part)
+    if (
+        not numbers
+        or not (year or day)
+        or (day and not month)
+        or (month and not 1 <= int(month) <= len(MONTHS))
+    ):
+        raise InvalidInput(t("Birthday: Enter only the year, month and year, day and month, or all three."))
+    if year and not (year.isdecimal() and len(year) == 4 and int(year) in YEARS):
+        raise InvalidInput(t("The year of birth needs four digits, between 1800 and today."))
+    if not month:
+        return f"~{year}" if estimated else year
+    if not day:
+        return f"{year}-{int(month):02}"
+    birthday = f"{year or '-'}-{int(month):02}-{int(day):02}"
+    try:
+        date(int(year or 2000), int(month), int(day))
+    except ValueError:
+        raise InvalidInput(t("{date} doesn’t exist.", date=format_date(birthday))) from None
+    return birthday

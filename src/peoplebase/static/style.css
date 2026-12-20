@@ -451,6 +451,8 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .address details summary { width: fit-content; min-height: 32px; color: var(--accent); font-weight: 560; }
 .address details .row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .form .birthday { grid-template-columns: 80px 170px 150px; align-items: end; }
+/* An estimate only counts for a year alone. */
+.form #birthday:has([name=month] option:checked:not([value=""])) .check { display: none; }
 .form .check { display: flex; align-items: center; gap: 10px; min-height: 36px; width: fit-content; }
 [type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 .new-circle { display: flex; align-items: flex-end; gap: 10px; } .new-circle label { flex: 1; }

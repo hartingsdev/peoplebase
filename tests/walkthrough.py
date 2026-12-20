@@ -26,7 +26,7 @@ def populate(v, store) -> dict[str, str]:
         "yan": v.create({"first_name": "Yan", "gender": "m", "birthday": "--05-06"}, ACTOR),
         "wim": v.create({"first_name": "Wim", "deceased": True, "death_date": "2020-03"}, "Phonix"),
         "vex": v.create({"first_name": "Vex"}, "AI (OAuth)"),
-        "blip": v.create({"first_name": "Blip"}, "Phonix"),
+        "blip": v.create({"first_name": "Blip", "birthday": "~1980"}, "Phonix"),
         "thud": v.create({"first_name": "Thud", "birthday": f"{date.today().year - 1}-01-01"}, "Phonix"),
     }
     uid["zora"] = v.create(
@@ -115,6 +115,8 @@ def visit(http, uid: dict[str, str]) -> dict[str, object]:
         "empty_circle": "/people?circle=Thud",
         "year_old": f"/contacts/{uid['thud']}",
         "deceased": f"/contacts/{uid['wim']}",
+        "year_estimated": f"/contacts/{uid['blip']}",
+        "edit_estimated": f"/contacts/{uid['blip']}/edit",
         "unknown": "/contacts/missing",
         "without_photo": z + "/photo",
     }
@@ -157,6 +159,8 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
         "birthday": edit(day="x"),
         "birth_year": edit(year="90"),
         "birthday_impossible": edit(day="31", month="2"),
+        "birthday_future": edit(day="", month="", year="2190", estimated="yes"),
+        "birthday_after_meeting": edit(day="", month="5", year="2020"),
         "control_chars": edit(nickname="a\x01"),
         "control_chars_multiline": edit(note="a\x01"),
         "through_self": edit(met_through=uid["zora"]),

@@ -88,6 +88,7 @@ def _hash(secret: str) -> str:
 
 # Single details about a person. Each one has a column, new ones are added at start.
 NO_EXTRAS = {
+    "born": "",  # a birthday without a day. The service shows it as the birthday if the card has none
     "how_met": "",
     "met_on": "",
     "met_place": "",
