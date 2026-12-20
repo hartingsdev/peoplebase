@@ -6,7 +6,7 @@ The pattern is the one of Boardrobe: GitHub Actions builds an image for every ve
 
 ## Decided (20 December 2026)
 
-- **Address:** `contacts.hartings.cloud`, taken over from Monica. Both run on charlie. Monica moves to an address of its own, `contacts1.hartings.cloud` (the exact name is still to be confirmed), and keeps running there.
+- **Address:** `contacts.hartings.cloud`, taken over from Monica. Both run on charlie. Monica moves to an address of its own, `contacts1.hartings.cloud`, and keeps running there.
 - **Order:** Boardrobe is live, so the registry, the sign-in and the backup are proven ways.
 - **Existing contacts:** Claude creates all contacts and relationships itself, completely. The user copies nothing. There is still no import in the software.
 
