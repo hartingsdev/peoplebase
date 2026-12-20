@@ -501,6 +501,14 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .form legend { float: left; width: 100%; padding: 0; font-size: 15px; font-weight: 640; }
 .form legend + * { clear: both; }
 .form fieldset > .secondary { justify-self: start; }
+/* Kinds inside a card, such as phone and email in Contact: a quiet heading and a line between them. */
+.form fieldset.kind, .form details.kind > div { display: grid; gap: 12px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.form .kind legend { padding-bottom: 2px; font-size: 14px; font-weight: 640; }
+.form .kind + .kind { padding-top: 16px; border-top: 1px solid var(--line); }
+.form .kind > .secondary, .form details.kind .secondary { justify-self: start; }
+.form details.kind > summary { display: inline-flex; align-items: center; min-height: 34px; color: var(--accent); font-weight: 560; }
+.form details.kind[open] > summary { margin-bottom: 2px; color: var(--text); font-size: 14px; font-weight: 640; }
+.form label .hint { color: var(--text-2); font-size: 13px; font-weight: 450; }
 .pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .form .row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 36px; gap: 10px; align-items: end; }
 .form .row + .row { margin-top: 12px; }
@@ -514,7 +522,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .address details .row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .form .birthday { grid-template-columns: 80px 170px 150px; align-items: end; }
 /* An estimate only counts for a year alone. */
-.form #birthday:has([name=month] option:checked:not([value=""])) .check { display: none; }
+.form #birthday:has([name=month] option:checked:not([value=""])) .estimate { display: none; }
 .form .check { display: flex; align-items: center; gap: 10px; min-height: 36px; width: fit-content; }
 [type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 .new-circle { display: flex; align-items: flex-end; gap: 10px; } .new-circle label { flex: 1; }

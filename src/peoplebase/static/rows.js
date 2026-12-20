@@ -9,7 +9,7 @@ document.addEventListener("click", (event) => {
   }
   const removeButton = event.target.closest("[data-remove]");
   if (removeButton) {
-    const group = removeButton.closest("fieldset, .fold");
+    const group = removeButton.closest("fieldset, details");
     removeButton.closest("[data-row]").remove();
     group.querySelector("[data-more]").focus();
   }
