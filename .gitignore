@@ -8,3 +8,7 @@ __pycache__/
 *.sql
 *.vcf
 /test-results/
+# Exports and databases hold real contacts, see AGENTS.md
+*.zip
+*.sqlite
+*.sqlite.v*
