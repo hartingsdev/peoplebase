@@ -242,9 +242,10 @@ def test_often_used_fields_come_first_and_rare_ones_are_folded(server, service):
         page.goto("/login")
         page.goto("/new")
         seen = page.locator("form legend, form .fold > summary").all_text_contents()
+        # Like other address books: name, ways to reach someone, dates and places, then the rest.
         assert seen == [
-            *("Name", "Circles", "Phone", "Email", "Birthday", "Address", "How you met", "Note"),
-            *("Work", "Other ways to get in touch", "Food, deceased"),
+            *("Name", "Contact", "Phone", "Email", "Birthday", "Address"),
+            *("Circles", "How you met", "Notes", "Work"),
         ]
         assert page.locator("[name=gender]").is_visible() and not page.locator("[name=job]").is_visible()
         # The type comes before the value, and a first number is usually a mobile one.
@@ -254,14 +255,36 @@ def test_often_used_fields_come_first_and_rare_ones_are_folded(server, service):
             "phone_value",
         ]
         assert row.locator("[name=phone_label]").input_value() == "Mobile"
-        # The date of death only shows up once it is needed.
-        page.goto("/new#personal")
-        assert not page.locator("[name=death_date]").is_visible()
-        page.locator("[name=deceased]").check()
+        # An empty email row looks ready to be filled in, like the phone row.
+        assert page.locator("#rows-email [name=email_label]").input_value() == "Home"
+        # Other ways to get in touch are part of the contact card, folded while there are none.
+        methods = page.locator("#contact [name=contact_method_value]")
+        assert methods.count() == 1 and not methods.is_visible()
+        # Food is with the note, the date of death with the birthday, and shows up once it is needed.
+        assert page.locator("#notes [name=food]").is_visible()
+        page.goto("/new#deceased")
+        assert not page.locator("#birthday [name=death_date]").is_visible()
+        page.locator("#birthday [name=deceased]").check()
         assert page.locator("[name=death_date]").is_visible()
+        # The estimate of the year still hides once a month is known, the deceased box does not.
+        page.locator("[name=month]").select_option("5")
+        assert (
+            not page.locator("[name=estimated]").is_visible() and page.locator("[name=deceased]").is_visible()
+        )
         uid = service.create({"first_name": "Job", "job": "Carpenter"}, "Test")
         page.goto(f"/contacts/{uid}/edit")
         assert page.locator("[name=job]").is_visible()
+
+
+def test_links_from_the_contact_page_lead_to_a_part_of_the_form(me, anna, service):
+    service.update(
+        "a1", {"death_date": "2020", "contact_methods": [{"value": "@a", "label": "Signal"}]}, None, "Test"
+    )
+    page = me.get(anna).text
+    parts = set(re.findall(r'href="/contacts/a1/edit#([\w-]+)"', page))
+    assert {"how-met", "birthday", "address", "contact-methods", "deceased", "food"} <= parts
+    form = me.get(anna + "/edit").text
+    assert all(f'id="{part}"' in form for part in parts)
 
 
 def test_website_of_the_company(me, anna, service):
