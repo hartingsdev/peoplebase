@@ -1,5 +1,6 @@
 """Settings: access for devices and agents, how long it is valid, and the menu that folds."""
 
+import base64
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -207,3 +208,52 @@ def test_every_label_fits_into_the_small_menu(browser, service, width):  # noqa:
     assert cut == []
     box = browser.locator(".sidebar").bounding_box()
     assert min(box["width"], box["height"]) < 90
+
+
+# --- The secret is shown once ---
+
+
+def test_a_new_secret_is_shown_exactly_once_after_a_redirect(me, guest, store):
+    for path, data in (("/settings", {"name": "Phone", "kind": "dav"}), ("/settings/access/1/renew", {})):
+        response = me.post(path, data=data, follow_redirects=False)
+        assert (response.status_code, response.headers["location"]) == (303, "/settings")
+        page = me.get("/settings").text
+        secret = page.split("<code>")[1].split("</code>")[0]
+        assert store.check_key(secret, "dav")
+        cookie = me.cookies["peoplebase"].split(".")[0]
+        sent = response.headers["set-cookie"].split("peoplebase=")[1].split(".")[0]
+        for value in (cookie, sent):
+            assert secret.encode() not in base64.b64decode(value + "==")
+        assert "Phone is ready" not in me.get("/settings").text
+        assert store.check_key(secret, "dav")  # looking again changed nothing
+
+
+def test_reloading_after_renewing_keeps_the_new_secret(browser, store):  # noqa: F811
+    store.create_key("Phone", "dav")
+    browser.goto("/settings")
+    browser.locator("summary", has_text="Renew").click()
+    browser.locator("form[action$=renew] button").click()
+    secret = browser.locator(".key code").first.text_content()
+    browser.reload()
+    expect(browser.locator(".key")).to_have_count(0)
+    assert store.check_key(secret, "dav")
+
+
+def test_without_saying_what_it_may_do_a_key_only_reads(me, store):
+    me.post("/settings", data={"name": "Agent", "kind": "api"})
+    assert store.list_keys()[0]["kind"] == "api-read"
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("name", ["My very long phone name for testing the list", "A" * 60])
+def test_long_names_fit_on_a_phone(browser, store, name):  # noqa: F811
+    store.create_key(name, "dav", 30)
+    browser.set_viewport_size({"width": 360, "height": 800})
+    browser.goto("/settings")
+    for number in (0, 1):
+        browser.locator(".rows summary").nth(number).click()
+        assert browser.evaluate("document.documentElement.scrollWidth") == 360
+        button = browser.locator(".rows details[open] .button")
+        expect(button).to_be_visible()
+        card, box = browser.locator(".card:has(.rows)").bounding_box(), button.bounding_box()
+        assert box["x"] + box["width"] <= card["x"] + card["width"]

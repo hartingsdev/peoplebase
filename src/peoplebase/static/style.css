@@ -376,8 +376,8 @@ body:is(.today, .standalone, .message-page), .today main, .standalone main { bac
 .rows .name { display: block; font-weight: 600; text-decoration: none; }
 .rows a.name:hover { text-decoration: underline; }
 .rows small { display: block; color: var(--text-2); }
-.rows details[open] { flex-basis: 100%; order: 1; }
-.rows .unfolded { display: grid; justify-items: start; gap: 12px; margin-top: 12px; color: var(--text-2); }
+.rows details[open] { flex-basis: 100%; min-width: 0; order: 1; }
+.rows .unfolded { display: grid; justify-items: start; gap: 12px; margin-top: 12px; color: var(--text-2); overflow-wrap: anywhere; } .rows .unfolded .button { max-width: 100%; padding-block: 8px; white-space: normal; }
 .fields { display: grid; gap: 16px; padding: 20px; justify-items: start; }
 .fields label, .form label { display: grid; gap: 6px; width: 100%; font-weight: 550; align-content: start; }
 .key { margin-top: 20px; padding: 18px 20px; border: 1px solid var(--accent-line); border-radius: 16px; background: var(--accent-fill); }

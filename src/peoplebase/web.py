@@ -2,6 +2,8 @@
 
 import base64
 import re
+import secrets
+import time
 import zlib
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
@@ -33,6 +35,7 @@ from .vcard import FIELD_LABELS, TYPE_TO_LABEL, InvalidInput, image_type
 SESSION_DURATION = timedelta(days=30)
 ACTOR = BROWSER
 MAX_PHOTO_SIZE = 20_000_000
+SECRET_SHOWN_WITHIN = 300  # seconds
 # By generation, the oldest first.
 FAMILY = (
     *("grandparent", "parent", "step_parent", "aunt_uncle", "godparent"),
@@ -226,11 +229,16 @@ def dialable(number: str) -> str:
     return re.sub(r"^00", "+", digits)
 
 
-# Address, how the value has to look, and what makes it look like that.
+def telegram_name(value: str) -> str:
+    """The name without @, or a phone number."""
+    return dialable(value) if re.fullmatch(r"[\d\s()+/.-]+", value) else value.removeprefix("@")
+
+
+# Address, how the value has to look, and what makes it look like that. Numbers need a country code.
 MESSENGERS = {
-    "signal": ("https://signal.me/#p/+{}", r"\+\d+", dialable),
-    "whatsapp": ("https://wa.me/{}", r"\+\d+", dialable),
-    "telegram": ("https://t.me/{}", r"@?\w+", str),
+    "signal": ("https://signal.me/#p/{}", r"\+\d+", dialable),
+    "whatsapp": ("https://wa.me/{digits}", r"\+\d+", dialable),
+    "telegram": ("https://t.me/{}", r"\+\d+|[^\W\d]\w*", telegram_name),
     "threema": ("https://threema.id/{}", r"[A-Z0-9*]{8}", str.upper),
 }
 
@@ -244,7 +252,7 @@ def message_link(k: dict) -> str | None:
         if messenger:
             address, pattern, clean = messenger
             if re.fullmatch(pattern, clean(value)):
-                return address.format(clean(value).lstrip("+@"))
+                return address.format(clean(value), digits=clean(value).lstrip("+"))
     mobile, fax = (in_all_languages(source) for source in ("Mobile", "Fax"))
     numbers = [n for n in k["phones"] if n["label"] not in fax and dialable(n["value"])]
     numbers.sort(key=lambda n: n["label"] not in mobile)
@@ -716,7 +724,22 @@ def routes(
             raise InvalidInput(t("Please choose one of the offered periods."))
         return int(value) if value else None
 
-    def settings_page(request, new: dict | None = None):
+    # New secrets wait here until the next page shows them, once. The cookie only knows the ticket.
+    fresh_secrets: dict[str, tuple[float, dict]] = {}
+
+    def show_secret(request, new: dict) -> RedirectResponse:
+        for ticket, (until, _) in list(fresh_secrets.items()):
+            if until < time.monotonic():
+                fresh_secrets.pop(ticket, None)
+        ticket = request.session["new_access"] = secrets.token_urlsafe()
+        fresh_secrets[ticket] = (time.monotonic() + SECRET_SHOWN_WITHIN, new)
+        return redirect("/settings")
+
+    def fresh_secret(request) -> dict | None:
+        until, new = fresh_secrets.pop(request.session.pop("new_access", ""), (0, None))
+        return new if until > time.monotonic() else None
+
+    def settings_page(request):
         return view(
             "settings.html",
             "settings",
@@ -724,7 +747,7 @@ def routes(
             periods=PERIODS,
             tomorrow=datetime.now(TIMEZONE).date() + timedelta(days=1),
             contacts=service.contacts(),
-            new=new,
+            new=fresh_secret(request),
             origin=origin,
             username=USER,
             languages=names(),
@@ -737,8 +760,8 @@ def routes(
         name = " ".join(f.get("name", "").split())[:60]
         if not name or f.get("kind") not in ("dav", "api", "api-read"):
             raise InvalidInput(t("Please enter a name."))
-        kind = "api-read" if f["kind"] == "api" and f.get("may") == "read" else f["kind"]
-        return settings_page(
+        kind = "api-read" if f["kind"] == "api" and f.get("may") != "edit" else f["kind"]
+        return show_secret(
             request, {"name": name, "kind": kind, "secret": store.create_key(name, kind, valid_days(f))}
         )
 
@@ -751,7 +774,7 @@ def routes(
         new = store.renew_key(request.path_params["number"], valid_days(f))
         if new is None:
             raise NotFound(t("That access doesn’t exist any more."))
-        return settings_page(request, new)
+        return show_secret(request, new)
 
     def revoke(request, _):
         store.revoke_key(request.path_params["number"])
