@@ -354,7 +354,6 @@
   "Date of death, if known": "Todestag, falls bekannt",
   "You can change the photo, relationships, events, gifts, pets and links on {name}’s page.": "Foto, Beziehungen, Ereignisse, Geschenke, Haustiere und Links änderst du auf der Seite von {name}.",
   "You can add a photo and relationships after saving.": "Foto und Beziehungen kannst du nach dem Speichern ergänzen.",
-  "The last 100 changes. “Undo” brings back how things were before the change, and shows up here too.": "Die letzten 100 Änderungen. „Zurücknehmen“ stellt den Stand vor der Änderung wieder her, auch das steht danach hier.",
   "Undo|change": "Zurücknehmen",
   "No changes yet. As soon as you or one of your devices changes something, it appears here.": "Noch keine Änderungen. Sobald du oder eines deiner Geräte etwas ändert, steht es hier.",
   "{name} is ready": "{name} ist angelegt",
@@ -661,5 +660,7 @@
   "{value} removed": "{value} entfernt",
   "Before": "Vorher",
   "After": "Nachher",
-  "now": "jetzt"
+  "now": "jetzt",
+  "The newest changes first. “Undo” brings back how things were before the change, and shows up here too.": "Die neuesten Änderungen zuerst. „Rückgängig“ stellt wieder her, wie es vor der Änderung war, und erscheint dann auch hier.",
+  "Older changes": "Ältere Änderungen"
 }

@@ -68,6 +68,7 @@ main:focus { outline: 0; }
 .round { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--button); color: var(--on-button); }
 .round:hover { opacity: .86; }
 .round.close { border-radius: 50%; background: var(--fill); color: var(--text); }
+select { appearance: none; padding-right: 38px !important; background: var(--surface) url(/static/select.svg) no-repeat right 14px center / 12px; }
 input:not([type=checkbox], [type=file]), select, textarea { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); outline: 0; }
 textarea { resize: vertical; line-height: 1.5; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -264,9 +265,9 @@ section:not(.wide) > .entries > .entry-row:first-child { border-top: 0; padding-
 .people[popover] { position: fixed; inset: auto; margin: 0; color: var(--text); box-shadow: 0 18px 50px -12px #0007; }
 .entry-form .people label { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 9px; border-radius: 8px; font-weight: 500; cursor: pointer; }
 .entry-form .people label[hidden] { display: none; }
-.people label:is(:hover, .marked) { background: var(--hover); }
-.people input { width: 17px; height: 17px; min-height: 0; margin: 0; accent-color: var(--accent); }
-.people .nobody { padding: 8px 9px; color: var(--text-2); }
+.people-picker .people label:is(:hover, .marked) { background: var(--hover); }
+.people-picker .people input { width: 17px; height: 17px; min-height: 0; margin: 0; accent-color: var(--accent); }
+.people-picker .people .nobody { padding: 8px 9px; color: var(--text-2); }
 .remove-entry { min-height: 36px; color: var(--danger); font-weight: 560; }
 .remove-entry:hover { text-decoration: underline; }
 .add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 34px; }
@@ -353,7 +354,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .page section > header p { color: var(--text-2); }
 .page section > header > a:not(.button) { margin-left: auto; color: var(--accent); font-weight: 570; text-decoration: none; }
 .question { display: flex; gap: 14px; padding: 16px 0; }
-.question + .question { border-top: 1px solid var(--line); }
+.question + .question { padding-top: 10px; }
 .question > div { flex: 1; min-width: 0; }
 .question h3 { font-size: 16px; font-weight: 620; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .question h3 a { text-decoration: none; }
@@ -547,9 +548,12 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .maybe-same a:hover { text-decoration: underline; }
 .warning ul { margin: 8px 0 12px; } .warning li a { font-weight: 620; }
 .warning .secondary { color: var(--text); } .choice { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.rows details[open]:has(.one-line) > summary { display: none; }
+.settings .rows details[open] > summary { display: none; }
+/* While a question is open, the other buttons of the line make way. */
+.settings .rows li:has(> details[open]) > details:not([open]) { display: none; }
+.unfolded .choice { display: flex; flex-wrap: wrap; gap: 8px; }
 .rows .one-line input { color: var(--text); }
-.rows .one-line { grid-template-columns: minmax(0, 1fr) auto; width: 100%; }
+.rows .one-line { grid-template-columns: minmax(0, 1fr) auto auto; width: 100%; }
 .twins > li { gap: 10px 12px; padding: 18px 0; }
 .twins > li > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; flex-basis: 100%; }
 .twins div a, .heads a { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px; text-decoration: none; overflow-wrap: anywhere; }
@@ -799,3 +803,4 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 }
 @container (max-width: 560px) { .entry-form { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .add summary, .add > a, .remove-entry, .circumstances .add-link { min-height: 44px; display: inline-flex; align-items: center; } .entry-row a.title { padding: 12px 0; } .check, .moments summary, .choices label span { min-height: 44px !important; } }
+.older { display: table; margin: 24px auto 0; }

@@ -65,6 +65,8 @@ def test_the_settings_name_the_client_for_agents(me, identity_provider):
 def test_one_agent_is_explained_at_a_time(browser):  # noqa: F811
     browser.goto("/settings")
     agents = browser.locator("section[aria-labelledby=agents]")
+    expect(agents.locator("details[open]")).to_have_count(0)
+    agents.locator("summary", has_text="Claude").first.click()
     expect(agents.locator("details[open] > summary")).to_have_text(["Claude"])
     agents.locator("summary", has_text="Codex").click()
     expect(agents.locator("details[open] > summary")).to_have_text(["Codex"])

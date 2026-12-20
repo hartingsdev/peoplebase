@@ -298,6 +298,11 @@ document.addEventListener("click", (e) => {
     e.preventDefault();
     openWindow(details);
   } else if (e.target.closest("[data-close]") || e.target.matches("dialog.window")) e.target.closest("dialog").close();
+  else if (e.target.closest("[data-cancel]")) {
+    // Without JavaScript the link loads the page again, which closes the question too.
+    e.preventDefault();
+    e.target.closest("details").open = false;
+  }
 });
 for (const details of document.querySelectorAll("details[open]:has(> dialog)")) openWindow(details);
 

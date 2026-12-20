@@ -7,6 +7,7 @@ import zipfile
 
 import pytest
 from helpers import ADDRESS_BOOK, field, read_form, vcard
+from test_interface import browser  # noqa: F401
 
 from peoplebase.dates import format_date, parse_date
 from peoplebase.dav import Conflict
@@ -292,3 +293,15 @@ def test_conflict_shows_the_name_instead_of_the_uid(me, service, anna):
     response = me.post(f"/contacts/{anna}/edit", data=f)
     warning = response.text.split('role="alert"')[1].split("</dl>")[0]
     assert response.status_code == 409 and "Ben" in warning and ben not in warning
+
+
+def test_fields_of_an_entry_are_wide_on_the_page_of_people(browser, service):  # noqa: F811
+    """The page "People" has the class `people`, like the list of people in a moment."""
+    service.create({"first_name": "Anna"}, "Test")
+    browser.goto("/people?search=Anna")
+    browser.locator(".list-item", has_text="Anna").click()
+    browser.locator("#person").wait_for()
+    for kind in ("Note", "Gift idea"):
+        browser.locator(".add summary", has_text=kind).click()
+        for box in browser.locator(".add details[open] input:not([type=checkbox], [type=hidden])").all():
+            assert box.bounding_box()["width"] > 100

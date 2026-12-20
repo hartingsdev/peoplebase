@@ -35,7 +35,7 @@
 <header class="page-header">
   {{ success(notice) }}
   <h1>{{ t("History") }}</h1>
-  <p>{{ t("The last 100 changes. “Undo” brings back how things were before the change, and shows up here too.") }}</p>
+  <p>{{ t("The newest changes first. “Undo” brings back how things were before the change, and shows up here too.") }}</p>
 </header>
   {% if deleted %}
   <details class="deleted">
@@ -69,5 +69,6 @@
   {% else %}
   <p>{{ t("No changes yet. As soon as you or one of your devices changes something, it appears here.") }}</p>
   {% endfor %}
+  {% if older %}<a class="older secondary" href="/history?before={{ older }}">{{ t("Older changes") }}</a>{% endif %}
 </div>
 {% endblock %}

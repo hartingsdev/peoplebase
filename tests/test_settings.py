@@ -354,3 +354,30 @@ def test_a_new_password_comes_with_the_setting_that_keeps_circles_on_android(me)
     page = me.post("/settings", data={"name": "Phone", "kind": "dav"}).text
     assert hint in page and "Manage accounts" in page
     assert hint not in me.post("/settings", data={"name": "Bot", "kind": "api"}).text
+
+
+@pytest.mark.parametrize("which", ["New password", "Revoke"])
+def test_a_question_shows_only_cancel_and_confirm(browser, store, which):  # noqa: F811
+    store.create_key("Phone", "dav")
+    browser.goto("/settings")
+    row = browser.locator(".rows li", has_text="Phone")
+    row.locator("summary", has_text=which).click()
+    buttons = row.locator("button:visible, a:visible, summary:visible")
+    expect(buttons).to_have_text(
+        ["Cancel", "Create new password" if which == "New password" else "Revoke Phone"]
+    )
+    row.get_by_role("link", name="Cancel").click()
+    expect(row.locator("summary:visible")).to_have_text(["New password", "Revoke"])
+    assert store.list_keys()[0]["name"] == "Phone"
+
+
+def test_removing_a_circle_can_be_cancelled(browser, service):  # noqa: F811
+    service.create({"first_name": "Anna", "circles": ["Choir"]}, "Test")
+    browser.goto("/settings")
+    row = browser.locator(".rows li", has_text="Choir")
+    row.locator("summary", has_text="Remove").click()
+    expect(row.locator("button:visible, a.secondary:visible, summary:visible")).to_have_text(
+        ["Cancel", "Remove “Choir”"]
+    )
+    row.get_by_role("link", name="Cancel").click()
+    expect(row.locator("summary:visible")).to_have_text(["Rename", "Remove"])

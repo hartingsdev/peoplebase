@@ -849,10 +849,13 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
     # --- History, settings, export ---
 
     def history(request, _):
+        before = request.query_params.get("before", "")
+        entries = service.history(changes=True, before=int(before) if before.isdecimal() else None)
         return view(
             "history.html",
             "history",
-            days=by_day(service.history(changes=True)),
+            days=by_day(entries),
+            older=entries[-1]["id"] if len(entries) == 100 else None,
             existing={k["uid"] for k in service.contacts()},
             deleted=service.deleted_contacts(),
             notice=notice(request),

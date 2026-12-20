@@ -412,9 +412,9 @@ class Store:
         with self.db() as db:
             self._record(db, actor, kind, uid, before, after)
 
-    def history(self, uid: str | None = None, limit: int = 100) -> list[dict]:
+    def history(self, uid: str | None = None, limit: int = 100, before: int | None = None) -> list[dict]:
         """Changes, newest first. Relationships belong to both people, moments to everyone who was there.
-        Of an action there is only the last change."""
+        Of an action there is only the last change. `before`: only older than this number, for the next page."""
         where, values = "", []
         if uid:
             where = (
@@ -430,8 +430,8 @@ class Store:
             rows = db.execute(
                 "SELECT * FROM history WHERE id IN (SELECT max(id) FROM history WHERE coalesce(action, -id)"
                 f" IN (SELECT coalesce(action, -id) FROM history {where}) GROUP BY coalesce(action, -id))"
-                " ORDER BY id DESC LIMIT ?",
-                [*values, limit],
+                " AND id < ? ORDER BY id DESC LIMIT ?",
+                [*values, before or 2**62, limit],
             )
             return with_photos(db, rows.fetchall())
 

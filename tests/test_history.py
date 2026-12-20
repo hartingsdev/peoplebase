@@ -6,6 +6,8 @@ import io
 import pytest
 from helpers import vcard
 from PIL import Image
+from playwright.sync_api import expect
+from test_interface import browser  # noqa: F401
 
 from peoplebase.changes import as_text
 
@@ -203,3 +205,25 @@ def test_photos_are_not_shown_as_text(me, service, greta):
     service.set_photo(greta, picture(), ACTOR)
     photo = base64.b64encode(service.photo(greta)).decode()
     assert photo[:40] not in me.get("/history").text
+
+
+def test_what_changed_can_be_folded_again(browser, service):  # noqa: F811
+    uid = service.create({"first_name": "Anna"}, "Test")
+    service.update(uid, {"job": "Pilot"}, None, "Test")
+    browser.goto("/history")
+    details = browser.locator(".rows details").first
+    details.locator("summary").click()
+    expect(details).to_have_attribute("open", "")
+    details.locator("summary").click()
+    expect(details).not_to_have_attribute("open", "")
+
+
+def test_older_changes_are_a_page_further(me, service):
+    uid = service.create({"first_name": "Anna"}, "Test")
+    for n in range(105):
+        service.update(uid, {"job": f"Job {n}"}, None, "Test")
+    page = me.get("/history").text
+    assert "Job 104" in page and ">Job 0<" not in page and "Older changes" in page
+    older = page.split('class="older" href="')[1].split('"')[0]
+    page = me.get(older.replace("&amp;", "&")).text
+    assert ">Job 0<" in page and "Job 104" not in page and "Older changes" not in page

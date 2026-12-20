@@ -864,9 +864,11 @@ class ContactService:
 
     # --- History ---
 
-    def history(self, uid: str | None = None, limit: int = 100, changes: bool = False) -> list[dict]:
+    def history(
+        self, uid: str | None = None, limit: int = 100, changes: bool = False, before: int | None = None
+    ) -> list[dict]:
         """With `changes`, what each line changed, field by field."""
-        entries, actions, names = self.store.history(uid, limit), self.store.actions(), self._names()
+        entries, actions, names = self.store.history(uid, limit, before), self.store.actions(), self._names()
         rows = self.store.rows_of([e["action"] for e in entries if e["action"]]) if changes else {}
         for e in [*entries, *(r for group in rows.values() for r in group)]:
             if e["kind"] == "contact":

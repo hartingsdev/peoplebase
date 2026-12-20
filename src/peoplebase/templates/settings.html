@@ -56,13 +56,13 @@
   {% if circles %}
   <ul class="card rows">
     {% for name, count in circles %}
-    <li><span><a class="name" href="/people?{{ {"circle": name}|urlencode }}">{{ name }}</a> <small>{{ plural(count, "{n} contact", "{n} contacts") }}</small></span>
+    <li id="circle-{{ loop.index }}"><span><a class="name" href="/people?{{ {"circle": name}|urlencode }}">{{ name }}</a> <small>{{ plural(count, "{n} contact", "{n} contacts") }}</small></span>
       <details name="circle-{{ loop.index }}">
         <summary class="secondary" aria-label="{{ t("Rename") }}: {{ name }}">{{ t("Rename") }}</summary>
         <form class="unfolded one-line" method="post" action="/settings/circles">
           <input type="hidden" name="circle" value="{{ name }}">
           <input name="name" value="{{ name }}" required maxlength="40" aria-label="{{ t("New name for “{name}”", name=name) }}" autocomplete="off">
-          <button class="button">{{ t("Rename") }}</button>
+          <a class="secondary" href="/settings#circle-{{ loop.index }}" data-cancel>{{ t("Cancel") }}</a><button class="button">{{ t("Rename") }}</button>
         </form>
       </details>
       <details name="circle-{{ loop.index }}">
@@ -70,7 +70,7 @@
         <form class="unfolded" method="post" action="/settings/circles">
           <input type="hidden" name="circle" value="{{ name }}">
           <p>{{ t("Nobody will be in “{name}” any more. You can undo this.", name=name) }}</p>
-          <button class="button danger" name="remove" value="yes">{{ t("Remove “{name}”", name=name) }}</button>
+          <p class="choice"><a class="secondary" href="/settings#circle-{{ loop.index }}" data-cancel>{{ t("Cancel") }}</a><button class="button danger" name="remove" value="yes">{{ t("Remove “{name}”", name=name) }}</button></p>
         </form>
       </details></li>
     {% endfor %}
@@ -94,14 +94,14 @@
           <form class="unfolded" method="post" action="/settings/access/{{ z.id }}/renew">
             <p>{% if z.kind == "dav" %}{{ t("If you need to set up {name} again, or somebody else may know the password. The old one stops working right away.", name=z.name) }}{% else %}{{ t("If you need to set up {name} again, or somebody else may know the key. The old one stops working right away.", name=z.name) }}{% endif %}</p>
             {{ validity(z.valid_days) }}
-            <button class="button">{% if z.kind == "dav" %}{{ t("Create new password") }}{% else %}{{ t("Create new key") }}{% endif %}</button>
+            <p class="choice"><a class="secondary" href="/settings#access-{{ z.id }}" data-cancel>{{ t("Cancel") }}</a><button class="button">{% if z.kind == "dav" %}{{ t("Create new password") }}{% else %}{{ t("Create new key") }}{% endif %}</button></p>
           </form>
         </details>
         <details name="access-{{ z.id }}">
           <summary class="secondary" aria-label="{{ t("Revoke") }}: {{ z.name }}">{{ t("Revoke") }}</summary>
           <form class="unfolded" method="post" action="/settings/access/{{ z.id }}/revoke">
             <p>{{ t("{name} will no longer be able to reach your data. You can’t undo this, but you can always create new access.", name=z.name) }}</p>
-            <button class="button danger">{{ t("Revoke {name}", name=z.name) }}</button>
+            <p class="choice"><a class="secondary" href="/settings#access-{{ z.id }}" data-cancel>{{ t("Cancel") }}</a><button class="button danger">{{ t("Revoke {name}", name=z.name) }}</button></p>
           </form>
         </details>
         {% if new and new.id == z.id %}
@@ -147,7 +147,7 @@
   <div class="card padded">
     <p>{{ t("Which one do you want to connect?") }}</p>
     {% set claude %}
-    <details name="agents" open><summary>{{ "Claude" }}</summary>
+    <details name="agents"><summary>{{ "Claude" }}</summary>
       {% if agent_client_id %}
       <p>{{ t("In the browser, on the computer and on the phone.") }}</p>
       <ol class="steps">
