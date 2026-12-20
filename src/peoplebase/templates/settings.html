@@ -16,6 +16,13 @@
 <header class="page-header">
   {{ success(notice) }}
   <h1>{{ t("Settings") }}</h1>
+  {% if ask %}
+  <form class="warning" method="post" action="/settings/circles" role="alert">
+    <p>{{ ask.text }} {{ t("Nothing has been changed yet.") }}</p>
+    <input type="hidden" name="circle" value="{{ ask.circle }}"><input type="hidden" name="name" value="{{ ask.name }}">
+    <p class="choice"><button class="button" name="merge" value="yes">{{ t("Make one circle of the two") }}</button> <a class="secondary" href="/settings">{{ t("Cancel") }}</a></p>
+  </form>
+  {% endif %}
   {% if new %}
   <div class="key" role="status">
     <h2>{{ t("{name} is ready", name=new.name) }}</h2>
@@ -39,6 +46,34 @@
     <button class="secondary">{{ t("Save") }}</button>
     {% if not contacts|selectattr("me")|list %}<a class="add-link" href="/new?me=yes">{{ ic("plus") }}{{ t("Add yourself as a new contact") }}</a>{% endif %}
   </form>
+</section>
+
+<section aria-labelledby="circles">
+  <div><h2 id="circles">{{ t("Circles") }}</h2>
+    <p>{{ t("Renaming and removing applies to everyone in a circle, on your devices too. The contacts themselves stay.") }}</p></div>
+  {% if circles %}
+  <ul class="card rows">
+    {% for name, count in circles %}
+    <li><span><a class="name" href="/people?{{ {"circle": name}|urlencode }}">{{ name }}</a> <small>{{ plural(count, "{n} contact", "{n} contacts") }}</small></span>
+      <details name="circle-{{ loop.index }}">
+        <summary class="secondary" aria-label="{{ t("Rename") }}: {{ name }}">{{ t("Rename") }}</summary>
+        <form class="unfolded one-line" method="post" action="/settings/circles">
+          <input type="hidden" name="circle" value="{{ name }}">
+          <input name="name" value="{{ name }}" required maxlength="40" aria-label="{{ t("New name for “{name}”", name=name) }}" autocomplete="off">
+          <button class="button">{{ t("Rename") }}</button>
+        </form>
+      </details>
+      <details name="circle-{{ loop.index }}">
+        <summary class="secondary" aria-label="{{ t("Remove") }}: {{ name }}">{{ t("Remove") }}</summary>
+        <form class="unfolded" method="post" action="/settings/circles">
+          <input type="hidden" name="circle" value="{{ name }}">
+          <p>{{ t("Nobody will be in “{name}” any more. You can undo this.", name=name) }}</p>
+          <button class="button danger" name="remove" value="yes">{{ t("Remove “{name}”", name=name) }}</button>
+        </form>
+      </details></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="card padded">{{ t("Nobody is in a circle yet. You can choose circles when you edit a person.") }}</p>{% endif %}
 </section>
 
 <section aria-labelledby="devices">

@@ -40,7 +40,7 @@ MOBILE, LANDLINE = "+49 171 2345678", "0241 5550199"
     "one, other, reasons",
     [
         (("Anna", "Muster"), ("anna", "MUSTER"), ["same name"]),
-        (("Zoé", "Müller"), ("Zoe", "Mueller"), ["same name"]),
+        (("Zoé", "Krüger"), ("Zoe", "Krueger"), ["same name"]),
         (("Anna", "Muster"), ("Muster", "Anna"), ["same name"]),
         (("Anna Muster", ""), ("Anna", "Muster"), ["same name"]),
         (("Anna", "Muster", MOBILE), ("A.", "Muster", "0171 2345678"), ["same phone number"]),
@@ -130,7 +130,7 @@ def test_hints_lead_to_the_comparison(me, service, pc):
         assert 'href="/duplicates"' in me.get(path).text
     assert 'href="/duplicates"' not in me.get("/people?search=anna").text
     page = me.get("/duplicates").text
-    assert "same name" in page and "/merge/" in page
+    assert "Same name" in page and "/merge/" in page
     response = me.post(f"/contacts/{a}/distinct/~Yi8x")
     assert response.url.path == f"/contacts/{a}" and "Maybe the same" not in response.text
     assert "No duplicates" in me.get("/duplicates").text

@@ -367,7 +367,7 @@ class Store:
 
     def actions(self) -> dict[int, dict]:
         with self.db() as db:
-            rows = db.execute("SELECT * FROM action").fetchall()
+            rows = db.execute("SELECT * FROM action ORDER BY id").fetchall()
             return {z["id"]: {**dict(z), "details": json.loads(z["details"])} for z in rows}
 
     def changed_since(self, changes: list[Change]) -> list[Change]:

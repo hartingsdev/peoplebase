@@ -24,7 +24,8 @@ INSTRUCTIONS = """\
 Personal address book of one person: contacts, birthdays, relationships and how they know each other.
 Changes show up on their phone and computer straight away.
 
-- Search with search_contacts before you add anyone. Duplicate contacts are annoying.
+- Search with search_contacts before you add anyone. Duplicate contacts are annoying. Probable ones are in
+  find_duplicates. Merge them only if you are sure or were told, otherwise ask.
 - Before every change, call get_contact and pass on its `version`. If it is rejected, read again.
 - Lists (phones, emails, addresses, contact_methods, circles) are replaced as a whole. Include the entries that stay.
 - `me` is true for the contact that is the owner of this address book. "My brother" is a relationship to them.
@@ -194,14 +195,75 @@ def create_mcp_server(
         return service.history(uid or None, limit)
 
     @tool(writes=True)
-    def create_contact(fields: ContactFields) -> dict[str, Any]:
-        """Adds a contact. Check with search_contacts first whether it already exists."""
-        return service.contact(service.create(dict(fields), actor()))
+    def create_contact(fields: ContactFields, someone_else: bool = False) -> dict[str, Any]:
+        """Adds a contact. Check with search_contacts first whether it already exists. If somebody similar
+        does, this is refused. Set `someone_else` only if you know that it is another person."""
+        similar = service.similar(dict(fields))
+        if similar and not someone_else:
+            found = "; ".join(f"{k['name']}, uid {k['uid']} ({', '.join(k['reasons'])})" for k in similar)
+            raise ToolError(
+                t(
+                    "Nothing was added, this may already be in the contacts: {people}."
+                    " Change that contact instead. If it is someone else, set someone_else.",
+                    people=found,
+                )
+            )
+        return service.contact(
+            service.create(dict(fields), actor(), someone_else=[k["uid"] for k in similar])
+        )
 
     @tool(writes=True)
     def update_contact(uid: str, version: str, fields: ContactFields) -> dict[str, Any]:
         """Changes only the given fields. `version` comes from get_contact."""
         return service.update(uid, dict(fields), version, actor())
+
+    @tool()
+    def find_duplicates() -> list[dict[str, Any]]:
+        """Pairs of contacts that are probably the same person, with the reasons. `differences` has both values
+        of each field where they disagree, the one of `keep_uid` first. For photo these are the uids."""
+        result = []
+        for pair in service.duplicates():
+            keep, other = pair["contacts"]
+            plan = service.compare(keep["uid"], other["uid"])
+            result.append(
+                {
+                    "keep_uid": keep["uid"],
+                    "other_uid": other["uid"],
+                    "reasons": pair["reasons"],
+                    "contacts": pair["contacts"],
+                    "differences": {f: list(both) for f, both in plan.differences.items()},
+                }
+            )
+        return result
+
+    @tool(writes=True, destructive=True)
+    def merge_contacts(keep_uid: str, other_uid: str, values: dict[str, str] | None = None) -> dict[str, Any]:
+        """Makes one contact out of two that are the same person. The one with `keep_uid` stays and gets
+        everything of the other one: numbers, entries, relationships. Where single values differ, decide about
+        each one in `values`, for example {"job": "Pilot"}, for photo the uid whose photo stays. Without that
+        the differences are returned as an error. `notes` in the answer says what couldn't be kept. Can be
+        undone with restore."""
+        plan = service.compare(keep_uid, other_uid)
+        if undecided := {f: both for f, both in plan.differences.items() if f not in (values or {})}:
+            both = "; ".join(f"{f}: {a!r} / {b!r}" for f, (a, b) in undecided.items())
+            raise ToolError(t("These values differ. Decide about each one in values: {both}", both=both))
+        plan = service.compare(keep_uid, other_uid, values or {})
+        service.merge(keep_uid, other_uid, values or {}, actor())
+        return {**service.contact(keep_uid), "notes": plan.notes}
+
+    @tool(writes=True)
+    def not_the_same_person(uid: str, other_uid: str) -> str:
+        """Remembers that two similar contacts are different people, only when you know it. They are no
+        longer listed in find_duplicates."""
+        service.set_distinct(uid, other_uid, actor())
+        return t("Saved.")
+
+    @tool(writes=True)
+    def rename_circle(name: str, new_name: str, merge: bool = False) -> str:
+        """Renames a circle for everyone in it. If `new_name` is the name of another circle, this is refused
+        unless `merge` is set: then the two become one."""
+        service.rename_circle(name, new_name, actor(), merge)
+        return t("Saved.")
 
     @tool(writes=True)
     def set_me(uid: str) -> str:

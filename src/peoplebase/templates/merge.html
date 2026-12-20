@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import ic, avatar %}
+{% block body_class %}standalone{% endblock %}
+{% block title %}{{ t("Compare") }} · Peoplebase{% endblock %}
+{% set here = "/contacts/" ~ (plan.keep.uid|slug) %}
+{% set there = plan.other.uid|slug %}
+{% macro option(field, choice, values) %}
+<label{% if choice == "both" %} class="both"{% endif %}><input type="radio" name="{{ field }}" value="{{ choice }}"{% if chosen[field] == choice %} checked{% endif %}><span>{% if field == "photo" %}{% set p = plan.keep if choice == "keep" else plan.other %}<img src="/contacts/{{ p.uid|slug }}/photo" alt="{{ t("Photo of the left one") if choice == "keep" else t("Photo of the right one") }}">{% else %}{% if choice == "both" %}<small>{{ t("Both together") }}</small>{% endif %}{{ values }}{% endif %}</span></label>
+{% endmacro %}
+{% macro side(items) %}<div>{% for value, label in items %}<p>{{ value }}{% if label %} <small>{{ label }}</small>{% endif %}</p>{% else %}<p class="none"><span class="visually-hidden">{{ t("empty") }}</span><span aria-hidden="true">–</span></p>{% endfor %}</div>{% endmacro %}
+{% block content %}
+<div class="page narrow">
+<header class="page-header">
+  <h1>{{ t("Is this the same person?") }}</h1>
+  <p>{{ t("Both become one contact. You can undo that at any time, as long as nothing else has changed them.") }}</p>
+  {% if error %}<p class="warning" role="alert">{{ error }} {{ t("Nothing has been saved yet.") }}</p>{% endif %}
+  {% if plan.problem and plan.problem != error %}<p class="warning" role="alert">{{ t("As one contact, this can’t be true:") }} {{ plan.problem }}{% if not plan.differences %} {{ t("Please correct it in one of the two contacts first.") }}{% endif %}</p>{% endif %}
+</header>
+<form class="card comparison" method="post" action="{{ here }}/merge/{{ there }}">
+  <input type="hidden" name="version_keep" value="{{ plan.keep.version }}"><input type="hidden" name="version_other" value="{{ plan.other.version }}">
+  <div class="versus heads">{% for p in (plan.keep, plan.other) %}<a href="/contacts/{{ p.uid|slug }}">{{ avatar(p, "l") }}<span><strong>{{ p.name }}</strong><small>{% if p.added.by %}{{ t("Added by {name}, {when}", name=p.added.by, when=p.added.since|local_day|recent_day) }}{% endif %}</small></span></a>{% endfor %}</div>
+  {% if plan.differences %}
+  <section>
+    <h2>{{ t("What is right?") }}</h2>
+    {% for field, name, values in choices %}
+    <fieldset><legend>{{ name }}</legend><div class="versus picks">{% for choice, value in values %}{{ option(field, choice, value) }}{% endfor %}</div></fieldset>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% if together %}
+  <section>
+    <h2>{{ t("Comes together") }}</h2>
+    {% for name, ours, theirs in together %}
+    <div class="pair"><h3>{{ name }}</h3><div class="versus">{{ side(ours) }}{{ side(theirs) }}</div></div>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% if plan.notes %}
+  <section class="dropped"><h2>{{ t("What can’t be kept") }}</h2><ul>{% for text in plan.notes %}<li>{{ text }}</li>{% endfor %}</ul></section>
+  {% endif %}
+  <div class="decide">
+    {% if plan.differences or not plan.problem %}<button class="button">{{ t("Merge into one contact") }}</button>{% endif %}
+    <button class="secondary" formaction="{{ here }}/distinct/{{ there }}">{{ t("Not the same person") }}</button>
+    <a class="quiet" href="{{ here }}">{{ t("Cancel") }}</a>
+  </div>
+</form>
+</div>
+{% endblock %}

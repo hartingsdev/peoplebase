@@ -554,6 +554,7 @@ class ContactService:
                 raise InvalidInput(t("Only a deleted contact can be erased for good."))
             if uid not in {d["uid"] for d in self.store.deleted()}:
                 raise NotFound(t("That contact doesn’t exist."))
+            self._finish()
             self.dav.forget_deleted()
             # Made by an update, it still contains everyone.
             for copy in schema.copies(self.store.file):
@@ -648,6 +649,7 @@ class ContactService:
                 self.store.finish(action["id"])
 
     def _undo(self, number: int, actor: str) -> int:
+        self._finish()
         action, changes = self.store.action(number)
         cards = self.dav.cards()
         changed = self.store.changed_since(changes) + [
@@ -896,18 +898,16 @@ class ContactService:
     def _check_not_merged(self, e: dict) -> None:
         """What belonged to someone who was merged is with the other contact now. Bringing back one
         piece of it would hide that piece together with the deleted contact."""
-        merged = {
-            a["details"]["other"]: a["details"]["keep"]
-            for a in self.store.actions().values()
-            if a["kind"] == "merge" and not a["details"].get("undone")
-        }
+        merged = {}
+        for details in (a["details"] for a in self.store.actions().values() if a["kind"] == "merge"):
+            merged[details["other"]] = None if details.get("undone") else details["keep"]
         about = {e["uid"]}
         if e["kind"] in ("entry", "relationship") and e["before"]:
             before = json.loads(e["before"])
             about |= entry_types.participants(before) if e["kind"] == "entry" else {before["a"], before["b"]}
         elif e["kind"] == "extras":
             about.add(json.loads(e["before"]).get("met_through", ""))
-        for uid in about & merged.keys() - self.dav.cards().keys():
+        for uid in {u for u in about if merged.get(u)} - self.dav.cards().keys():
             name = self._names().get(merged[uid], t("Deleted contact"))
             raise InvalidInput(
                 t("This belonged to a contact that was merged with {name}. Undo that first.", name=name)

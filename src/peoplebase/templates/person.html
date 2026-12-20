@@ -30,6 +30,9 @@
     </details>
   </div>
   {{ success(notice) }}
+  {% for p in similar %}
+  <p class="maybe-same">{{ ic("people") }}<span>{{ t("Maybe the same as {name}: {reasons}", name=p.name, reasons=p.reasons|join(", ")) }}</span> <a href="{{ path }}/merge/{{ p.uid|slug }}">{{ t("Compare") }}</a></p>
+  {% endfor %}
 
   <header>
     {{ avatar(k, "xl") }}

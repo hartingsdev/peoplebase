@@ -10,7 +10,7 @@
 {% macro cross(k) %}{% if k.deceased %} <span class="cross" aria-hidden="true">†</span><span class="visually-hidden"> ({{ t("deceased") }})</span>{% endif %}{% endmacro %}
 
 {% macro success(e) %}
-{% if e %}<p class="success" role="status">{{ ic("check") }}<span>{{ e.text }}</span>{% if e.can_undo %} <a href="/history">{{ t("Undo") }}</a>{% endif %}</p>{% endif %}
+{% if e %}<div class="success" role="status">{{ ic("check") }}<span>{{ e.text }}</span>{% if e.undo is defined and e.undo %} <form method="post" action="/history/{{ e.undo }}/restore"><button>{{ t("Undo") }}</button></form>{% elif e.can_undo %} <a href="/history">{{ t("Undo") }}</a>{% endif %}</div>{% endif %}
 {% endmacro %}
 
 {% macro companion(p, checked=False) %}<label><input type="checkbox" name="people" value="{{ p.uid }}"{% if checked %} checked{% endif %}><span>{{ p.name }}</span></label>{% endmacro %}

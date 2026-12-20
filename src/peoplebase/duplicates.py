@@ -17,7 +17,7 @@ def _is_mobile(entry: dict) -> bool:
 
 
 def _words(name: str) -> list[str]:
-    """Without case and accents. Mueller is Müller, so the e after a vowel is left out everywhere."""
+    """Without case and accents. Krueger is Krüger, so the e after a vowel is left out everywhere."""
     return re.findall(r"\w+", re.sub("(?<=[aou])e", "", searchable(name)))
 
 

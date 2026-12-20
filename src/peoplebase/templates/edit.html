@@ -59,6 +59,13 @@
   <h1>{{ heading }}</h1>
   {% if not k %}<p>{{ t("You are at the centre of the network, and an AI knows who “my brother” is.") if me else t("A name or a company is enough, everything else can wait.") }}</p>{% endif %}
   {% if error %}<p class="warning" role="alert">{{ error }} {{ t("Nothing has been saved yet.") }}</p>{% endif %}
+  {% if similar %}
+  <div class="warning" role="alert">
+    <p>{{ t("This person may be in your contacts already. Nothing has been saved yet, and what you entered is still in the form.") }}</p>
+    <ul>{% for p in similar %}<li><a href="/contacts/{{ p.uid|slug }}" target="_blank">{{ p.name }}</a> ({{ p.reasons|join(", ") }})</li>{% endfor %}</ul>
+    <button class="secondary" form="contact-form">{{ t("Save as someone else") }}</button>
+  </div>
+  {% endif %}
   {% if changed %}
   <div class="warning" role="alert">
     <p>{{ t("This contact has been changed somewhere else in the meantime. What you entered is still in the form, but not saved. Saving replaces the following values.") }}</p>
@@ -71,6 +78,7 @@
 <form id="contact-form" class="form" method="post" action="#">
   {% if k %}<input type="hidden" name="version" value="{{ k.version }}">{% endif %}
   {% if me %}<input type="hidden" name="me" value="yes">{% endif %}
+  {% for p in similar %}<input type="hidden" name="someone_else" value="{{ p.uid }}">{% endfor %}
 
   <fieldset>
     <legend>{{ t("Name") }}</legend>
@@ -166,7 +174,7 @@
   <datalist id="services">{% for d in services %}<option value="{{ d }}"></option>{% endfor %}</datalist>
   <datalist id="labels">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>
   <div class="save">
-    <button type="submit" class="button">{{ t("Save") }}</button>
+    <button type="submit" class="button">{{ t("Save anyway") if similar else t("Save") }}</button>
     <a class="secondary" href="{% if k %}/contacts/{{ k.uid|slug }}{% else %}/people{% endif %}">{{ t("Cancel") }}</a>
   </div>
 </form>

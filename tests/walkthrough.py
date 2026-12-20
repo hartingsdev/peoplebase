@@ -220,6 +220,7 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
         "device_api": http.post("/settings", data={"name": "Sonde", "kind": "api"}),
         "device_period": http.post("/settings", data={"name": "Sonde", "kind": "dav", "valid_days": "5"}),
         "device_until": http.post("/settings", data={"name": "Sonde", "kind": "dav", "valid_days": "until"}),
+        **twins(http, v, uid),
         "me": http.post("/settings/you", data={"uid": uid["zora"]}),
         "with_me": http.get("/people"),
         "person_with_me": http.get(f"/contacts/{uid['yan']}"),
@@ -235,6 +236,60 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
         "foreign_page": http.post("/new", headers={"Origin": "https://example.org"}),
         "sign_in_expired": http.get("/login/callback?state=1"),
         "signed_out": http.post("/logout"),
+    }
+
+
+def twins(http, v, uid: dict[str, str]) -> dict[str, object]:
+    """Two contacts that are the same person, and everything that can be done with them."""
+    number = {"phones": [{"value": "0171 2345678", "label": "Mobile"}], "last_name": "Garply"}
+    one = v.create(
+        {"first_name": "Corge", "job": "Plonk", "birthday": "1980", "note": "Blip", **number}, ACTOR
+    )
+    more = {"job": "Sonde", "birthday": "--05-06", "note": "Krill", "circles": ["Waldo"], "gender": "f"}
+    two = v.create({"first_name": "Corge", **more, **number}, "Phonix")
+    v.set_relationship(two, "friend", uid["yan"], ACTOR, "2015")
+    v.set_relationship(one, "friend", uid["yan"], ACTOR, "2018")
+    v.update(two, {"met_through": uid["yan"]}, None, ACTOR)
+    v.set_entry(two, "pet", {"title": "Krill"}, ACTOR)
+    address = f"/contacts/{one}/merge/{two}"
+    versions = {"version_keep": v.contact(one)["version"], "version_other": v.contact(two)["version"]}
+    chosen = {"job": "keep", "birthday": "both", "note": "both"}
+    pages = {
+        "similar": http.post("/new", data={"first_name": "Corge", "last_name": "Garply"}),
+        "with_hint": http.get(f"/contacts/{one}"),
+        "with_duplicates": http.get("/people"),
+        "duplicates": http.get("/duplicates"),
+        "comparison": http.get(address),
+        "undecided": http.post(address, data=versions),
+        "merged_meanwhile": http.post(address, data=chosen | {"version_keep": "1", "version_other": "1"}),
+        "merged": http.post(address, data=versions | chosen),
+        "merge_unknown": http.get(f"/contacts/{one}/merge/gone"),
+        "merge_self": http.get(f"/contacts/{one}/merge/{one}"),
+    }
+    number = v.history()[0]["id"]
+    note = next(e["id"] for e in v.history(two) if "Krill" in e["text"])
+    pages["merged_before"] = http.post(f"/history/{note}/restore")
+    pages["history_merged"] = http.get("/history")
+    pages["unmerged"] = http.post(f"/history/{number}/restore")
+    pages["unmerged_twice"] = http.post(f"/history/{number}/restore")
+    v.set_relationship(one, "parent", uid["wim"], ACTOR)
+    v.set_relationship(two, "spouse", uid["wim"], ACTOR)
+    pages["contradiction"] = http.get(address)
+    pages["distinct"] = http.post(f"/contacts/{one}/distinct/{two}")
+    pages["no_duplicates"] = http.get("/duplicates")
+
+    def circle(old, **details):
+        return http.post("/settings/circles", data={"circle": old, **details})
+
+    v.update(one, {"circles": ["Fnord"]}, None, ACTOR)
+    return pages | {
+        "circle_exists": circle("Fnord", name="Waldo"),
+        "circle_merged": circle("Fnord", name="Waldo", merge="yes"),
+        "circle_renamed": circle("Waldo", name="Thud"),
+        "circle_removed": circle("Thud", remove="yes"),
+        "circle_gone": circle("Blip", name="Thud"),
+        "circle_empty": circle("Family", name=""),
+        "history_of_circles": http.get("/history"),
     }
 
 

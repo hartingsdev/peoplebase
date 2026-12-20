@@ -444,6 +444,8 @@ def test_older_changes_of_someone_merged_need_the_merge_undone_first(service, tw
     service.restore(merged, ACTOR)
     service.restore(change, ACTOR)
     assert service.contact(other)["entries"]["note"][0]["text"] == "Tea"
+    service.delete(other, ACTOR)  # on its own, the merge is history
+    service.restore(service.history(other)[1]["id"], ACTOR)
 
 
 # --- Interruptions ---
@@ -586,12 +588,12 @@ def test_comparing_merging_and_undoing_by_hand(browser, service, two):  # noqa: 
     service.update(other, {"job": "Carpenter"}, None, ACTOR)
     browser.goto(f"/contacts/{keep}")
     browser.get_by_role("link", name="Compare").click()
-    browser.get_by_text("Pilot", exact=True).click()
+    browser.get_by_label("Pilot").check()
     browser.get_by_role("button", name="Merge into one contact").click()
-    expect(browser.get_by_role("status").first).to_contain_text("are one contact now")
+    expect(browser.locator(".success")).to_contain_text("are one contact now")
     assert service.contact(keep)["job"] == "Pilot"
     browser.get_by_role("button", name="Undo").click()
-    expect(browser.get_by_role("status").first).to_contain_text("Change undone.")
+    expect(browser.locator(".success")).to_contain_text("Change undone.")
     assert len(service.contacts()) == 2
 
 

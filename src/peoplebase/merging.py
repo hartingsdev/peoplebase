@@ -5,6 +5,7 @@ Nothing is saved here. `plan` works out the changes, and the service makes them 
 
 import json
 from dataclasses import dataclass, field
+from datetime import date
 
 from . import relationships as rel
 from .entries import participants, shared, summary
@@ -63,7 +64,7 @@ class Plan:
                     and len(year) < 10
                     and year[4:] in ("", day[1:4])
                 ):
-                    return year[:4] + day[1:]
+                    return _if_it_exists(year[:4] + day[1:])
         return ""
 
     def value(self, name: str, choice: str):
@@ -78,6 +79,14 @@ class Plan:
 
     def suggested(self) -> dict:
         return {f: self.value(f, self.suggestion(f)) for f in self.differences}
+
+
+def _if_it_exists(day: str) -> str:
+    """29 February needs a leap year."""
+    try:
+        return date.fromisoformat(day).isoformat()
+    except ValueError:
+        return ""
 
 
 def _containing(name: str, a: str, b: str) -> str:

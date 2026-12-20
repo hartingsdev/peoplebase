@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "macros.html" import ic, avatar, success %}
+{% block body_class %}standalone{% endblock %}
+{% block title %}{{ t("Possible duplicates") }} · Peoplebase{% endblock %}
+{% block content %}
+<div class="page narrow">
+<header class="page-header">
+  {{ success(notice) }}
+  <h1>{{ t("Possible duplicates") }}</h1>
+  {% if pairs %}<p>{{ t("These contacts are probably the same person. You decide what stays, and you can undo it.") }}</p>{% endif %}
+</header>
+{% if pairs %}
+<ul class="card rows twins">
+  {% for pair in pairs %}
+  {% set a, b = pair.contacts %}
+  <li>
+    <div>{% for p in pair.contacts %}<a href="/contacts/{{ p.uid|slug }}">{{ avatar(p) }}<span><strong>{{ p.name }}</strong>{% if p|subtitle %}<small>{{ p|subtitle }}</small>{% endif %}</span></a>{% endfor %}</div>
+    <p>{{ pair.reasons|join(", ")|capitalized }}</p>
+    <form method="post" action="/contacts/{{ a.uid|slug }}/distinct/{{ b.uid|slug }}"><button class="secondary" aria-label="{{ t("Not the same person: {a} and {b}", a=a.name, b=b.name) }}">{{ t("Not the same person") }}</button></form>
+    <a class="button" href="/contacts/{{ a.uid|slug }}/merge/{{ b.uid|slug }}" aria-label="{{ t("Compare {a} and {b}", a=a.name, b=b.name) }}">{{ t("Compare") }}</a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty-state card">{{ ic("check") }}<p>{{ t("No duplicates found.") }}</p><a href="/people">{{ t("Show everyone") }}</a></div>
+{% endif %}
+</div>
+{% endblock %}

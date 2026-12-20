@@ -5,6 +5,7 @@ from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 from test_mcp import call_tools, key  # noqa: F401
 
+from peoplebase.i18n import in_all_languages
 from peoplebase.service import NotFound
 from peoplebase.vcard import InvalidInput
 
@@ -87,8 +88,9 @@ def test_undoing_says_who_was_changed_since(service, people):
 
 
 def test_common_names_in_several_languages(service):
-    uid = service.create({"first_name": "Anna", "circles": ["Familie"]}, ACTOR)
-    service.rename_circle("Familie", "Family", ACTOR)
+    translated = in_all_languages("Family")[-1]
+    uid = service.create({"first_name": "Anna", "circles": [translated]}, ACTOR)
+    service.rename_circle(translated, "Family", ACTOR)
     assert service.contact(uid)["circles"] == ["Family"]
     assert [name for name, _ in service.circles()] == ["Family", "Friends", "Work"]
 
@@ -112,7 +114,7 @@ def test_renaming_by_hand(browser, service, people):  # noqa: F811
     browser.get_by_label("Rename: Climbing").click()
     browser.get_by_label("New name for “Climbing”").fill("Bouldering")
     browser.locator("details[open]").get_by_role("button", name="Rename").click()
-    expect(browser.get_by_role("status").first).to_contain_text("“Climbing” is now “Bouldering”.")
+    expect(browser.locator(".success")).to_contain_text("“Climbing” is now “Bouldering”.")
     assert circles(service, people)["Cem"] == ["Bouldering", "Work"]
 
 
