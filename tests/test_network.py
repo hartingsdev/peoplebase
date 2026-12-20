@@ -8,10 +8,10 @@ import pytest
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 
-ARRANGE = """async ([data, tall, previous]) => {
+ARRANGE = """async ([data, tall, previous, center]) => {
   const { arrange } = await import("/static/network-layout.js");
   const start = performance.now();
-  return { ...arrange(data.nodes, data.edges, { tall, previous }), duration: performance.now() - start };
+  return { ...arrange(data.nodes, data.edges, { tall, previous, center }), duration: performance.now() - start };
 }"""
 SURROUNDINGS = """async ([data, center, aspect]) => {
   const o = await import("/static/network-layout.js");
@@ -21,9 +21,10 @@ SURROUNDINGS = """async ([data, center, aspect]) => {
 
 @pytest.fixture
 def arrange(browser):  # noqa: F811
-    def run(edges, names=(), tall=False, previous=None):
+    def run(edges, names=(), tall=False, previous=None, owner=None):
         data = samples.as_data(edges, names)
-        result = browser.evaluate(ARRANGE, [data, tall, previous or {}])
+        center = next((n for n, k in enumerate(data["nodes"]) if k["slug"] == owner), -1)
+        result = browser.evaluate(ARRANGE, [data, tall, previous or {}, center])
         result["position"] = {
             k["slug"]: (o["x"], o["y"]) for k, o in zip(data["nodes"], result["positions"], strict=True)
         }
@@ -55,6 +56,28 @@ def test_family_stands_by_generation_and_couples_side_by_side(arrange, tall):
                 if y == position[a][1] and position[a][0] < x < position[b][0]
             ]
             assert not between and abs(position[a][0] - position[b][0]) < 100
+
+
+def test_generations_are_counted_from_the_owner(arrange):
+    result = arrange(samples.RELATIONSHIPS, owner="Jan")
+    (family,) = (g for g in result["groups"] if g["rows"])
+    level = {row["y"]: row["level"] for row in family["rows"]}
+    assert list(level.values()) == [2, 1, 0, -1]
+    for name, expected in {"Walter": 2, "Ute": 1, "Elif": 1, "Jan": 0, "Nina": 0, "Ida": -1}.items():
+        assert level[result["position"][name][1]] == expected
+    assert family["label"]["x"] < family["left"]
+
+
+def test_without_the_owner_nobody_invents_a_point_of_view(arrange):
+    for owner in (None, "Cem"):
+        (family,) = (g for g in arrange(samples.RELATIONSHIPS, owner=owner)["groups"] if g["rows"])
+        assert [row["level"] for row in family["rows"]] == [None] * 4
+        assert family["label"] is None
+
+
+def test_one_generation_is_no_family_tree(arrange):
+    for edges in ([("A", "spouse", "B"), ("C", "sibling", "A")], [("A", "friend", "B")], []):
+        assert not any(g["rows"] for g in arrange(edges, ["A"], owner="A")["groups"])
 
 
 def test_family_lines_do_not_cross(arrange):
@@ -137,7 +160,9 @@ def test_a_new_relationship_does_not_shuffle_everything(arrange, new):
 def test_contradictory_and_special_data(arrange, edges):
     result = arrange(edges, ["A"])
     assert all(math.isfinite(w) for o in result["position"].values() for w in o)
-    assert no_overlap(result["position"].values())
+    # Whoever has no relationship isn't drawn and has no place of their own.
+    drawn = [i for g in result["groups"] for i in g["people"]]
+    assert no_overlap([(result["positions"][i]["x"], result["positions"][i]["y"]) for i in drawn])
     assert "NaN" not in str(result)
 
 
@@ -550,3 +575,20 @@ def test_there_are_no_areas_behind_the_people(browser, family):  # noqa: F811
     browser.goto("/network")
     browser.locator("#network .line").first.wait_for(state="attached")
     assert browser.locator("#network .area").count() == 0
+
+
+def test_generations_are_named_from_my_point_of_view(browser, service, family):  # noqa: F811
+    labels = browser.locator("#network .generation")
+    browser.goto("/network")
+    wait_until_still(browser)
+    # Nobody's point of view: no words, but the rows can be seen.
+    expect(labels).to_have_count(0)
+    expect(browser.locator("#network .generation-line")).to_have_count(4)
+    service.set_me(family["Emil"])
+    browser.goto("/network")
+    wait_until_still(browser)
+    expect(labels).to_have_text(["Great-grandparents", "Grandparents", "Parents", "Your generation"])
+    person(browser, "Emil").click()
+    wait_until_still(browser)
+    expect(labels.first).to_be_hidden()
+    expect(browser.locator("#network .generation-line").first).to_be_hidden()

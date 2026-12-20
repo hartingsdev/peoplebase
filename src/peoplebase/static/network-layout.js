@@ -1,7 +1,8 @@
 // Who stands where in the network. Pure calculation without a page: the same data always gives the same picture.
 //
 // Families become family trees: one row per generation, couples side by side, siblings together.
-// Everyone else finds a free place around them, as close as possible to the people they know.
+// Everyone else finds a free place around them, as close as possible to the people they know, but
+// never level with a generation: outside a family the height of a person means nothing.
 
 import { placeBlocks, routeLines } from "./network-lines.js";
 
@@ -430,11 +431,34 @@ function headingOf(people, positions, tall) {
   return { x: (Math.min(...top) + Math.max(...top)) / 2, y: y - 62, half: tall ? 130 : 70 };
 }
 
+const LABEL = { wide: 130, tall: 180 }; // Room for the name of a generation
+const NARROW_TREE = 420; // On a phone only a tree up to this width leaves room for such names
+
+/**
+ * The generations of a tree that spans at least two: `rows` from top to bottom with their height and their
+ * `level` as seen from the owner (1 for parents), null without the owner in this family. `left` and `right`
+ * are the outermost people. `label` is the room for the names of the rows: `x` is its right end.
+ */
+function generationsOf(people, positions, gen, owner, tall) {
+  const heights = new Map(people.map((i) => [positions[i].y, gen[i]]));
+  if (heights.size < 2) return { rows: null, label: null };
+  const xs = people.map((i) => positions[i].x), left = Math.min(...xs), right = Math.max(...xs);
+  const owned = people.includes(owner), fits = !tall || right - left <= NARROW_TREE;
+  return {
+    rows: [...heights].sort((a, b) => a[0] - b[0]).map(([y, g]) => ({ y, level: owned ? g - gen[owner] : null })),
+    left, right, label: owned && fits ? { x: left - R - 22, width: tall ? LABEL.tall : LABEL.wide } : null,
+  };
+}
+/** The names of the generations as headings that lines keep away from. */
+const labelSigns = ({ rows, label }) =>
+  (label ? rows.map(({ y }) => ({ x: label.x - label.width / 2, y: y + 8, half: label.width / 2, label: true })) : []);
+
 /**
  * The whole network. `nodes` need a `slug`, `edges` need `a`, `b` (indexes) and `kind`.
  * `previous` maps slugs to their place [x, y] in the last picture, so that a new relationship doesn't upset it.
  * `center` is the index of the person everything is arranged around, they end up at 0, 0.
  * Others without a relationship get `{x: 0, y: 0}` and belong to no group.
+ * Every group carries what `generationsOf` says about it.
  */
 export function arrange(nodes, edges, { tall = false, previous = {}, center = -1 } = {}) {
   // Calculated in the order of the slugs, so that a new name doesn't move anything.
@@ -467,12 +491,13 @@ export function arrange(nodes, edges, { tall = false, previous = {}, center = -1
     const own = people.includes(middle) ? { x: tree.x.get(middle), y: gen[middle] } : { x: 0, y: Math.ceil(rowCenter) };
     const standing = new Map(people.map((i) => [i, { x: tree.x.get(i) - own.x, y: (own.y - gen[i]) * row }])), plain = Object.fromEntries(standing);
     const { strokes } = drawTree(plain, levels, ks.filter((k) => standing.has(k.a) && standing.has(k.b)), tree.families, v, tall);
-    blocks.push({ positions: standing, strokes, sign: headingOf(people, plain, tall), family: true, group: 0, first });
+    const heading = headingOf(people, plain, tall), generations = generationsOf(people, plain, gen, middle, tall);
+    blocks.push({ positions: standing, strokes, signs: [...(heading ? [heading] : []), ...labelSigns(generations)], generations, family: true, group: 0, first });
     families.push(...tree.families);
   }
   const name = (i) => nodes[order[i]].short;
   const placed = placeBlocks({
-    blocks: blocks.map((b) => ({ people: [...b.positions].map(([id, o]) => ({ id, ...o, name: name(id) })), strokes: b.strokes ?? [], sign: b.sign, family: b.family, group: b.group, first: b.first })),
+    blocks: blocks.map((b) => ({ people: [...b.positions].map(([id, o]) => ({ id, ...o, name: name(id) })), strokes: b.strokes ?? [], signs: b.signs ?? [], generations: b.generations, family: b.family, group: b.group, first: b.first })),
     edges: ks.map((k) => [k.a, k.b]), rowHeight: row, tall, previous: old, center: middle,
   });
   const positions = Array.from({ length: n }, (_, i) => placed.get(i) ?? { x: 0, y: 0 });
@@ -481,9 +506,13 @@ export function arrange(nodes, edges, { tall = false, previous = {}, center = -1
   const origin = middle === undefined ? { x: mx, y: my } : positions[middle];
   for (const i of involved) positions[i] = { x: rounded(positions[i].x - origin.x), y: rounded(positions[i].y - origin.y) };
   const { lines, segments, strokes, open } = drawTree(positions, levels, ks, families, v, tall);
+  const groups = blocks.map((b) => {
+    const people = [...b.positions.keys()];
+    return { group: b.group, family: b.family, people, ...generationsOf(people, positions, gen, middle, tall) };
+  });
   const curves = routeLines({
     points: positions, names: positions.map((_, i) => name(i)), edges: open.map((k) => [k.a, k.b]), obstacles: strokes,
-    signs: blocks.filter((b) => b.sign).map((b) => headingOf([...b.positions.keys()], positions, tall)), used: involved, tall,
+    signs: groups.filter((g) => g.family).flatMap((g) => [headingOf(g.people, positions, tall) ?? [], labelSigns(g)].flat()), used: involved, tall,
   });
   open.forEach(({ a, b, kind }, i) => {
     lines.push({ d: curves[i], group: groupOf(kind), kind: "thread" });
@@ -493,7 +522,7 @@ export function arrange(nodes, edges, { tall = false, previous = {}, center = -1
     positions: nodes.map((_, i) => positions[placeOf[i]]),
     lines,
     segments: segments.map((s) => ({ ...s, a: order[s.a], b: order[s.b] })),
-    groups: blocks.map((b) => ({ group: b.group, family: b.family, people: [...b.positions.keys()].map((i) => order[i]) })),
+    groups: groups.map((g) => ({ ...g, people: g.people.map((i) => order[i]) })),
   };
 }
 
