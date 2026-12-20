@@ -123,13 +123,19 @@ def test_clicking_and_changing_a_value(browser, service, anna):
     assert (k["how_met"], k["note"]) == ("Choir", "one\ntwo")
 
 
-def test_start_page_saves_how_met_and_shows_a_person_as_a_sheet(browser, service, anna):
+def test_start_page_enriches_a_new_person_in_a_sheet(browser, service, anna):
     lena = service.create({"first_name": "Lena"}, "Phone")
     browser.goto("/")
-    browser.locator(".question input[name=how_met]").fill("Choir")
-    browser.keyboard.press("Enter")
-    browser.locator(".success", has_text="Saved: Lena, Choir.").wait_for()
+    browser.locator(".question a", has_text="Enrich").click()
+    browser.locator("#sheet #person h1", has_text="Lena").wait_for()
+    browser.locator("#sheet [data-field=how_met]").click()
+    browser.keyboard.type("Choir")
+    browser.locator("#sheet #person h1").click()  # leaving the field saves
+    browser.locator("#sheet [data-field=how_met]", has_text="Choir").wait_for()
     assert service.contact(lena)["how_met"] == "Choir"
+    with browser.expect_navigation():  # closing after a change shows the start page anew
+        browser.locator("#sheet .close").click()
+    expect(browser.locator(".question")).to_have_count(0)
     browser.keyboard.press("/")
     browser.keyboard.type("anna")
     browser.locator("#results a", has_text="Anna").click()

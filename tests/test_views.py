@@ -71,29 +71,32 @@ def test_to_complete_are_those_without_how_met_and_relationship(service, pc):
     assert names(service) == []
 
 
-def test_new_people_are_asked_without_ready_made_answers(me, service):
-    """Answers that others gave are no help for this one person."""
-    service.create({"first_name": "Anna", "how_met": "Choir"}, "Test")
-    service.create({"first_name": "Ben"}, "Test")
+def test_new_people_are_offered_to_enrich_or_skip(me, service):
+    """Two buttons and no text field: the details go where all the others are."""
+    lena = add_person(service, "Lena")
     page = me.get("/").text
-    assert "How do you know Ben?" in page and 'name="how_met" value=' not in page
+    question = page[page.index('class="question"') :]
+    question = question[: question.index("</form>")]
+    assert f'<a class="button" data-person href="/contacts/{lena}" aria-label="Enrich: Lena">' in question
+    assert 'name="skip" value="yes" aria-label="Skip: Lena"' in question
+    assert "<input name=" not in question
 
 
-def test_completing_on_the_start_page(me, service):
-    lena, tom = add_person(service, "Lena"), add_person(service, "Tom")
-    version = service.contact(lena)["version"]
-    page = me.post(f"/contacts/{lena}/complete", data={"version": version, "how_met": "Yoga"})
-    assert page.url.path == "/" and service.contact(lena)["how_met"] == "Yoga"
+def test_skipping_on_the_start_page(me, service):
+    add_person(service, "Lena")
+    tom = add_person(service, "Tom")
     version = service.contact(tom)["version"]
-    me.post(f"/contacts/{tom}/complete", data={"version": version, "skip": "yes"})
-    assert names(service) == []
+    page = me.post(f"/contacts/{tom}/complete", data={"version": version, "skip": "yes"})
+    assert page.url.path == "/" and "You won’t be asked about Tom again." in page.text
+    assert names(service) == ["Lena"]
 
 
-def test_empty_answer_to_how_met_changes_nothing(me, service):
+def test_completing_only_skips(me, service):
+    """How you met is written on the person, not sent from the start page."""
     lena = add_person(service, "Lena")
     version = service.contact(lena)["version"]
-    me.post(f"/contacts/{lena}/complete", data={"version": version, "how_met": " "})
-    assert names(service) == ["Lena"]
+    me.post(f"/contacts/{lena}/complete", data={"version": version, "how_met": "Yoga"})
+    assert service.contact(lena)["how_met"] == "" and names(service) == ["Lena"]
 
 
 def test_older_database_gets_the_new_column(tmp_path):

@@ -359,14 +359,9 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .question h3 a { text-decoration: none; }
 .question h3 a:hover { text-decoration: underline; }
 .question p { color: var(--text-2); font-size: 13px; }
-.answer { display: flex; gap: 8px; margin-top: 11px; }
-.answer .button { min-height: 40px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px !important; }
-.chips button { max-width: 100%; min-height: 30px; padding: 4px 12px; border-radius: 20px; background: var(--fill); color: var(--text); font-size: 13px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chips button:hover { background: var(--line); }
-.question { position: relative; }
-.question .chips .muted { position: absolute; top: 11px; right: 0; background: none; color: var(--text-2); }
-.question h3 { padding-right: 104px; }
+.question .answer { display: flex; gap: 8px; margin-top: 12px; color: var(--text); font-size: 14px; }
+.answer > * { min-width: 96px; min-height: 36px; }
+.answer .secondary { color: var(--text); font-weight: 560; }
 .languages button { display: inline-flex; align-items: center; min-height: 34px; padding: 0 14px; border-radius: 20px; color: var(--text-2); font-weight: 560; text-decoration: none; }
 .languages button:hover { color: var(--text); background: var(--hover); }
 .languages button[aria-current] { background: var(--button); color: var(--on-button); }
@@ -754,7 +749,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
   kbd { display: none; }
   .page section > header > .button { margin-left: auto; }
   input:not([type=checkbox], [type=file]), select, textarea { font-size: 16px; min-height: 44px; }
-  .nav-item, .quiet, .button, .secondary, .remove, .value, .round, .chips button, .languages button, .add-relationship summary, .actions a, .recent summary, .address summary, .selection span { min-height: 44px; }
+  .nav-item, .quiet, .button, .secondary, .remove, .value, .round, .languages button, .add-relationship summary, .actions a, .recent summary, .address summary, .selection span { min-height: 44px; }
   .tags a { position: relative; padding: 4px 12px; }
   .tags a::after { content: ""; position: absolute; inset: -8px -3px; }
   .remove, .round { min-width: 44px; }
@@ -788,7 +783,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
   .maybe-same { flex-wrap: wrap; } .maybe-same > span { flex: 1; } .maybe-same a { min-height: 44px; display: inline-flex; align-items: center; margin: 0; }
   .twins > li > div { grid-template-columns: minmax(0, 1fr); } .twins > li > p { flex-basis: 100%; } .success button { min-height: 44px; }
   .to-network { font-size: 0; gap: 0; } .to-network .ic { width: 20px; height: 20px; }
-  .answer, .question .chips { margin-left: -50px; } .question .chips .muted { top: 4px; }
+  .question .answer { display: grid; grid-template-columns: 1fr 1fr; }
   .form fieldset { padding: 16px; }
   .form .row { grid-template-columns: minmax(0, 1fr) 44px; } .form .row .value { grid-column: 1 / -1; grid-row: 2; } .form .row .type { grid-column: 1; } .form .row .remove { grid-column: 2; grid-row: 1; }
   .form .address { grid-template-columns: 92px minmax(0, 1fr) 44px; } .form .address .type { grid-column: 1 / 3; grid-row: 1; } .form .address .remove { grid-column: 3; grid-row: 1; } .form .address .city { grid-column: 2 / -1; } .form .address .country { grid-column: 1 / -1; }

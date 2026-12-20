@@ -590,13 +590,9 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
     def complete(request, f):
         uid = uid_from(request.path_params["uid"])
         name = service.contact(uid)["name"]
-        how_met = next((w for w in map(str.strip, f.getlist("how_met")) if w), "")
         if f.get("skip") == "yes":
             service.update(uid, {"skipped": True}, f["version"], ACTOR)
             flash(request, t("You won’t be asked about {name} again.", name=name))
-        elif how_met:
-            service.update(uid, {"how_met": how_met}, f["version"], ACTOR)
-            flash(request, t("Saved: {name}, {text}.", name=name, text=how_met))
         back = f.get("back", "")
         return redirect(back if back.startswith("/") and not back.startswith("//") else "/")
 
