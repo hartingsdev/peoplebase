@@ -10,7 +10,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import i18n, schema
-from .photo_archive import SIDES, store_photos, with_photos
+from .entries import participants, without
+from .photo_archive import SIDES, remove_unused, store_photos, with_photos
 
 TIMEZONE = ZoneInfo("Europe/Berlin")
 
@@ -69,6 +70,8 @@ class Store:
         db = sqlite3.connect(self.file, timeout=10)
         db.row_factory = sqlite3.Row
         try:
+            # What is deleted is overwritten too, instead of staying readable in the file.
+            db.execute("PRAGMA secure_delete = ON")
             with db:
                 yield db
         finally:
@@ -283,6 +286,66 @@ class Store:
                     "SELECT id, uid, time, actor FROM history WHERE kind = 'contact' AND before IS NULL ORDER BY id"
                 )
             }
+
+    def deleted(self) -> list[dict]:
+        """The last change of every contact that was deleted, the newest first. Without photos."""
+        with self.db() as db:
+            rows = db.execute(
+                "SELECT id, uid, time, before FROM history WHERE after IS NULL AND id IN"
+                " (SELECT max(id) FROM history WHERE kind = 'contact' GROUP BY uid) ORDER BY id DESC"
+            )
+            return [dict(z) for z in rows]
+
+    def erase(self, uid: str) -> None:
+        """Removes every trace of a person. What belongs to others too stays, without them."""
+        with self.db() as db:
+            db.execute("DELETE FROM extras WHERE uid = ?", (uid,))
+            db.execute("UPDATE extras SET met_through = '' WHERE met_through = ?", (uid,))
+            db.execute("DELETE FROM relationship WHERE ? IN (a, b)", (uid,))
+            db.execute("DELETE FROM setting WHERE name = 'me' AND value = ?", (uid,))
+            for e in map(self._entry, db.execute("SELECT * FROM entry").fetchall()):
+                if uid not in participants(e):
+                    continue
+                if rest := without(e, uid):
+                    values = (rest["uid"], to_json(rest["people"]), e["id"])
+                    db.execute("UPDATE entry SET uid = ?, people = ? WHERE id = ?", values)
+                else:
+                    db.execute("DELETE FROM entry WHERE id = ?", (e["id"],))
+            self._erase_from_history(db, uid)
+        with self.db() as db:
+            db.execute("VACUUM")  # Pages that were reorganised earlier can still hold old content.
+
+    @staticmethod
+    def _erase_from_history(db, uid: str) -> None:
+        db.execute("DELETE FROM history WHERE uid = ? AND kind <> 'entry'", (uid,))
+        db.execute(
+            "DELETE FROM history WHERE kind = 'relationship'"
+            " AND json_extract(coalesce(before, after), '$.b') = ?",
+            (uid,),
+        )
+        for row in db.execute("SELECT * FROM history WHERE kind IN ('entry', 'extras')").fetchall():
+            sides = [json.loads(row[side]) if row[side] else None for side in SIDES]
+            if row["kind"] == "entry":
+                if not any(uid in participants(e) for e in sides if e):
+                    continue
+                before, after = (e and without(e, uid) for e in sides)
+                owner = (after or before or {}).get("uid")
+            else:
+                if not any(e.get("met_through") == uid for e in sides):
+                    continue
+                before, after = (
+                    {**e, "met_through": ""} if e.get("met_through") == uid else e for e in sides
+                )
+                owner = row["uid"]
+            if before == after:  # The change was only about them.
+                db.execute("DELETE FROM history WHERE id = ?", (row["id"],))
+            else:
+                texts = (e and to_json(e) for e in (before, after))
+                db.execute(
+                    "UPDATE history SET uid = ?, before = ?, after = ? WHERE id = ?",
+                    (owner, *texts, row["id"]),
+                )
+        remove_unused(db)
 
     def history_entry(self, number: int) -> dict | None:
         with self.db() as db:

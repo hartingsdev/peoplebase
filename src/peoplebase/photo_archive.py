@@ -42,6 +42,12 @@ def store_photos(db: sqlite3.Connection, number: int, side: str, text: str | Non
     return rest
 
 
+def remove_unused(db: sqlite3.Connection) -> None:
+    """After entries have been removed from the history."""
+    db.execute("DELETE FROM history_photo WHERE history NOT IN (SELECT id FROM history)")
+    db.execute("DELETE FROM photo WHERE hash NOT IN (SELECT hash FROM history_photo)")
+
+
 def with_photos(db: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict]:
     """History entries as they were recorded."""
     data, result = {}, []

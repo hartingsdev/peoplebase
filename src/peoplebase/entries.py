@@ -118,6 +118,12 @@ def shared(e: dict, seen_from: str, everyone: Iterable[str]) -> dict:
     return {**e, "uid": seen_from, "people": sorted((participants(e) - {seen_from}) & set(everyone))}
 
 
+def without(e: dict, uid: str) -> dict | None:
+    """`e` as if `uid` had never been part of it. None if nobody is left."""
+    rest = participants(e) - {uid}
+    return shared(e, min(rest), rest) if rest else None
+
+
 def summary(e: dict) -> str:
     choice = KINDS[e["kind"]].choices.get(e["value"])
     text = e["title"] or e["text"].split("\n")[0] or (t(choice) if choice else "")

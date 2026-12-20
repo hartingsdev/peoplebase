@@ -107,7 +107,19 @@ def _photos_once(db: sqlite3.Connection) -> None:
         db.execute("UPDATE history SET before = ?, after = ? WHERE id = ?", (*texts, number))
 
 
-STEPS = (_baseline, _photos_once)
+def _numbers_once(db: sqlite3.Connection) -> None:
+    """Erasing removes entries from the history. "Undo" on an older page must not hit a new one then."""
+    db.execute("ALTER TABLE history RENAME TO history_before")
+    db.execute(
+        "CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, time TEXT NOT NULL, actor TEXT NOT NULL,"
+        " kind TEXT NOT NULL, uid TEXT NOT NULL, before TEXT, after TEXT)"
+    )
+    db.execute("INSERT INTO history SELECT id, time, actor, kind, uid, before, after FROM history_before")
+    db.execute("DROP TABLE history_before")
+    db.execute("CREATE INDEX history_uid ON history (uid)")
+
+
+STEPS = (_baseline, _photos_once, _numbers_once)
 
 
 def upgrade(file: Path) -> None:

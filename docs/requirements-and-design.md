@@ -82,6 +82,10 @@ Rules:
 - Overwriting without a matching version (`If-Match`) is rejected.
 - The address book as a whole can't be deleted or replaced by an app.
 - Relationships of deleted contacts are kept, hidden, and are back after restoring.
+- Erasing for good (`ContactService.erase`) is a second step, only for contacts that are already deleted, on the page "History". It removes all versions, extras, entries, relationships and photos, and takes the person out of the moments of others, out of "introduced by" and out of `me`, also inside the history, so that undoing brings nothing back. A change that was only about them disappears. The database is written anew, and the copy from the last update is deleted, because it contains everyone.
+- Erasing also clears what Radicale remembers about deleted files. The devices then compare all contacts once, nothing is lost.
+- What you wrote about someone in texts of others stays, and so do the cards of others, for example a group card from a device that lists its members.
+- Erasing is deliberately not offered to an AI over MCP: it can't be undone, so a person has to do it.
 
 ## Order
 

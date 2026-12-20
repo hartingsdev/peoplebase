@@ -128,6 +128,7 @@ def test_every_message_of_the_walkthrough_really_occurs(me, service, store):
     """Otherwise the two tests above would only ever check the same error page."""
     status = {n: a.status_code for n, a in walkthrough(me, service, store).items()}
     assert status["conflict"] == status["field_conflict"] == status["entry_conflict2"] == 409
+    assert (status["erase_existing"], status["erased"]) == (400, 200)
     assert status["control_chars"] == status["date"] == status["relationship_self"] == 400
     assert status["unknown"] == status["entry_gone"] == status["history_gone"] == 404
     assert (status["too_big"], status["foreign_page"], status["deleted"]) == (413, 403, 200)

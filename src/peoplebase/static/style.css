@@ -419,6 +419,10 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .narrow section { margin-bottom: 34px; }
 .narrow section > h2 { margin-bottom: 10px; font-size: 16px; font-weight: 640; letter-spacing: -.01em; }
 .narrow section > p:not(.card) { margin-bottom: 10px; color: var(--text-2); }
+.deleted { margin-bottom: 34px; }
+.deleted > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--text-2); font-weight: 560; }
+.deleted > summary:hover { color: var(--text); }
+.deleted > summary .ic { width: 14px; height: 14px; transition: rotate .15s; } .deleted[open] > summary .ic { rotate: 90deg; }
 .rows { padding: 4px 20px; }
 .rows li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; padding: 13px 0; }
 .rows li + li { border-top: 1px solid var(--line); }

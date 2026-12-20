@@ -527,5 +527,12 @@
   "{name}’s birthday": "Geburtstag von {name}",
   "{n} year since you met {name}": "{n} Jahr, seit du {name} kennst",
   "{n} years ago today": "Heute vor {n} Jahren",
-  "{n} years since you met {name}": "{n} Jahre, seit du {name} kennst"
+  "{n} years since you met {name}": "{n} Jahre, seit du {name} kennst",
+  "Delete for good": "Endgültig löschen",
+  "Deleted contacts": "Gelöschte Kontakte",
+  "Deleted on {date}": "Gelöscht am {date}",
+  "Erase {name} for good": "{name} endgültig löschen",
+  "Only a deleted contact can be erased for good.": "Endgültig löschen geht nur bei einem gelöschten Kontakt.",
+  "Removes {name} from here completely: all details, earlier versions, photos, entries and relationships. Moments with others stay for them. Texts you wrote elsewhere aren’t changed, even if they mention {name}. This can’t be undone.": "Entfernt {name} hier vollständig: alle Angaben, frühere Fassungen, Fotos, Einträge und Beziehungen. Momente mit anderen bleiben bei ihnen erhalten. Was du sonst geschrieben hast, bleibt unverändert, auch wenn {name} darin vorkommt. Das lässt sich nicht zurücknehmen.",
+  "{name} has been erased for good.": "{name} ist endgültig gelöscht."
 }
