@@ -1,0 +1,38 @@
+# Checks every revision and builds the Docker image, to see whether it succeeds. Nothing is uploaded here: the
+# images that are deployed come from release branches only, see release.yml.
+name: Image
+
+on:
+  push:
+    branches: ['**', '!release/**']
+    # A push that changes nothing but Markdown needs no run.
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+
+  image:
+    name: Image
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Name of this build
+        id: build
+        run: echo "name=$(git show -s --format=%cd --date=format:%Y%m%d HEAD)-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/image
+        with:
+          version: ${{ steps.build.outputs.name }}
