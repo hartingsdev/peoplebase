@@ -225,6 +225,7 @@ def test_logging_a_moment_with_two_others(browser, service, people):  # noqa: F8
         form.locator(".people-picker [type=search]").fill(name)
         expect(form.locator(".people-picker label:visible", has_text="Extra")).to_have_count(0)
         form.locator(".people-picker label", has_text=name).click()
+    browser.keyboard.press("Escape")
     form.get_by_role("button", name="Add").click()
     row = browser.locator(".moments .entry-row")
     expect(row).to_contain_text("Barbecue")

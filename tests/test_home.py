@@ -143,6 +143,7 @@ def test_the_band_of_days_and_writing_for_a_past_day(browser, service, people): 
     form.get_by_label("Title").fill("Phone call")
     form.locator(".people-picker [type=search]").click()
     form.locator(".people-picker label", has_text="Ben").click()
+    browser.keyboard.press("Escape")
     form.get_by_role("button", name="Add").click()
     expect(browser.locator(".rowlist", has_text="Phone call")).to_be_visible()
     assert service.contact(people["Ben"])["entries"]["moment"][1]["date"] == day(-5)
@@ -282,5 +283,39 @@ def test_choosing_people_is_a_multiselect_with_a_filter(browser, service, people
     expect(options).to_have_count(0)
     search.click()
     options.nth(2).click()
+    browser.keyboard.press("Escape")
     browser.locator("#write dialog").get_by_role("button", name="Add", exact=True).click()
     expect(browser.locator(".rowlist p").first).to_contain_text("Cem")
+
+
+@pytest.mark.parametrize("width, height", [(1440, 900), (1440, 560), (390, 844)])
+def test_the_list_lies_over_the_window_without_changing_it(browser, service, people, width, height):  # noqa: F811
+    for n in range(30):
+        service.create({"first_name": f"Zed{n:02}"}, ACTOR)
+    browser.set_viewport_size({"width": width, "height": height})
+    browser.goto("/")
+    browser.locator("#write > summary").click()
+    window, picker = browser.locator("#write dialog"), browser.locator("#write .people-picker")
+    field, options = picker.locator(".picker-field"), picker.locator(".people")
+    field.scroll_into_view_if_needed()
+    size = "e => [e.offsetHeight, e.scrollHeight]"
+    before = window.evaluate(size)
+    picker.locator("[type=search]").click()
+    expect(options).to_be_visible()
+    assert window.evaluate(size) == before
+    box, at = options.bounding_box(), field.bounding_box()
+    # Completely on the screen, and directly below the field, or above it if there is no room.
+    assert box["y"] >= 0 and box["y"] + box["height"] <= height and box["height"] >= 120
+    assert abs(box["x"] - at["x"]) < 2 and abs(box["width"] - at["width"]) < 2
+    gaps = box["y"] - at["y"] - at["height"], at["y"] - box["y"] - box["height"]
+    assert any(0 <= gap < 12 for gap in gaps)
+    last = picker.locator(".people label").last
+    last.scroll_into_view_if_needed()
+    last.click()
+    expect(picker.locator(".chosen button")).to_have_text(["Zed29"])
+    picker.locator("[type=search]").click()
+    window.get_by_role("button", name="Close").click()
+    expect(options).to_be_hidden()
+    browser.locator("#write > summary").click()
+    expect(window).to_be_visible()
+    expect(options).to_be_hidden()

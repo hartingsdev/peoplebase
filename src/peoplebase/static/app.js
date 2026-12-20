@@ -275,7 +275,10 @@ function openWindow(details) {
   dialog.showModal();
   for (const picker of dialog.querySelectorAll(".people-picker")) showChosen(picker);
   $("input:not([type=hidden], [type=radio], [type=checkbox])", dialog)?.focus();
-  dialog.addEventListener("close", () => (details.open = false), { once: true });
+  dialog.addEventListener("close", () => {
+    for (const picker of dialog.querySelectorAll(".people-picker.open")) showPeople(picker, false);
+    details.open = false;
+  }, { once: true });
 }
 document.addEventListener("click", (e) => {
   const details = e.target.closest("summary")?.parentElement;
@@ -306,11 +309,32 @@ function showPeople(picker, open) {
     label.hidden = !words.every((word) => simplified(label.textContent).includes(word));
   const found = matches(picker);
   $(".nobody", picker).hidden = found.length > 0;
+  const list = $(".people", picker);
+  if (list.matches(":popover-open") !== open) open ? list.showPopover() : list.hidePopover();
+  if (open) placeList(picker);
   markOption(picker, open && search.value ? found[0] : null);
 }
+/** The list lies over everything else, below the field, or above it where there is more room. */
+function placeList(picker) {
+  const { left, width, top, bottom } = $(".picker-field", picker).getBoundingClientRect(), gap = 6, edge = 10;
+  const below = innerHeight - bottom - gap - edge, above = top - gap - edge, upwards = below < 200 && above > below;
+  Object.assign($(".people", picker).style, {
+    left: `${left}px`,
+    width: `${width}px`,
+    maxHeight: `${Math.min(260, upwards ? above : below)}px`,
+    top: upwards ? "auto" : `${bottom + gap}px`,
+    bottom: upwards ? `${innerHeight - top + gap}px` : "auto",
+  });
+}
+for (const type of ["scroll", "resize"])
+  addEventListener(type, (e) => {
+    const picker = $(".people-picker.open");
+    if (picker && !e.target.closest?.(".people")) placeList(picker);
+  }, true);
 /** Shows who is ticked as a row of buttons in the field. */
 function showChosen(picker) {
   $(".picker-field", picker).hidden = false;
+  $(".people", picker).popover = "manual"; // a layer of its own, which no window cuts off
   $(".chosen", picker).replaceChildren(...[...picker.querySelectorAll(".people :checked")].map((box) => {
     const button = Object.assign(document.createElement("button"), { type: "button", textContent: box.parentElement.textContent });
     button.addEventListener("click", () => {

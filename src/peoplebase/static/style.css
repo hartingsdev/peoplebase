@@ -258,8 +258,7 @@ section:not(.wide) > .entries > .entry-row:first-child { border-top: 0; padding-
 .chosen button::after { content: "×"; font-size: 15px; opacity: .7; } .chosen button:hover::after { opacity: 1; }
 .people-picker [type=search] { flex: 1 1 120px; width: auto; min-width: 0; min-height: 30px; padding: 0 6px; border: 0; background: none; box-shadow: none; outline: 0; }
 .people-picker .people { max-height: 216px; padding: 5px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface); overflow-y: auto; }
-.people-picker .picker-field:not([hidden]) + .people { display: none; margin-top: 6px; }
-.people-picker.open .picker-field:not([hidden]) + .people { display: block; }
+.people[popover] { position: fixed; inset: auto; margin: 0; color: var(--text); box-shadow: 0 18px 50px -12px #0007; }
 .entry-form .people label { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 9px; border-radius: 8px; font-weight: 500; cursor: pointer; }
 .entry-form .people label[hidden] { display: none; }
 .people label:is(:hover, .marked) { background: var(--hover); }
