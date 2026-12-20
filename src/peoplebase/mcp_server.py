@@ -180,7 +180,8 @@ def create_mcp_server(
     @tool()
     def get_contact(uid: str) -> dict[str, Any]:
         """One contact with all details and relationships. `label` says what the other person is to them,
-        `since` and `until` the period if it is known."""
+        `since` and `until` the period if it is known. `conflicts` lists versions a device sent that
+        contradict a change made elsewhere; the owner settles them in the browser."""
         return service().contact(uid)
 
     @tool()

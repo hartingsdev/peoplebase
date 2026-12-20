@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
 from . import changes as what_changed
-from . import duplicates, merging, schema, vcard
+from . import conflicts, duplicates, merging, schema, vcard
 from . import entries as entry_types
 from . import relationships as rel
 from .dates import format_date, parse_date
@@ -168,6 +168,7 @@ class ContactService:
             "entries": {**entries, "moment": moments},
             "relationships": items,
             "met_through_name": through["name"] if through else "",
+            "conflicts": [_conflict_summary(c) for c in self.store.conflicts(uid)],
         }
 
     def circles(self) -> list[tuple[str, int]]:
@@ -350,6 +351,55 @@ class ContactService:
     def _public(k: dict) -> dict:
         """`born` is already in the birthday."""
         return {f: w for f, w in k.items() if not f.startswith("_") and f != "born"}
+
+    # --- Versions from devices that contradict a change made elsewhere ---
+
+    def open_conflicts(self) -> list[dict]:
+        """For contacts that still exist, with their name."""
+        everyone = self._everyone()
+        return [
+            {**_conflict_summary(c), "uid": c["uid"], "name": everyone[c["uid"]]["name"]}
+            for c in self.store.conflicts()
+            if c["uid"] in everyone
+        ]
+
+    def _stored_conflict(self, uid: str, number: int) -> dict:
+        found = [c for c in self.store.conflicts(uid) if c["id"] == number]
+        if not found:
+            raise NotFound(t("This has already been settled."))
+        return found[0]
+
+    def conflict(self, uid: str, number: int) -> dict:
+        """What differs between the contact now and the version a device sent."""
+        c, k = self._stored_conflict(uid, number), self._existing(uid)
+        rows = [
+            {f: r[f] for f in ("key", "label", "here", "there")}
+            for r in conflicts.differences(k["_text"], c["card"])
+        ]
+        return {**_conflict_summary(c), "uid": uid, "name": k["name"], "version": k["version"], "rows": rows}
+
+    def resolve_conflict(
+        self, uid: str, number: int, take: Iterable[str], version: str | None, actor: str
+    ) -> None:
+        """Takes the fields in `take` from the version of the device, keeps the rest and settles it."""
+        with self.dav.lock:
+            c, k = self._stored_conflict(uid, number), self._existing(uid)
+            if version is not None and version != k["version"]:
+                raise Conflict(t("This contact has changed in the meantime. Please reload and try again."))
+            text = conflicts.chosen(k["_text"], c["card"], set(take))
+            if text != k["_text"]:
+                self.dav.save(uid, text, k["_etag"], actor)
+            self.store.remove_conflict(number)
+
+    def dismiss_conflict(self, uid: str, number: int) -> None:
+        """Keeps the contact as it is. The version of the device is gone then."""
+        self.store.remove_conflict(self._stored_conflict(uid, number)["id"])
+
+    def _existing(self, uid: str) -> dict:
+        k = self._everyone().get(uid)
+        if k is None:
+            raise NotFound(t("That contact doesn’t exist."))
+        return k
 
     # --- Changing ---
 
@@ -983,6 +1033,10 @@ def _date_in_year(year: int, month: int, day: int) -> date:
 def _has_ended(b: dict) -> bool:
     """The last day still counts. "Until 2026", entered in 2026, is taken as over."""
     return bool(b["until"]) and b["until"] < date.today().isoformat()
+
+
+def _conflict_summary(c: dict) -> dict:
+    return {"number": c["id"], "device": c["actor"], "time": c["time"]}
 
 
 def _actor_name(stored: str) -> str:

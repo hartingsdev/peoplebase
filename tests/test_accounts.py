@@ -53,19 +53,28 @@ def test_addresses_of_somebody_else_lead_nowhere(me, ben, service, store):
     uid = service.contacts()[0]["uid"]
     key = store.create_key("Phone", "dav")
     number = service.history()[0]["id"]
-    for page in (f"/contacts/{uid}", f"/contacts/{uid}/edit", f"/contacts/{uid}/photo"):
+    store.add_conflict(uid, "Phone", CARD.format(uid), None)
+    pages = (
+        f"/contacts/{uid}",
+        f"/contacts/{uid}/edit",
+        f"/contacts/{uid}/photo",
+        f"/contacts/{uid}/conflicts/1",
+    )
+    for page in pages:
         assert ben.get(page).status_code == 404, page
     for form in (
         f"/contacts/{uid}/delete",
         f"/contacts/{uid}/erase",
         f"/contacts/{uid}/field",
+        f"/contacts/{uid}/conflicts/1",
+        f"/contacts/{uid}/conflicts/1/dismiss",
         f"/history/{number}/restore",
         "/settings/access/1/renew",
         "/settings/access/1/revoke",
     ):
         ben.post(form, data={"field": "job", "value": "x", "version": "x"})
     assert [k["job"] for k in service.contacts()] == [""]
-    assert store.check_key(key, "dav")
+    assert store.check_key(key, "dav") and len(store.conflicts()) == 1
     assert "Anna" not in ben.get("/history").text
 
 

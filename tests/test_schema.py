@@ -104,3 +104,19 @@ def test_a_database_from_a_newer_app_is_not_touched(tmp_path):
     with pytest.raises(SystemExit, match="newer version of Peoplebase.*99"):
         Store(tmp_path)
     assert file.read_bytes() == content and copies(file) == []
+
+
+def test_conflicts_from_devices_get_a_table_of_their_own(tmp_path):
+    """Added in step 7. A database of step 6 keeps its data and can keep conflicts afterwards."""
+    file = tmp_path / "peoplebase.sqlite"
+    with closing(sqlite3.connect(file, isolation_level=None)) as db:
+        db.row_factory = sqlite3.Row
+        for step in schema.STEPS[:6]:
+            step(db)
+        db.execute("PRAGMA user_version = 6")
+        db.execute("INSERT INTO extras (uid, how_met) VALUES ('a', 'Choir')")
+    store = Store(tmp_path)
+    assert version(file) == len(schema.STEPS) and store.extras()["a"]["how_met"] == "Choir"
+    assert store.conflicts() == []
+    store.add_conflict("a", "Phone", "BEGIN:VCARD\r\nEND:VCARD\r\n", None)
+    assert [(c["uid"], c["actor"], c["base"]) for c in store.conflicts()] == [("a", "Phone", None)]

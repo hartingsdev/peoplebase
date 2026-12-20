@@ -18,9 +18,10 @@ from urllib.parse import unquote
 
 import radicale.app
 import radicale.config
+from radicale.item import get_etag
 from radicale.pathutils import sanitize_path
 
-from . import vcard
+from . import conflicts, vcard
 from .i18n import t
 from .store import Store
 
@@ -116,7 +117,7 @@ class Dav:
             status, headers, content = "413 Content Too Large", [("Content-Length", "0")], b""
         else:
             _with_body(environ, body)
-            status, headers, content = self._execute(environ, actor)
+            status, headers, content = self._execute(environ, actor, device=True)
         start_response(status, headers)
         return [content]
 
@@ -196,16 +197,20 @@ class Dav:
 
     # --- Internals ---
 
-    def _execute(self, environ, actor: str | None) -> tuple[str, list, bytes]:
+    def _execute(self, environ, actor: str | None, device: bool = False) -> tuple[str, list, bytes]:
         method, path = environ["REQUEST_METHOD"], environ.get("PATH_INFO", "")
         if method not in ("PUT", "DELETE") or not path.startswith(ADDRESS_BOOK):
             return self._raw(environ)
         with self.lock:
             before = self._card(path)
             amended = method == "PUT" and self._clean(environ, path, before)
+            sent = environ["wsgi.input"].getvalue()
             response = self._raw(environ)
+            if device and method == "PUT" and before is not None and response[0].startswith("412"):
+                # What is saved from here is in the history and the calendar already.
+                return self._settle(path, before, sent, environ.get("HTTP_IF_MATCH", ""), actor, response)
             if amended:  # The device should load the contact again, it is no longer the one it sent.
-                response = (response[0], [(k, v) for k, v in response[1] if k.lower() != "etag"], response[2])
+                response = _without_etag(response)
             if response[0].startswith("2"):
                 after = self._card(path)
                 if before != after:
@@ -221,6 +226,39 @@ class Dav:
                     except Exception:
                         log.exception("The birthday calendar is out of date")
             return response
+
+    def _settle(self, path: str, current: str, sent: bytes, if_match: str, actor: str, refused) -> tuple:
+        """A device changed a contact that was changed elsewhere in the meantime. What can be joined is
+        joined. Otherwise its version waits for the owner, and the device takes the current one."""
+        try:
+            text = sent.decode()
+            uid = vcard.parse(current).uid.value
+            if vcard.parse(text).uid.value != uid:
+                return refused
+        except Exception:  # noqa: BLE001 - not a card the app can read, Radicale's answer stands
+            return refused
+        base = self._version(uid, if_match.strip())
+        try:
+            together = conflicts.joined(base, current, text)[0] if base else None
+        except Exception:
+            log.exception("The versions of %s could not be joined", uid)
+            together = None
+        if together is None:
+            self.store.add_conflict(uid, actor, text, base)
+            return refused
+        if vcard.same_card(together, current):
+            return "204 No Content", [("Content-Length", "0")], b""
+        request = self._request(
+            "PUT", path, together, CONTENT_TYPE="text/vcard; charset=utf-8", HTTP_IF_MATCH=get_etag(current)
+        )
+        return _without_etag(self._execute(request, actor))
+
+    def _version(self, uid: str, etag: str) -> str | None:
+        """The version of the card that had this ETag, from the history."""
+        for text in self.store.versions(uid) if etag else ():
+            if etag in {get_etag(text), get_etag(_as_radicale_writes(text))}:
+                return text
+        return None
 
     @staticmethod
     def _clean(environ, path: str, before: str | None) -> bool:
@@ -331,6 +369,18 @@ def _body(environ) -> bytes | None:
         if total > MAX_REQUEST_SIZE:
             return None
     return b"".join(parts)
+
+
+def _as_radicale_writes(text: str) -> str:
+    try:
+        return vcard.parse(text).serialize()
+    except Exception:  # noqa: BLE001 - an unreadable old version is simply no candidate
+        return text
+
+
+def _without_etag(response: tuple[str, list, bytes]) -> tuple[str, list, bytes]:
+    """So that the device loads the contact again."""
+    return response[0], [(k, v) for k, v in response[1] if k.lower() != "etag"], response[2]
 
 
 def _with_body(environ, data: bytes) -> None:

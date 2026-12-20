@@ -476,6 +476,7 @@ class Store:
             db.execute("DELETE FROM relationship WHERE ? IN (a, b)", (uid,))
             db.execute("DELETE FROM setting WHERE name = 'me' AND value = ?", (uid,))
             db.execute("DELETE FROM distinct_pair WHERE ? IN (a, b)", (uid,))
+            db.execute("DELETE FROM sync_conflict WHERE uid = ?", (uid,))
             for e in map(self._entry, db.execute("SELECT * FROM entry").fetchall()):
                 if uid not in participants(e):
                     continue
@@ -534,6 +535,36 @@ class Store:
                     (owner, *texts, row["id"]),
                 )
         remove_unused(db)
+
+    def versions(self, uid: str) -> list[str]:
+        """Every text a card had according to the history, the newest first."""
+        with self.db() as db:
+            rows = db.execute(
+                "SELECT * FROM history WHERE kind = 'contact' AND uid = ? ORDER BY id DESC", (uid,)
+            ).fetchall()
+            return [text for z in with_photos(db, rows) for text in (z["after"], z["before"]) if text]
+
+    # --- Versions from devices that contradict a change made elsewhere ---
+
+    def add_conflict(self, uid: str, actor: str, card: str, base: str | None) -> None:
+        """Once only: some devices send the same version again at every sync."""
+        with self.db() as db:
+            if not db.execute(
+                "SELECT 1 FROM sync_conflict WHERE uid = ? AND actor = ? AND card = ?", (uid, actor, card)
+            ).fetchone():
+                db.execute(
+                    "INSERT INTO sync_conflict (time, uid, actor, card, base) VALUES (?, ?, ?, ?, ?)",
+                    (now(), uid, actor, card, base),
+                )
+
+    def conflicts(self, uid: str | None = None) -> list[dict]:
+        with self.db() as db:
+            where, values = ("WHERE uid = ?", (uid,)) if uid else ("", ())
+            return [dict(z) for z in db.execute(f"SELECT * FROM sync_conflict {where} ORDER BY id", values)]
+
+    def remove_conflict(self, number: int) -> None:
+        with self.db() as db:
+            db.execute("DELETE FROM sync_conflict WHERE id = ?", (number,))
 
     def history_entry(self, number: int) -> dict | None:
         with self.db() as db:

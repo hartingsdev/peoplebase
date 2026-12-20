@@ -145,7 +145,25 @@ def _actions(db: sqlite3.Connection) -> None:
     )
 
 
-STEPS = (_baseline, _photos_once, _numbers_once, _period_and_place, _partial_birthdays, _actions)
+def _sync_conflicts(db: sqlite3.Connection) -> None:
+    """A version of a card a device sent that contradicts a change made elsewhere. It waits for the owner.
+    `base` is the version the device started from, if it is known."""
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS sync_conflict (id INTEGER PRIMARY KEY AUTOINCREMENT, time TEXT NOT NULL,"
+        " uid TEXT NOT NULL, actor TEXT NOT NULL, card TEXT NOT NULL, base TEXT)"
+    )
+    db.execute("CREATE INDEX IF NOT EXISTS sync_conflict_uid ON sync_conflict (uid)")
+
+
+STEPS = (
+    _baseline,
+    _photos_once,
+    _numbers_once,
+    _period_and_place,
+    _partial_birthdays,
+    _actions,
+    _sync_conflicts,
+)
 
 
 def upgrade(file: Path) -> None:

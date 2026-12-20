@@ -512,6 +512,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             moment_kind=ENTRY_KINDS["moment"],
             companions=[k for k in everyone.values() if not k["me"]],
             incomplete=service.contacts_to_complete()[:3],
+            conflicts=service.open_conflicts(),
             places=service.place_suggestions(),
             notice=notice(request),
         )
@@ -803,6 +804,28 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         flash(request, t("{a} and {b} are one contact now.", **names), undo=number)
         return redirect(f"/contacts/{slug(keep)}")
 
+    def settle(request, f):
+        """A version from a device that contradicts a change made here: the owner chooses field by field."""
+        uid, number = uid_from(request.path_params["uid"]), request.path_params["number"]
+        c = service.conflict(uid, number)
+        if request.method == "GET":
+            return view("conflict.html", "people", c=c, chosen={}, error="")
+        chosen = {r["key"]: f.get(r["key"], "here") for r in c["rows"]}
+        take = {key for key, choice in chosen.items() if choice == "device"}
+        try:
+            service.resolve_conflict(uid, number, take, f.get("version", ""), ACTOR)
+        except (InvalidInput, Conflict) as error:
+            status = 409 if isinstance(error, Conflict) else 400
+            return view("conflict.html", "people", status, c=c, chosen=chosen, error=str(error))
+        flash(request, t("Saved."), can_undo=bool(take))
+        return redirect(f"/contacts/{slug(uid)}")
+
+    def dismiss(request, _):
+        uid = uid_from(request.path_params["uid"])
+        service.dismiss_conflict(uid, request.path_params["number"])
+        flash(request, t("Everything stays as it is."))
+        return redirect(f"/contacts/{slug(uid)}")
+
     def set_distinct(request, _):
         uid, other = (uid_from(request.path_params[x]) for x in ("uid", "other"))
         number = service.set_distinct(uid, other, ACTOR)
@@ -995,6 +1018,8 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route(contact_url + "/edit", endpoint(edit), methods=["GET", "POST"]),
         Route(contact_url + "/merge/{other}", endpoint(merge), methods=["GET", "POST"]),
         Route(contact_url + "/distinct/{other}", endpoint(set_distinct), methods=["POST"]),
+        Route(contact_url + "/conflicts/{number:int}", endpoint(settle), methods=["GET", "POST"]),
+        Route(contact_url + "/conflicts/{number:int}/dismiss", endpoint(dismiss), methods=["POST"]),
         Route(contact_url + "/delete", endpoint(delete), methods=["POST"]),
         Route(contact_url + "/erase", endpoint(erase), methods=["POST"]),
         Route(contact_url + "/photo", endpoint(photo)),

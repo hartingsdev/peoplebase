@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block body_class %}standalone{% endblock %}
+{% block title %}{{ t("Choose what to keep") }} · Peoplebase{% endblock %}
+{% set here = "/contacts/" ~ (c.uid|slug) %}
+{% set there = t("From {device}", device=c.device) %}
+{% macro option(key, choice, values, side) %}
+<label><input type="radio" name="{{ key }}" value="{{ choice }}"{% if chosen.get(key, "here") == choice %} checked{% endif %}><span><small>{{ side }}</small>{% for w in values %}{{ w }}{% if not loop.last %}
+{% endif %}{% else %}{{ t("empty") }}{% endfor %}</span></label>
+{% endmacro %}
+{% block content %}
+<div class="page narrow">
+<header class="page-header">
+  <h1>{{ c.name }}</h1>
+  <p>{{ t("{device} sent a different version, {when}. It was changed here in the meantime. Choose what to keep.", device=c.device, when=c.time|local_day|recent_day) }}</p>
+  {% if error %}<p class="warning" role="alert">{{ error }} {{ t("Nothing has been saved yet.") }}</p>{% endif %}
+</header>
+<form class="card comparison" method="post" action="{{ here }}/conflicts/{{ c.number }}">
+  <input type="hidden" name="version" value="{{ c.version }}">
+  {% if c.rows %}
+  <section>
+    <h2>{{ t("What is right?") }}</h2>
+    {% for r in c.rows %}
+    <fieldset><legend>{{ r.label }}</legend><div class="versus picks">{{ option(r.key, "here", r.here, t("Here")) }}{{ option(r.key, "device", r.there, there) }}</div></fieldset>
+    {% endfor %}
+  </section>
+  {% else %}
+  <p>{{ t("Nothing differs any more.") }}</p>
+  {% endif %}
+  <div class="decide">
+    {% if c.rows %}<button class="button">{{ t("Save") }}</button>{% endif %}
+    <button class="secondary" formaction="{{ here }}/conflicts/{{ c.number }}/dismiss">{{ t("Keep everything as it is") }}</button>
+    <a class="quiet" href="{{ here }}">{{ t("Cancel") }}</a>
+  </div>
+</form>
+</div>
+{% endblock %}

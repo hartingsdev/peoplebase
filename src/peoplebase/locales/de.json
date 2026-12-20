@@ -696,5 +696,16 @@
   "{n} account failed, see the log": "Bei {n} Konto fehlgeschlagen, siehe Log",
   "{n} accounts failed, see the log": "Bei {n} Konten fehlgeschlagen, siehe Log",
   "{n} s": "{n} s",
-  "Dates of life": "Lebensdaten"
+  "Dates of life": "Lebensdaten",
+  "A photo": "Ein Foto",
+  "Choose what to keep": "Auswählen, was bleibt",
+  "From {device}": "Von {device}",
+  "Here": "Hier",
+  "{device} sent a different version, {when}. It was changed here in the meantime. Choose what to keep.": "{device} hat {when} eine andere Fassung geschickt. Hier wurde der Kontakt inzwischen auch geändert. Wähle aus, was bleibt.",
+  "{device} sent a different version. Choose what to keep.": "{device} hat eine andere Fassung geschickt. Wähle aus, was bleibt.",
+  "{device} sent a different version of {name}.": "{device} hat eine andere Fassung von {name} geschickt.",
+  "Nothing differs any more.": "Es unterscheidet sich nichts mehr.",
+  "Keep everything as it is": "Alles so lassen",
+  "Everything stays as it is.": "Alles bleibt, wie es ist.",
+  "This has already been settled.": "Das ist schon erledigt."
 }
