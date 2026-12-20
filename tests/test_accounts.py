@@ -208,3 +208,13 @@ def test_the_export_command_asks_which_account(tmp_path, monkeypatch):
     main(["export", str(tmp_path / "two.zip"), "--account", other.id])
     with zipfile.ZipFile(tmp_path / "two.zip") as z:
         assert b"Anna" not in z.read("contacts.vcf")
+
+
+def test_changing_the_person_ends_the_session_before(server, me, identity_provider):
+    """Otherwise an old cookie, or a slow response that sets it again, would open the old account."""
+    add(me, "Anna")
+    before = dict(me.cookies)
+    identity_provider.sub = "ben"
+    assert me.get("/login").url.path == "/"
+    old = httpx.get(server + "/people", cookies=before)
+    assert old.headers.get("location") == "/login" and "Anna" not in old.text

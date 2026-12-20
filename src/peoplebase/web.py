@@ -1039,7 +1039,9 @@ def site(
         )
 
     def forget(request) -> None:
-        """Nothing of the old session stays, only the language for the pages without an account."""
+        """Ends the session. Only the language stays, for the pages without an account."""
+        if account := signed_in(request):
+            account.store.end_session(request.session["session"])
         language = request.session.get("language", DEFAULT)
         request.session.clear()
         request.session["language"] = language
@@ -1069,8 +1071,6 @@ def site(
         return redirect("/")
 
     def sign_out(request):
-        if account := signed_in(request):
-            account.store.end_session(request.session["session"])
         forget(request)
         return message_page(t("You’re signed out."), 200, sign_in=True)
 
