@@ -391,10 +391,6 @@ class ContactService:
                 self.dav.save(uid, text, k["_etag"], actor)
             self.store.remove_conflict(number)
 
-    def dismiss_conflict(self, uid: str, number: int) -> None:
-        """Keeps the contact as it is. The version of the device is gone then."""
-        self.store.remove_conflict(self._stored_conflict(uid, number)["id"])
-
     def _existing(self, uid: str) -> dict:
         k = self._everyone().get(uid)
         if k is None:

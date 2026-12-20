@@ -842,12 +842,6 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         flash(request, t("Saved."), can_undo=bool(take))
         return redirect(f"/contacts/{slug(uid)}")
 
-    def dismiss(request, _):
-        uid = uid_from(request.path_params["uid"])
-        service.dismiss_conflict(uid, request.path_params["number"])
-        flash(request, t("Everything stays as it is."))
-        return redirect(f"/contacts/{slug(uid)}")
-
     def set_distinct(request, _):
         uid, other = (uid_from(request.path_params[x]) for x in ("uid", "other"))
         number = service.set_distinct(uid, other, ACTOR)
@@ -1047,7 +1041,6 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route(contact_url + "/merge/{other}", endpoint(merge), methods=["GET", "POST"]),
         Route(contact_url + "/distinct/{other}", endpoint(set_distinct), methods=["POST"]),
         Route(contact_url + "/conflicts/{number:int}", endpoint(settle), methods=["GET", "POST"]),
-        Route(contact_url + "/conflicts/{number:int}/dismiss", endpoint(dismiss), methods=["POST"]),
         Route(contact_url + "/delete", endpoint(delete), methods=["POST"]),
         Route(contact_url + "/erase", endpoint(erase), methods=["POST"]),
         Route(contact_url + "/photo", endpoint(photo)),

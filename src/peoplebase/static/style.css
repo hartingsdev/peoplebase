@@ -598,11 +598,12 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .comparison legend { padding: 0 0 6px; } .comparison :is(legend, h3) { font-size: 13px; font-weight: 570; color: var(--text-2); }
 .picks label { position: relative; display: grid; } .picks .both { grid-column: 1 / -1; }
 .picks input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
-.picks span { position: relative; min-height: 44px; padding: 10px 14px 10px 40px; border: 1px solid var(--line-2); border-radius: 12px; font-weight: 520; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
-.picks span::before { content: ""; box-sizing: border-box; position: absolute; left: 13px; top: 13px; width: 16px; height: 16px; border: 1.5px solid var(--text-2); border-radius: 50%; }
+.picks label > span { position: relative; min-height: 44px; padding: 10px 14px 10px 40px; border: 1px solid var(--line-2); border-radius: 12px; font-weight: 520; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
+.picks label > span::before { content: ""; box-sizing: border-box; position: absolute; left: 13px; top: 13px; width: 16px; height: 16px; border: 1.5px solid var(--text-2); border-radius: 50%; }
 .picks input:hover + span { background: var(--hover); }
 .picks input:checked + span { border-color: var(--accent); background: var(--accent-fill); } .picks input:checked + span::before { border: 5px solid var(--accent); }
 .picks input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.picks .same { color: var(--text-2); font-weight: 450; } .picks b { font-weight: 650; }
 .picks small { display: block; font-weight: 400; color: var(--text-2); } .picks img { display: block; width: 96px; height: 96px; border-radius: 50%; object-fit: cover; }
 .pair { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 12px; padding: 9px 0; } .pair + .pair { border-top: 1px solid var(--line); }
 .pair p { white-space: pre-line; overflow-wrap: anywhere; } .pair small { color: var(--text-2); } .pair .none { color: var(--text-2); }
@@ -812,7 +813,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 }
 @media (max-width: 560px) {
   .comparison { padding: 4px 16px 18px; } .pair { grid-template-columns: minmax(0, 1fr); } .heads a { flex-direction: column; align-items: flex-start; gap: 8px; }
-  .picks span { padding-left: 36px; } .picks span::before { left: 11px; } .picks img { width: 72px; height: 72px; } .decide .button, .decide .secondary { flex: 1 0 100%; }
+  .picks label > span { padding-left: 36px; } .picks label > span::before { left: 11px; } .picks img { width: 72px; height: 72px; } .decide .button, .decide .secondary { flex: 1 0 100%; }
   .maybe-same { flex-wrap: wrap; } .maybe-same > span { flex: 1; } .maybe-same a { min-height: 44px; display: inline-flex; align-items: center; margin: 0; }
   .twins > li > div { grid-template-columns: minmax(0, 1fr); } .twins > li > p { flex-basis: 100%; } .success button { min-height: 44px; }
   .to-network { font-size: 0; gap: 0; } .to-network .ic { width: 20px; height: 20px; }

@@ -149,10 +149,10 @@ def test_a_changed_contact_is_not_overwritten_with_old_choices(service, store, c
     assert len(store.conflicts()) == 1
 
 
-def test_dismissing_keeps_everything_as_it_is(service, store, conflict):
+def test_keeping_everything_here_settles_it_without_a_change(service, store, conflict):
     text = service.dav.cards()["a1"][2]
     entries = len(store.history())
-    service.dismiss_conflict("a1", conflict)
+    service.resolve_conflict("a1", conflict, set(), None, BROWSER)
     assert store.conflicts() == [] and service.dav.cards()["a1"][2] == text
     assert len(store.history()) == entries
     with pytest.raises(NotFound):
@@ -175,7 +175,7 @@ def test_a_conflict_belongs_to_its_contact(service, conflict):
     with pytest.raises(NotFound):
         service.conflict(other, conflict)
     with pytest.raises(NotFound):
-        service.dismiss_conflict(other, conflict)
+        service.resolve_conflict(other, conflict, set(), None, BROWSER)
 
 
 def test_erasing_a_contact_erases_its_conflicts(service, store, conflict):
@@ -208,9 +208,23 @@ def test_choosing_without_javascript(me, service, store, conflict):
     assert store.conflicts() == []
 
 
-def test_dismissing_without_javascript(me, store, conflict):
-    done = me.post(f"/contacts/a1/conflicts/{conflict}/dismiss")
-    assert done.url.path == "/contacts/a1" and store.conflicts() == []
+def test_no_button_throws_the_version_of_the_device_away(me, store, conflict):
+    """Saving with everything on "Here" keeps the contact as it is. A second button for that misled."""
+    assert "Keep everything as it is" not in me.get(f"/contacts/a1/conflicts/{conflict}").text
+    assert me.post(f"/contacts/a1/conflicts/{conflict}/dismiss").status_code in (404, 405)
+    assert len(store.conflicts()) == 1
+
+
+def test_lines_that_are_the_same_on_both_sides_step_back(me, pc, service, store):
+    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "TEL:012", "TEL:0555"), new=True)
+    old = pc.etag("a1.vcf")
+    service.update(
+        "a1", {"phones": [{"value": "999", "label": ""}, {"value": "0555", "label": ""}]}, None, BROWSER
+    )
+    assert pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "TEL:111", "TEL:0555"), etag=old).status_code == 412
+    page = me.get(f"/contacts/a1/conflicts/{store.conflicts()[0]['id']}").text
+    assert page.count('<span class="same">0555</span>') == 2
+    assert "<b>999</b>" in page and "<b>111</b>" in page
 
 
 def test_choosing_by_hand(browser, service, conflict):  # noqa: F811
