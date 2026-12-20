@@ -1,0 +1,75 @@
+# Peoplebase: instructions for coding agents
+
+Peoplebase is a private contact manager for one person: contacts, birthdays, relationships and moments, in the browser, on the devices over CardDAV and for an AI over MCP. Python 3.12, Starlette, SQLite, embedded Radicale, one container.
+
+Read [docs/requirements-and-design.md](docs/requirements-and-design.md) before you change behaviour: it says what was decided and why. Keep it up to date. Setup is in [README.md](README.md), working and releasing in [CONTRIBUTING.md](CONTRIBUTING.md), running it in [docs/operations.md](docs/operations.md).
+
+## Commands
+
+```sh
+uv sync
+uv run pytest tests/test_merging.py                  # the tests a change needs
+uv run ruff check . && uv run ruff format --check .
+uv run python scripts/preview.py --samples           # the app with made-up people on http://localhost:8000
+```
+
+The tests in the browser need `uv run playwright install chromium` once.
+
+**Locally, run only the tests the change needs**, plus `tests/test_english_only.py` if you wrote text. GitHub runs all of them on every push (from the first push that contains the workflows). Run everything locally only if a change can affect everything.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `src/peoplebase/service.py` | All actions. Web, MCP and export use the same ones. |
+| `src/peoplebase/vcard.py`, `dav.py` | Reading and changing vCards, sync with the devices |
+| `src/peoplebase/store.py`, `schema.py` | What the app itself stores, and the steps of the database |
+| `src/peoplebase/entries.py`, `relationships.py`, `dates.py` | Kinds of entries and relationships, imprecise dates |
+| `src/peoplebase/duplicates.py`, `merging.py` | Finding and merging duplicates |
+| `src/peoplebase/mcp_server.py` | Tools for an AI |
+| `src/peoplebase/web.py`, `forms.py`, `templates/`, `static/` | Interface |
+| `src/peoplebase/auth.py`, `app.py` | Sign-in, environment variables |
+| `src/peoplebase/i18n.py`, `locales/` | Languages |
+| `scripts/release.py`, `.github/workflows/` | Releases |
+
+## Rules
+
+**One rule, every way in**
+- Rules belong in `service.py` and the modules below it, so that web and MCP behave the same. A new field usually has to be added to the form, MCP, history, search, merging and export. Tests report some of the gaps, not all.
+- What can't be undone, such as erasing for good, is not offered over MCP.
+- The descriptions of the MCP tools are instructions for an AI. Keep them in step with the behaviour.
+
+**Data**
+- The vCards are the only source of contact data. Don't keep a second copy in SQLite. Unknown fields of a card always survive.
+- Every change to contacts, relationships and entries is in the history and can be undone. Erasing for good is the only exception.
+- What a device sends is never refused because the app finds it implausible. Such rules apply only in the browser and over MCP.
+- Never change a step in `schema.py` that is on `main`. Append a new one to `STEPS` and test it with an older database (`tests/test_schema.py`). `STEPS` stays a plain tuple, `scripts/release.py` reads it without running it.
+
+**Interface**
+- Links and forms work without JavaScript, only the network needs it. JavaScript makes them more pleasant.
+- The Content-Security-Policy is strict: no inline scripts or styles, nothing from other servers. Fonts and icons ship with the app.
+- It has to work on a phone, with the keyboard, and in light and dark.
+
+**Tests**
+- Test first: new behaviour and every fixed bug begin with a test that fails. Check refusals too.
+- Only made-up people.
+
+**Privacy**
+- Secrets, real contacts, exports and databases never get into the repository, an issue or a log.
+- Never use the live app or its connector for trying something out. Use the preview.
+- In documents and tests the address is `example.org`. Only `docs/deployment-plan.md` names the real one, until it is deleted.
+
+## Language and style
+
+- Everything is in English: code, comments, documents, commits, issues. German is only in `src/peoplebase/locales/de.json`, `tests/test_english_only.py` checks that. Every new text of the interface is written as `t("…")` or `q("…")` and needs its translation there.
+- Plain words. An error message says what is wrong and what to do.
+- Small and readable code. Comments explain why, not what. ruff formats it.
+
+## Git and releases
+
+- Commit subjects: `feat: …`, `fix: …`, `docs: …`, `test: …`, `ci: …`, `chore: …`. A `!` marks a change that forces whoever runs the app to act.
+- Small changes may go straight to `main`, larger ones go through a pull request. Never rewrite what has been pushed. Push or merge only if the person you work for has said so.
+- **Never create a release branch or push to one unless the owner has said so for exactly this release.** Every push to `release/x.y` becomes a version at once.
+- A fix goes to `main` first, then `git cherry-pick -x` to the release branch. It must not touch `schema.py` and needs no new required variable.
+- Nobody sets tags by hand. Nothing is deployed from this repository.
+- The repository uses Git's SHA-256 object format, some tools can't read it.

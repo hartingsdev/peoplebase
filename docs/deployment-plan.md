@@ -1,8 +1,8 @@
 # Deployment plan: charlie
 
-Plan only, nothing of this is done. The app is improved first. Written on 20 December 2026. Delete this file once the app is live.
+Written on 20 December 2026. The workflows of step 1 are written, everything else is only a plan. The app is improved first. Delete this file once the app is live.
 
-The pattern is the one of Boardrobe: GitHub Actions builds the image, the private GitHub registry (ghcr.io) holds it, and the `infrastructure` repository pins it by digest and deploys it with pyinfra. Nothing updates itself.
+The pattern is the one of Boardrobe: GitHub Actions builds an image for every version, the private GitHub registry (ghcr.io) holds it, and the `infrastructure` repository pins it by digest and deploys it with pyinfra. Nothing updates itself.
 
 ## Decided (20 December 2026)
 
@@ -12,12 +12,17 @@ The pattern is the one of Boardrobe: GitHub Actions builds the image, the privat
 
 ## 1. Image (this repository)
 
-- Workflow `.github/workflows/image.yml`, modelled on Boardrobe: actions pinned by SHA, ruff, pytest with Chromium, build, trial run of the container, push only from `main`.
-- Trial run: healthy, user 10001, `/data` writable, clean stop, second start on existing data, all with a limit on memory. This is also the first build of the `Dockerfile` ever.
-- Tag `<date>-<commit, 12 characters>`. The summary of the run prints the tag with its digest.
-- Check first: the repository uses SHA-256. `actions/checkout` and the link between package and repository have to cope with that. If they don't, go back to SHA-1 before anything depends on it.
-- `gh` can read the run and its digest. If GitHub refuses the workflow file, the user adds the `workflow` scope.
-- AI agents get their own public client without a secret, one per app and named `-agent` because it is not tied to Claude, so the web client no longer opens `/mcp`. That needs two settings more in the app (`MCP_OIDC_ISSUER`, `MCP_OIDC_CLIENT_ID`), test first.
+Written, but not run on GitHub yet:
+
+- Every push runs the tests, builds the image and starts it as a trial. Nothing is uploaded.
+- A push to a branch `release/x.y` becomes a version: tests, image, trial start, then tag, upload and a draft of the release with the line for the server (tag and digest). How this works and why: [CONTRIBUTING.md](../CONTRIBUTING.md#releases). The image tag is the version, for example `1.0.0`.
+- The repository uses SHA-256. Boardrobe does too, and GitHub Actions and ghcr.io cope with that there.
+
+Still to do:
+
+- Create the first release branch, once the app is ready for the real data. Choose its number then. The first run also shows what nobody could try locally: the tag on GitHub and the upload of a package that doesn't exist yet.
+- `gh` can read the run and its digest. If GitHub refuses a push with workflow files, the user adds the `workflow` scope.
+- AI agents get their own public client without a secret, one per app and named `-agent` because it is not tied to Claude, so the web client no longer opens `/mcp`. That needs two settings more in the app (`MCP_OIDC_ISSUER`, `MCP_OIDC_CLIENT_ID`), test first. This is planned, not built.
 
 ## 2. Configuration (`infrastructure` repository)
 
@@ -59,6 +64,6 @@ Each step that changes a server needs its own approval, with a dry run before. R
 
 ## Updates and going back
 
-New version: take tag and digest from the workflow, change the line in `compose.yml.j2`, back up, deploy. Going back means the previous digest, plus the backup if the data format changed.
+New version: take the line with tag and digest from the release on GitHub, change it in `compose.yml.j2`, back up, deploy. Going back means the previous line, plus the backup if the database version changed. Details are in [operations.md](operations.md#updating).
 
 Back to Monica: give it its route again. Its data is unchanged, but changes made in Peoplebase since then are not in it.
