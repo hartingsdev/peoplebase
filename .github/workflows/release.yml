@@ -1,0 +1,128 @@
+# Every push to release/x.y becomes a version: creating the branch gives x.y.0, the next push x.y.1 and so on.
+# Tests first, then image, tag, upload and a draft of the release. If something fails before the tag, the number
+# stays free. The rules are in scripts/release.py, the steps for people in CONTRIBUTING.md.
+#
+# Without `paths-ignore`: creating a branch changes no files and would start nothing.
+name: Release
+
+on:
+  push:
+    branches: ['release/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  # One version after the other. Of several waiting pushes GitHub keeps only the newest.
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # All branches and tags: the rules look at main and at earlier versions.
+          fetch-depth: 0
+      - name: Version for this commit
+        id: version
+        run: |
+          if ! version="$(python3 scripts/release.py version "$GITHUB_REF_NAME" 2> reason.txt)"; then
+            echo "::error title=No release::$(cat reason.txt)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "This push becomes version $version." >> "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    name: Tests
+    needs: version
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    name: Release ${{ needs.version.outputs.version }}
+    needs: [version, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      # For the tag and the draft of the release.
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/image
+        with:
+          version: ${{ needs.version.outputs.version }}
+
+      # A version that exists is never replaced. Only a clear “not there” may go on, no other error. This comes
+      # before the tag, so that an unclear answer uses up no number.
+      - name: Look into the registry
+        id: registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE:$VERSION" > /dev/null 2> missing.txt; then
+            docker pull --quiet "$IMAGE:$VERSION"
+            revision="$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE:$VERSION")"
+            if [ "$revision" != "$GITHUB_SHA" ]; then
+              echo "::error title=Version exists::$IMAGE:$VERSION was built from $revision. It is not replaced."
+              exit 1
+            fi
+            echo "uploaded=yes" >> "$GITHUB_OUTPUT"
+            echo "Version $VERSION has already been uploaded."
+          elif ! grep -qiE 'manifest unknown|no such manifest|name unknown' missing.txt; then
+            echo "::error title=Unclear answer from the registry::$(cat missing.txt)"
+            exit 1
+          fi
+
+      # Only now, and before the upload: a repeated run then knows that this commit is this version.
+      - name: Tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git rev-parse --verify --quiet "refs/tags/$VERSION" > /dev/null; then
+            echo "Version $VERSION already has its tag."
+          else
+            gh api --silent "repos/$GITHUB_REPOSITORY/git/refs" --raw-field "ref=refs/tags/$VERSION" --raw-field "sha=$GITHUB_SHA"
+          fi
+
+      - name: Upload
+        id: upload
+        env:
+          UPLOADED: ${{ steps.registry.outputs.uploaded }}
+        run: |
+          if [ "$UPLOADED" != yes ]; then
+            docker push "$IMAGE:$VERSION"
+          fi
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")"
+          echo "image=$IMAGE:$VERSION@${digest#*@}" >> "$GITHUB_OUTPUT"
+          docker logout ghcr.io
+
+      - name: Draft of the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPLOADED: ${{ steps.upload.outputs.image }}
+        run: |
+          {
+            python3 scripts/release.py notes "$VERSION"
+            printf '\n## Image\n\n```\n%s\n```\n' "$UPLOADED"
+          } > notes.md
+          # Drafts do not show up under their tag, hence the list.
+          existing="$(gh release list --limit 200 --json name --jq '.[] | select(.name == env.VERSION) | .name')"
+          if [ -z "$existing" ]; then
+            gh release create "$VERSION" --draft --verify-tag --title "$VERSION" --notes-file notes.md
+          fi
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
