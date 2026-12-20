@@ -41,6 +41,7 @@ def _hash(secret: str) -> str:
 
 # Single details about a person. Each one has a column, a new one needs a step in schema.py.
 NO_EXTRAS = {
+    "born": "",  # a birthday without a day. The service shows it as the birthday if the card has none
     "how_met": "",
     "met_on": "",
     "met_place": "",

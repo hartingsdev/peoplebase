@@ -58,6 +58,7 @@ def test_an_old_database_ends_up_like_a_new_one(tmp_path, file):
     assert version(file) == len(schema.STEPS)
     assert columns(file) == columns(Store(tmp_path / "new").file)
     assert store.extras()["a"]["how_met"] == "Choir" and store.extras()["a"]["skipped"] is False
+    assert store.extras()["a"]["born"] == ""
     assert [(e["id"], e["title"], e["people"]) for e in store.entries()] == [(7, "Bello", [])]
     assert [e["id"] for e in store.history()] == [3]
 

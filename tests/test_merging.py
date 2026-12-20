@@ -92,11 +92,11 @@ def test_every_value_of_the_card_moves(service, two, name):
 
 def test_differing_values_have_to_be_decided(service, two):
     keep, other = two
-    service.update(keep, {"job": "Pilot", "birthday": "--05-06", "note": "Tea"}, None, ACTOR)
-    service.update(other, {"job": "Carpenter", "birthday": "1980-05-06", "note": "Cake"}, None, ACTOR)
+    service.update(keep, {"job": "Pilot", "birthday": "1980", "note": "Tea"}, None, ACTOR)
+    service.update(other, {"job": "Carpenter", "birthday": "1981-05-06", "note": "Cake"}, None, ACTOR)
     plan = service.compare(keep, other)
     assert plan.differences == {
-        "birthday": ("--05-06", "1980-05-06"),
+        "birthday": ("1980", "1981-05-06"),
         "job": ("Pilot", "Carpenter"),
         "note": ("Tea", "Cake"),
     }
@@ -110,6 +110,51 @@ def test_differing_values_have_to_be_decided(service, two):
     service.merge(keep, other, {"job": "Pilot", "birthday": "1980-05-06", "note": "Tea\nCake"}, ACTOR)
     k = service.contact(keep)
     assert (k["job"], k["birthday"], k["note"]) == ("Pilot", "1980-05-06", "Tea\nCake")
+
+
+@pytest.mark.parametrize(
+    "ours, theirs, result",
+    [
+        ("1980", "1980-05-06", "1980-05-06"),
+        ("1980-05-06", "--05-06", "1980-05-06"),
+        ("~1980", "1980-05", "1980-05"),
+        ("1980", "~1980", "1980"),
+    ],
+)
+def test_birthdays_that_fit_are_no_question(service, two, ours, theirs, result):
+    keep, other = two
+    service.update(keep, {"birthday": ours}, None, ACTOR)
+    service.update(other, {"birthday": theirs}, None, ACTOR)
+    assert service.compare(keep, other).differences == {}
+    service.merge(keep, other, {}, ACTOR)
+    assert service.contact(keep)["birthday"] == result
+
+
+@pytest.mark.parametrize(
+    "ours, theirs, choice, value",
+    [
+        ("--05-06", "1980", "both", "1980-05-06"),
+        ("1980-05", "--05-06", "both", "1980-05-06"),
+        ("--05-06", "~1980", "keep", "--05-06"),
+        ("~1980", "1985", "other", "1985"),
+        ("1980-05", "1981", "keep", "1980-05"),
+        ("1980-05", "1981-05-06", "other", "1981-05-06"),
+    ],
+)
+def test_the_more_precise_birthday_is_suggested(service, store, two, ours, theirs, choice, value):
+    keep, other = two
+    service.update(keep, {"birthday": ours}, None, ACTOR)
+    service.update(other, {"birthday": theirs}, None, ACTOR)
+    plan = service.compare(keep, other)
+    assert plan.suggestion("birthday") == choice and plan.value("birthday", choice) == value
+    number = service.merge(keep, other, plan.suggested(), ACTOR)
+    assert service.contact(keep)["birthday"] == value
+    # On the card if there is a day, otherwise in the app, as after any other change.
+    assert store.extras().get(keep, NO_EXTRAS)["born"] == (
+        "" if len(value) == 10 or value.startswith("--") else value
+    )
+    service.restore(number, ACTOR)
+    assert [service.contact(uid)["birthday"] for uid in two] == [ours, theirs]
 
 
 def test_lists_are_united_and_keep_their_labels(service, two):
@@ -320,7 +365,7 @@ def test_who_stays(service, two):
 def test_devices_see_one_change_and_one_deletion(service, two, pc, phone):
     keep, other = two
     service.update(keep, {"birthday": "--05-06"}, None, ACTOR)
-    service.update(other, {"birthday": "1980-05-06", "job": "Pilot"}, None, ACTOR)
+    service.update(other, {"birthday": "1980-05-07", "job": "Pilot"}, None, ACTOR)
     names = {field(text, "UID"): name for name, text in phone.contacts().items()}
     token, *_ = phone.sync(ADDRESS_BOOK)
     number = service.merge(keep, other, {"birthday": "1980-05-06"}, ACTOR)

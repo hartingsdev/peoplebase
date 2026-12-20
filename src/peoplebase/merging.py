@@ -16,6 +16,7 @@ from .vcard import FIELD_LABELS, InvalidInput
 LISTS = ("phones", "emails", "addresses", "contact_methods", "circles")
 SINGLE = tuple(f for f in FIELD_LABELS if f not in (*LISTS, "photo"))
 JOINABLE = ("how_met", "food", "note")
+DATES = ("birthday", "met_on", "death_date")
 
 
 class Undecided(InvalidInput):
@@ -41,22 +42,55 @@ class Plan:
     def suggestion(self, name: str) -> str:
         """The more complete value. Texts are joined, then nothing is lost."""
         a, b = self.differences[name]
+        if self.joined(name):
+            return "both"
+        if name in ("photo", "met_through"):
+            return "keep"
+        # An estimated year says less than any other date.
+        ours, theirs = (0 if name in DATES and value.startswith("~") else len(value) for value in (a, b))
+        return "other" if theirs > ours else "keep"
+
+    def joined(self, name: str) -> str:
+        """Both values as one, where that makes sense."""
+        a, b = self.differences[name]
         if name in JOINABLE:
-            return "other" if a in b else "keep" if b in a else "both"
-        return "other" if name not in ("photo", "met_through") and len(b) > len(a) else "keep"
+            return f"{a}\n{b}"
+        if name == "birthday":  # a day without a year, and a year with nothing or the same month
+            for day, year in ((a, b), (b, a)):
+                if (
+                    day.startswith("--")
+                    and year[:4].isdecimal()
+                    and len(year) < 10
+                    and year[4:] in ("", day[1:4])
+                ):
+                    return year[:4] + day[1:]
+        return ""
 
     def value(self, name: str, choice: str):
         """`choice` is keep, other or both."""
         a, b = self.differences[name]
         if name == "photo":
             a, b = self.keep["uid"], self.other["uid"]
-        options = {"keep": a, "other": b} | ({"both": f"{a}\n{b}"} if name in JOINABLE else {})
+        options = {"keep": a, "other": b} | ({"both": both} if (both := self.joined(name)) else {})
         if choice not in options:
             raise Undecided([name])
         return options[choice]
 
     def suggested(self) -> dict:
         return {f: self.value(f, self.suggestion(f)) for f in self.differences}
+
+
+def _containing(name: str, a: str, b: str) -> str:
+    """The value that already says what the other one says, or nothing if they differ."""
+    if name in JOINABLE and (a in b or b in a):
+        return b if a in b else a
+    if name in DATES:
+        for less, more in ((a, b), (b, a)):
+            in_year = less.startswith("~") and more[:4] == less[1:]
+            in_day = less.startswith("--") and len(more) == 10 and more.endswith(less[1:])
+            if more.startswith(less) or in_year or in_day:
+                return more
+    return a if a == b else ""
 
 
 def compare(keep: dict, other: dict, everyone: dict, photos: tuple) -> Plan:
@@ -66,7 +100,7 @@ def compare(keep: dict, other: dict, everyone: dict, photos: tuple) -> Plan:
         if k["met_through"] == second["uid"] or (second["met_through"] and k["met_through"] not in everyone):
             k["met_through"] = ""
     differences = {f: (keep[f], other[f]) for f in SINGLE if f in keep and keep[f] and other[f]}
-    differences = {f: (a, b) for f, (a, b) in differences.items() if a != b}
+    differences = {f: both for f, both in differences.items() if not _containing(f, *both)}
     if all(photos) and photos[0] != photos[1]:
         differences["photo"] = (keep["uid"], other["uid"])
     return Plan(keep, other, differences)
@@ -81,8 +115,14 @@ def new_fields(plan: Plan, values: dict) -> dict:
         raise InvalidInput(t("Only values that differ can be chosen, not: {fields}", fields=names))
     if values.get("photo", plan.keep["uid"]) not in (plan.keep["uid"], plan.other["uid"]):
         raise Undecided(["photo"])
-    missing = {f: plan.other[f] for f in SINGLE if f in plan.other and plan.other[f] and not plan.keep[f]}
-    return missing | {f: w for f, w in values.items() if f != "photo"}
+    result = {f: w for f, w in values.items() if f != "photo"}
+    for f in SINGLE:
+        ours, theirs = plan.keep.get(f), plan.other.get(f)
+        if theirs and f not in plan.differences:
+            value = _containing(f, ours, theirs) if ours else theirs
+            if value != ours:
+                result[f] = value
+    return result
 
 
 def move(plan: Plan, birthday: str, everyone: dict, store) -> None:

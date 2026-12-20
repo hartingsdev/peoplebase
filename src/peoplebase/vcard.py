@@ -24,6 +24,7 @@ FIELD_LABELS = {
     "contact_methods": q("Contact methods"),
     "circles": q("Circles"),
     "photo": q("Photo"),
+    "born": q("Birthday"),
     "how_met": q("How you met"),
     "met_on": q("Met on"),
     "met_place": q("Met in"),
@@ -147,6 +148,11 @@ def birthday(card) -> str | None:
     except ValueError:
         return None
     return f"--{month}-{day}" if year == "--" else f"{year}-{month}-{day}"
+
+
+def has_day(birthday: str) -> bool:
+    """Whether the day and the month are known, as in `1990-05-06` and `--05-06`, but not in `1990-05`."""
+    return len(birthday) == 10 or birthday.startswith("--")
 
 
 def _display_name(card) -> str:
@@ -305,7 +311,7 @@ def apply(text: str | None, fields: dict) -> str:
     if "circles" in fields:
         _set_circles(card, fields["circles"])
     if "birthday" in fields:
-        _set_birthday(card, check("birthday", fields["birthday"]))
+        _set_birthday(card, check_birthday(fields["birthday"]))
     for field in LISTS.keys() & fields.keys():
         _set_list(card, field, fields[field])
     if {*NAME_PARTS, "company"} & fields.keys():
@@ -467,6 +473,27 @@ def check(field: str, value, multiline: bool = False) -> str:
     return value
 
 
+def check_birthday(value) -> str:
+    """As precise as known: `YYYY-MM-DD`, `--MM-DD`, `YYYY-MM`, `YYYY` or `~YYYY` for an estimate."""
+    value = check("birthday", value)
+    # 2000 is a leap year, so 29 February without a year is valid too.
+    day = "2000" + value[1:] if value.startswith("--") else value.removeprefix("~")
+    if value:
+        try:
+            if not re.fullmatch(r"~?\d{4}|\d{4}-\d\d(-\d\d)?|--\d\d-\d\d", value, re.ASCII):
+                raise ValueError
+            if date.fromisoformat(day + "-01-01"[: 10 - len(day)]).year not in YEARS:
+                raise ValueError
+        except ValueError:
+            raise InvalidInput(
+                t(
+                    "Birthday: use YYYY-MM-DD, or --MM-DD without a year."
+                    " If less is known, use YYYY-MM, YYYY or ~YYYY for an estimate."
+                )
+            ) from None
+    return value
+
+
 def _set(card, prop: str, value: str) -> None:
     if _text(getattr(getattr(card, prop, None), "value", "")) == value:
         return
@@ -546,22 +573,14 @@ def _set_circles(card, circles) -> None:
 def _set_birthday(card, value: str) -> None:
     if value == (birthday(card) or ""):
         return
-    match = re.fullmatch(r"(\d{4}|-)-(\d{2})-(\d{2})", value)
-    if value:
-        try:
-            year, month, day = match.groups()
-            # 2000 is a leap year, so 29 February without a year is valid too.
-            date(2000 if year == "-" else int(year), int(month), int(day))
-            if year != "-" and int(year) not in YEARS:
-                raise ValueError
-        except (AttributeError, ValueError):
-            raise InvalidInput(t("Birthday: use YYYY-MM-DD, or --MM-DD without a year.")) from None
+    if value and not has_day(value):
+        raise InvalidInput(t("Devices only understand a birthday with day and month."))
     card.contents.pop("bday", None)
     if not value:
         return
     line = card.add("bday")
-    if year == "-":
-        line.value = f"1604-{month}-{day}"
+    if value.startswith("--"):
+        line.value = f"1604-{value[2:]}"
         line.params["X-APPLE-OMIT-YEAR"] = ["1604"]
     else:
         line.value = value

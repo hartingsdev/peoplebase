@@ -9,16 +9,16 @@ import uuid
 import zipfile
 from collections import Counter
 from collections.abc import Iterable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from . import duplicates, merging, schema, vcard
 from . import entries as entry_types
 from . import relationships as rel
-from .dates import parse_date
+from .dates import format_date, parse_date
 from .dav import Conflict, Dav
 from .i18n import CATALOGUES, capitalized, current, in_all_languages, q, t
 from .photos import shrink
-from .store import AI, BROWSER, NO_EXTRAS, Change, Store, to_json
+from .store import AI, BROWSER, NO_EXTRAS, TIMEZONE, Change, Store, to_json
 from .text import searchable
 from .vcard import FIELD_LABELS, InvalidInput
 
@@ -28,6 +28,7 @@ COMPLETE_IF_ANY = ("how_met", "met_on", "met_place", "met_through", "deceased", 
 FAR_AHEAD = 45  # days
 QUIET_AFTER = 90  # days
 ANNIVERSARIES = {1, *range(5, 101, 5)}
+ESTIMATE_OFF = 10  # years an estimated year of birth may be wrong
 COMMON_CIRCLES = (q("Family"), q("Friends"), q("Work"))
 # Offered in the form as well, but not shown anywhere before somebody is in them.
 MORE_CIRCLES = (q("School"), q("University"), q("Neighbours"), q("Club"))
@@ -76,6 +77,7 @@ class ContactService:
             result[uid] = {
                 **parsed[uid, etag, language],
                 **extra,
+                "birthday": parsed[uid, etag, language]["birthday"] or extra["born"],
                 "entries": {kind: entry_types.ordered(kind, e) for kind, e in entries[uid].items()},
                 "me": uid == me,
                 "version": version,
@@ -234,10 +236,10 @@ class ContactService:
         return card and vcard.photo(vcard.parse(card[2]))
 
     def upcoming_birthdays(self, days: int = 60, today: date | None = None) -> list[dict]:
-        today = today or date.today()
+        today = today or _today()
         result = []
         for k in self._everyone().values():
-            if not k["birthday"] or k["deceased"]:
+            if not vcard.has_day(k["birthday"]) or k["deceased"]:
                 continue
             month, day = int(k["birthday"][-5:-3]), int(k["birthday"][-2:])
             when = _next_date(today, month, day)
@@ -257,7 +259,7 @@ class ContactService:
 
     def home(self, today: date | None = None) -> dict:
         """The time around today: what was, what is coming, who hasn't been around, this day in other years."""
-        today = today or date.today()
+        today = today or _today()
         with_me = self._everyone()
         everyone = {uid: k for uid, k in with_me.items() if not k["me"]}
 
@@ -321,7 +323,7 @@ class ContactService:
         for uid, k in everyone.items():
             if k["deceased"] or k["me"]:
                 continue
-            if k["birthday"]:
+            if vcard.has_day(k["birthday"]):
                 add("birthday", k["birthday"], uid)
             if len(k["met_on"]) == 10:
                 add("met", k["met_on"], uid)
@@ -343,14 +345,17 @@ class ContactService:
 
     @staticmethod
     def _public(k: dict) -> dict:
-        return {f: w for f, w in k.items() if not f.startswith("_")}
+        """`born` is already in the birthday."""
+        return {f: w for f, w in k.items() if not f.startswith("_") and f != "born"}
 
     # --- Changing ---
 
-    def create(self, fields: dict, actor: str, someone_else: Iterable[str] = ()) -> str:
+    def create(
+        self, fields: dict, actor: str, today: date | None = None, someone_else: Iterable[str] = ()
+    ) -> str:
         """Adds a contact. `someone_else` are the UIDs of similar ones that are not the same person."""
         uid = str(uuid.uuid4())
-        text, extras = self._new_card(uid, fields)
+        text, extras = self._new_card(uid, fields, today)
         with self.dav.lock:
             self._check_met_through(uid, extras, {}, self.dav.cards())
             self.dav.save(uid, text, None, actor)
@@ -363,11 +368,16 @@ class ContactService:
                 self.store.set_distinct(uid, existing)
         return uid
 
-    def _new_card(self, uid: str, fields: dict) -> tuple[str, dict]:
+    def _new_card(self, uid: str, fields: dict, today: date | None = None) -> tuple[str, dict]:
         fields, extras = self._split(fields)
+        nothing = {**NO_EXTRAS, "birthday": ""}
+        self._check_dates({**nothing, **fields, **extras}, nothing, today or _today())
+        self._place_birthday(fields, extras, "")
         return vcard.apply(None, {"first_name": "", **fields, "uid": uid}), extras
 
-    def update(self, uid: str, fields: dict, version: str | None, actor: str) -> dict:
+    def update(
+        self, uid: str, fields: dict, version: str | None, actor: str, today: date | None = None
+    ) -> dict:
         """Changes only the given fields. Does nothing if `version` no longer matches."""
         with self.dav.lock:
             everyone = self._everyone()
@@ -376,7 +386,7 @@ class ContactService:
                 raise NotFound(t("That contact doesn’t exist."))
             if version is not None and version != k["version"]:
                 raise Conflict(t("This contact has changed in the meantime. Please reload and try again."))
-            text, extras = self._changed(k, fields)
+            text, extras = self._changed(k, fields, today)
             if "birthday" in fields:
                 self._check_ages(uid, str(fields["birthday"] or "").strip(), everyone)
             if text != k["_text"]:
@@ -384,10 +394,12 @@ class ContactService:
             self.store.set_extras(uid, extras, actor)
             return self.contact(uid)
 
-    def _changed(self, k: dict, fields: dict) -> tuple[str, dict]:
+    def _changed(self, k: dict, fields: dict, today: date | None = None) -> tuple[str, dict]:
         """The card and the extras of `k` with other values. Everything is checked, nothing saved."""
         fields, extras = self._split(fields)
         self._check_met_through(k["uid"], extras, k, self.dav.cards())
+        self._check_dates({**k, **fields, **extras}, k, today or _today())
+        self._place_birthday(fields, extras, k["birthday"])
         changed = any(k[f] != w for f, w in fields.items())
         text = vcard.apply(k["_text"], fields) if changed else k["_text"]
         return text, {**{f: k[f] for f in NO_EXTRAS}, **extras}
@@ -418,6 +430,8 @@ class ContactService:
                 target[f] = vcard.check(f, target[f], multiline=True)
         if "met_place" in extras:
             extras["met_place"] = vcard.check(q("Place"), extras["met_place"])
+        if "birthday" in rest:
+            rest["birthday"] = vcard.check_birthday(rest["birthday"])
         for f in {"met_on", "death_date"} & extras.keys():
             extras[f] = parse_date(extras[f])
         if extras.get("death_date"):
@@ -429,6 +443,40 @@ class ContactService:
         for f in {"deceased", "skipped"} & extras.keys():
             extras[f] = bool(extras[f])
         return rest, extras
+
+    @staticmethod
+    def _check_dates(new: dict, old: dict, today: date) -> None:
+        """Refuses what can't be, but only in what is being changed. Devices may have sent anything."""
+        changed = [f for f in ("birthday", "death_date", "met_on") if new[f] != old[f]]
+        for f in changed:
+            if (day := new[f].removeprefix("~")) > today.isoformat()[: len(day)]:
+                raise InvalidInput(
+                    t("{field}: {date} is in the future.", field=t(FIELD_LABELS[f]), date=format_date(new[f]))
+                )
+        for f in ("death_date", "met_on"):
+            if {f, "birthday"} & {*changed} and _is_before(new[f], new["birthday"]):
+                raise InvalidInput(
+                    t(
+                        "{field}: {date} is before the birth ({birth}).",
+                        field=t(FIELD_LABELS[f]),
+                        date=format_date(new[f]),
+                        birth=format_date(new["birthday"]),
+                    )
+                )
+
+    @staticmethod
+    def _place_birthday(fields: dict, extras: dict, old: str) -> None:
+        """With day and month it belongs on the card. Devices can't cope with less, that stays in the app.
+
+        If a device adds a whole birthday later, that one counts and `born` waits behind it."""
+        if fields.get("birthday", old) == old:
+            fields.pop("birthday", None)
+            return
+        new = fields.pop("birthday")
+        on_card = vcard.has_day(new)
+        extras["born"] = "" if on_card else new
+        if on_card or vcard.has_day(old):
+            fields["birthday"] = new if on_card else ""
 
     @staticmethod
     def _check_met_through(uid: str, extras: dict, previous: dict, existing) -> None:
@@ -647,8 +695,9 @@ class ContactService:
 
     def similar(self, fields: dict) -> list[dict]:
         """Who is probably meant already, before a contact with these fields is added."""
-        card, _ = self._new_card("new", fields)
+        card, extras = self._new_card("new", fields)
         new = vcard.as_dict(vcard.parse(card))
+        new["birthday"] = new["birthday"] or extras.get("born", "")
         return [
             {**self._public(k), "reasons": [t(reason) for reason in reasons]}
             for k in self._everyone().values()
@@ -718,13 +767,20 @@ class ContactService:
         ours, theirs = everyone[keep], everyone[other]
         photos = tuple(vcard.photo(vcard.parse(k["_text"])) for k in (ours, theirs))
         plan = merging.compare(self._public(ours), self._public(theirs), everyone, photos)
-        values = plan.suggested() if values is None else values
+        suggested = values is None
+        values = plan.suggested() if suggested else values
         fields = merging.new_fields(plan, values)
         taken = {f for f in vcard.SIMPLE if f in fields and fields[f] == theirs[f]}
         if values.get("photo", keep if ours["photo"] else other) == other:
             taken.add("photo")
         card, plan.notes = vcard.merge(ours["_text"], theirs["_text"], taken)
-        text, extras = self._changed({**ours, **plan.keep, "_text": card}, fields)
+        try:
+            text, extras = self._changed({**ours, **plan.keep, "_text": card}, fields)
+        except InvalidInput as error:
+            if not suggested:
+                raise
+            plan.problem = str(error)  # another choice may be possible
+            return plan, "", {}
         name = vcard.display_name(vcard.parse(text))
         for lost in dict.fromkeys(vcard.own_name(k["_text"]) for k in (ours, theirs)):
             if lost and lost != name:
@@ -874,6 +930,19 @@ class ContactService:
             z.writestr("contacts.vcf", "".join(k["_text"].rstrip() + "\r\n" for k in contacts))
             z.writestr("contacts.json", json.dumps(data, ensure_ascii=False, indent=2))
         return target.getvalue()
+
+
+def _today() -> date:
+    return datetime.now(TIMEZONE).date()
+
+
+def _is_before(day: str, birthday: str) -> bool:
+    """Only as precisely as both are known: `1980` is not before `1980-03`."""
+    if birthday.startswith("--"):
+        return False
+    if birthday.startswith("~"):
+        birthday = str(int(birthday[1:]) - ESTIMATE_OFF)
+    return rel.is_before(day, birthday)
 
 
 def _next_date(today: date, month: int, day: int) -> date:

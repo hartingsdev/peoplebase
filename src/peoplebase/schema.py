@@ -126,6 +126,11 @@ def _period_and_place(db: sqlite3.Connection) -> None:
     add_columns(db, "entry", place=text)
 
 
+def _partial_birthdays(db: sqlite3.Connection) -> None:
+    """A year of birth, perhaps with the month or estimated. The card only gets whole birthdays."""
+    add_columns(db, "extras", born="TEXT NOT NULL DEFAULT ''")
+
+
 def _actions(db: sqlite3.Connection) -> None:
     """Several changes that belong together, and pairs who look like the same person but aren't."""
     db.execute(
@@ -140,7 +145,7 @@ def _actions(db: sqlite3.Connection) -> None:
     )
 
 
-STEPS = (_baseline, _photos_once, _numbers_once, _period_and_place, _actions)
+STEPS = (_baseline, _photos_once, _numbers_once, _period_and_place, _partial_birthdays, _actions)
 
 
 def upgrade(file: Path) -> None:
