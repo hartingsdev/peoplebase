@@ -6,10 +6,10 @@
 <span class="bild {{ k|farbe }} {{ groesse }}" aria-hidden="true">{{ k|initialen }}{% if k.foto %}<img src="/kontakt/{{ k.uid|kennung }}/foto" alt="" loading="lazy">{% endif %}</span>
 {% endmacro %}
 
-{% macro kreuz(k) %}{% if k.verstorben %} <span class="kreuz" aria-hidden="true">†</span><span class="nur-vorlesen"> (verstorben)</span>{% endif %}{% endmacro %}
+{% macro kreuz(k) %}{% if k.verstorben %} <span class="kreuz" aria-hidden="true">†</span><span class="nur-vorlesen"> ({{ t("deceased") }})</span>{% endif %}{% endmacro %}
 
-{% macro erfolg(text) %}
-{% if text %}<p class="erfolg" role="status">{{ ic("haken") }}<span>{{ text }}</span>{% if "gelöscht" in text %} <a href="/verlauf">Rückgängig machen</a>{% endif %}</p>{% endif %}
+{% macro erfolg(e) %}
+{% if e %}<p class="erfolg" role="status">{{ ic("haken") }}<span>{{ e.text }}</span>{% if e.rueckgaengig %} <a href="/verlauf">{{ t("Undo") }}</a>{% endif %}</p>{% endif %}
 {% endmacro %}
 
 {# Anlegen und Ändern eines Eintrags. `a` beschreibt die Art, `e` ist der vorhandene Eintrag. #}
@@ -17,14 +17,14 @@
 <form class="eintragsform" method="post" action="{{ pfad }}/eintrag" data-teil>
   <input type="hidden" name="art" value="{{ art }}">
   {% if e %}<input type="hidden" name="nummer" value="{{ e.id }}"><input type="hidden" name="stand" value="{{ e.stand }}">{% endif %}
-  {% for feld, name in a.felder.items() %}
+  {% for feld, quelle in a.felder.items() %}{% set name = t(quelle) %}
   {% if feld == "text" %}<label class="ganz">{{ name }} <textarea name="text" rows="3"{% if loop.first %} required{% endif %}>
 {{ e.text if e else "" }}</textarea></label>
   {% elif feld == "erledigt" %}<label class="haken ganz"><input type="checkbox" name="erledigt" value="ja"{% if e and e.erledigt %} checked{% endif %}> {{ name }}</label>
-  {% elif feld == "datum" %}<label>{{ name }} <input name="datum" value="{{ (e.datum|genau) if e else "" }}" placeholder="{{ "heute" if art == "notiz" else "2014, 9.2014 oder 1.9.2014" }}" autocomplete="off"></label>
+  {% elif feld == "datum" %}<label>{{ name }} <input name="datum" value="{{ (e.datum|genau) if e else "" }}" placeholder="{{ t("today") if art == "notiz" else t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
   {% else %}<label{% if loop.first %} class="ganz"{% endif %}>{{ name }} <input name="{{ feld }}" value="{{ e[feld] if e else "" }}"{% if loop.first or art == "link" %} required{% endif %}{% if art == "link" and feld == "wert" %} type="url" placeholder="https://"{% endif %} autocomplete="off"></label>{% endif %}
   {% endfor %}
-  <button class="knopf">{{ "Speichern" if e else "Hinzufügen" }}</button>
+  <button class="knopf">{{ t("Save") if e else t("Add") }}</button>
 </form>
 {% endmacro %}
 
@@ -34,17 +34,17 @@
     {% if art == "link" %}<a class="titel" href="{{ e.wert }}" target="_blank" rel="noreferrer">{{ e.titel }}</a><small>{{ e.wert|rechner }}</small>
     {% else %}
     {% if e.titel %}<strong class="titel">{{ e.titel }}</strong>{% endif %}
-    {% set neben = [e.wert, e.datum|genau, "verschenkt" if e.erledigt else ""]|select|join(", ") %}
+    {% set neben = [e.wert, e.datum|genau, t("given") if e.erledigt else ""]|select|join(", ") %}
     {% if neben and art != "notiz" %}<small>{{ neben }}</small>{% endif %}
     {% if e.text %}<p>{{ e.text }}</p>{% endif %}
     {% if art == "notiz" %}<small>{{ e.datum|genau }}</small>{% endif %}
     {% endif %}
   </div>
   <details>
-    <summary class="weg" aria-label="{{ a.name }} ändern: {{ e.titel or e.text[:40] }}" title="Ändern">{{ ic("stift") }}</summary>
+    <summary class="weg" aria-label="{{ t("Edit {entry}: {text}", entry=t(a.name), text=e.titel or e.text[:40]) }}" title="{{ t("Change") }}">{{ ic("stift") }}</summary>
     <div class="feldkasten">
       {{ eintragsform(pfad, art, a, e) }}
-      <form method="post" action="{{ pfad }}/eintrag/{{ e.id }}/entfernen" data-teil><button class="entfernen">{{ a.name }} entfernen</button></form>
+      <form method="post" action="{{ pfad }}/eintrag/{{ e.id }}/entfernen" data-teil><button class="entfernen">{{ t("Remove {entry}", entry=t(a.name)) }}</button></form>
     </div>
   </details>
 </li>

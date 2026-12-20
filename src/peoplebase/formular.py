@@ -4,6 +4,7 @@ from itertools import zip_longest
 
 from .daten import als_text
 from .eintraege import ARTEN
+from .sprache import t
 from .vcard import Ungueltig
 
 TEXTE = (
@@ -54,16 +55,16 @@ def aus_formular(f) -> dict:
     """Die Eingabe, wie sie ist. So lässt sie sich bei einem Fehler unverändert wieder anzeigen."""
 
     def zeilen(art: str, teile: tuple) -> list[dict]:
-        spalten = [[w.strip() for w in f.getlist(f"{art}_{t}")] for t in teile]
+        spalten = [[w.strip() for w in f.getlist(f"{art}_{teil}")] for teil in teile]
         alle = [dict(zip(teile, werte, strict=True)) for werte in zip_longest(*spalten, fillvalue="")]
         # Ein Label allein ist noch kein Eintrag.
-        return [z for z in alle if any(w for t, w in z.items() if t != "label")]
+        return [z for z in alle if any(w for teil, w in z.items() if teil != "label")]
 
     adressen = zeilen("adresse", ADRESSTEILE)
     for a in adressen:
         a["strasse"] = a["strasse"].replace("\r\n", "\n")
     return {
-        **{t: f.get(t, "").replace("\r\n", "\n").strip() for t in (*TEXTE, *DATEN, "tag", "monat", "jahr")},
+        **{x: f.get(x, "").replace("\r\n", "\n").strip() for x in (*TEXTE, *DATEN, "tag", "monat", "jahr")},
         "verstorben": f.get("verstorben") == "ja",
         "telefone": zeilen("telefon", ("wert", "label")),
         "emails": zeilen("email", ("wert", "label")),
@@ -83,7 +84,7 @@ def eintrag(f) -> tuple[str, dict, int | None]:
     """Art, Angaben und Nummer eines Eintrags aus seinem Formular."""
     art, nummer = f.get("art", ""), f.get("nummer", "")
     if art not in ARTEN:
-        raise Ungueltig("Diese Art von Eintrag gibt es nicht.")
+        raise Ungueltig(t("That type of entry doesn’t exist."))
     angaben = {feld: f.get(feld, "") for feld in ARTEN[art].felder}
     if "erledigt" in angaben:
         angaben["erledigt"] = angaben["erledigt"] == "ja"
@@ -95,7 +96,7 @@ def einzeln(k: dict, feld: str, nr: str, wert: str) -> dict:
     if feld in ("kennengelernt", "notiz", "essen", "beruf", "firma", "spitzname"):
         return {feld: wert}
     if feld not in ("telefone", "emails") or not nr.isdecimal() or int(nr) > len(k[feld]):
-        raise Ungueltig("Dieses Feld lässt sich hier nicht ändern.")
+        raise Ungueltig(t("That field can’t be changed here."))
     liste = [dict(e) for e in k[feld]] + [{"wert": "", "label": ""}]
     liste[int(nr)]["wert"] = wert.strip()
     return {feld: [e for e in liste if e["wert"]]}
@@ -105,7 +106,7 @@ def _geburtstag(tag: str, monat: str, jahr: str) -> str:
     if not (tag or monat or jahr):
         return ""
     if not (tag.isdecimal() and monat.isdecimal()):
-        raise Ungueltig("Der Geburtstag braucht Tag und Monat. Das Jahr darf fehlen.")
+        raise Ungueltig(t("A birthday needs a day and a month. The year is optional."))
     if jahr and not (jahr.isdecimal() and len(jahr) == 4):
-        raise Ungueltig("Das Geburtsjahr braucht vier Ziffern. Es darf auch fehlen.")
+        raise Ungueltig(t("The year of birth needs four digits. You can also leave it out."))
     return f"{jahr or '-'}-{int(monat):02}-{int(tag):02}"

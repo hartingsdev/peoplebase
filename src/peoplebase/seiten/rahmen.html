@@ -1,6 +1,6 @@
 {% from "teile.html" import ic, erfolg %}
 <!doctype html>
-<html lang="de">
+<html lang="{{ sprache() }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,31 +14,31 @@
 <script src="/statisch/app.js" defer></script>
 {% block skripte %}{% endblock %}
 </head>
-<body class="{% block art %}{% endblock %}">
-<a class="sprung" href="#inhalt">Zum Inhalt</a>
+<body class="{% block art %}{% endblock %}" data-keine-verbindung="{{ t("No connection. What you typed is still here.") }}">
+<a class="sprung" href="#inhalt">{{ t("Skip to content") }}</a>
 {% block navigation %}
-{% macro punkt(pfad, symbol, text, an, zahl=0, neu=False) %}
-<a class="punkt" href="{{ pfad }}"{% if an %} aria-current="page"{% endif %}>{{ ic(symbol) }}<span>{{ text }}{% if text == "Geräte" %}<i class="lang"> und KI</i>{% endif %}</span>{% if zahl %}<b{% if neu %} class="neu"{% endif %}>{{ zahl }}</b>{% endif %}</a>
+{% macro punkt(pfad, symbol, text, an, zahl=0, neu=False, lang="") %}
+<a class="punkt" href="{{ pfad }}"{% if an %} aria-current="page"{% endif %}>{{ ic(symbol) }}<span>{{ text }}{% if lang %}<i class="lang"> {{ lang }}</i>{% endif %}</span>{% if zahl %}<b{% if neu %} class="neu"{% endif %}>{{ zahl }}</b>{% endif %}</a>
 {% endmacro %}
 {% set art = w.art if w is defined else "" %}{% set kr = w.kreis if w is defined else "" %}
-<nav class="leiste" aria-label="Bereiche">
+<nav class="leiste" aria-label="{{ t("Main menu") }}">
   <a class="marke" href="/"><img src="/statisch/zeichen.svg" alt="" width="26" height="26"><span>Peoplebase</span></a>
   <div class="haupt">
-    {{ punkt("/", "haus", "Heute", bereich == "heute") }}
-    {{ punkt("/menschen", "menschen", "Menschen", bereich == "menschen" and not art and not kr, leiste.alle) }}
-    {{ punkt("/netz", "netz", "Netz", bereich == "netz") }}
+    {{ punkt("/", "haus", t("Today"), bereich == "heute") }}
+    {{ punkt("/menschen", "menschen", t("People"), bereich == "menschen" and not art and not kr, leiste.alle) }}
+    {{ punkt("/netz", "netz", t("Network"), bereich == "netz") }}
   </div>
   <div class="neben">
-    {{ punkt("/menschen?ansicht=ergaenzen", "eingang", "Zu ergänzen", art == "ergaenzen", leiste.offen, True) }}
-    {{ punkt("/menschen?ansicht=geburtstage", "kuchen", "Geburtstage", art == "geburtstage", leiste.geburtstage) }}
-    <p class="gruppe">Kreise</p>
+    {{ punkt("/menschen?ansicht=ergaenzen", "eingang", t("To complete"), art == "ergaenzen", leiste.offen, True) }}
+    {{ punkt("/menschen?ansicht=geburtstage", "kuchen", t("Birthdays"), art == "geburtstage", leiste.geburtstage) }}
+    <p class="gruppe">{{ t("Circles") }}</p>
     {% for name, zahl in leiste.kreise %}
     <a class="punkt" href="/menschen?{{ {"kreis": name}|urlencode }}"{% if kr == name and bereich == "menschen" %} aria-current="page"{% endif %}><i class="tupfer t{{ loop.index0 % 6 }}"></i><span>{{ name }}</span>{% if zahl %}<b>{{ zahl }}</b>{% endif %}</a>
     {% endfor %}
   </div>
   <div class="unten">
-    {{ punkt("/verlauf", "verlauf", "Verlauf", bereich == "verlauf") }}
-    {{ punkt("/zugaenge", "schluessel", "Geräte", bereich == "zugaenge") }}
+    {{ punkt("/verlauf", "verlauf", t("History"), bereich == "verlauf") }}
+    {{ punkt("/zugaenge", "schluessel", t("Devices"), bereich == "zugaenge", lang=t("and AI")) }}
   </div>
 </nav>
 {% endblock %}

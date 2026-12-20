@@ -1,14 +1,14 @@
 {% extends "rahmen.html" %}
 {% from "teile.html" import ic, bild, kreuz, erfolg %}
-{% block titel %}Heute · Peoplebase{% endblock %}
+{% block titel %}{{ t("Today") }} · Peoplebase{% endblock %}
 {% block art %}heute{% endblock %}
 {% block inhalt %}
 <div class="seite">
   {{ erfolg(hinweis) }}
-  <h1>Wen suchst du?</h1>
+  <h1>{{ t("Who are you looking for?") }}</h1>
   <form class="suche gross" role="search" action="/menschen" data-suche="#treffer" data-sonst="#heute">
-    {{ ic("suche") }}<input type="search" name="suche" placeholder="Name, Ort oder woher ihr euch kennt" aria-label="Menschen suchen" autocomplete="off"><kbd aria-hidden="true">/</kbd>
-    <button class="nur-vorlesen">Suchen</button>
+    {{ ic("suche") }}<input type="search" name="suche" placeholder="{{ t("Name, place or how you met") }}" aria-label="{{ t("Search people") }}" autocomplete="off"><kbd aria-hidden="true">/</kbd>
+    <button class="nur-vorlesen">{{ t("Search") }}</button>
   </form>
   <div class="treffer karte" id="treffer" hidden></div>
 
@@ -17,7 +17,7 @@
     <div class="zwei{% if not (offen and geburtstage) %} eine{% endif %}">
       {% if offen %}
       <section aria-labelledby="offen">
-        <header><h2 id="offen">Zu ergänzen</h2><p>Solange du es noch weißt</p>{% if mehr_offen %}<a href="/menschen?ansicht=ergaenzen">Alle {{ leiste.offen }}</a>{% endif %}</header>
+        <header><h2 id="offen">{{ t("To complete") }}</h2><p>{{ t("While you still remember") }}</p>{% if mehr_offen %}<a href="/menschen?ansicht=ergaenzen">{{ t("All {n}", n=leiste.offen) }}</a>{% endif %}</header>
         <div class="karte">
           {% for p in offen %}
           <form class="frage" method="post" action="/kontakt/{{ p.uid|kennung }}/ergaenzen">
@@ -26,8 +26,8 @@
             <div>
               <h3><a data-person href="/kontakt/{{ p.uid|kennung }}">{{ p.name }}</a></h3>
               <p>{{ p.seit|seit }}{% if p.von %}, {{ p.von }}{% endif %}{% if p.telefone %}, {{ p.telefone[0].wert }}{% endif %}</p>
-              <div class="antwort"><input name="kennengelernt" placeholder="Woher kennst du {{ p.vorname or p.name }}?" aria-label="Woher kennst du {{ p.vorname or p.name }}?" autocomplete="off"><button class="knopf">Merken</button></div>
-              <p class="chips">{% for v in vorschlaege %}<button name="kennengelernt" value="{{ v }}">{{ v }}</button>{% endfor %}<button class="leise" name="ueberspringen" value="ja">Überspringen</button></p>
+              <div class="antwort"><input name="kennengelernt" placeholder="{{ t("How do you know {name}?", name=p.vorname or p.name) }}" aria-label="{{ t("How do you know {name}?", name=p.vorname or p.name) }}" autocomplete="off"><button class="knopf">{{ t("Save|answer") }}</button></div>
+              <p class="chips">{% for v in vorschlaege %}<button name="kennengelernt" value="{{ v }}">{{ v }}</button>{% endfor %}<button class="leise" name="ueberspringen" value="ja">{{ t("Skip") }}</button></p>
             </div>
           </form>
           {% endfor %}
@@ -36,10 +36,10 @@
       {% endif %}
       {% if geburtstage %}
       <section aria-labelledby="bald">
-        <header><h2 id="bald">Bald Geburtstag</h2><a href="/menschen?ansicht=geburtstage">Alle</a></header>
+        <header><h2 id="bald">{{ t("Upcoming birthdays") }}</h2><a href="/menschen?ansicht=geburtstage">{{ t("All") }}</a></header>
         <ul class="karte geburtstage">
           {% for p in geburtstage %}
-          <li><a data-person href="/kontakt/{{ p.uid|kennung }}">{{ bild(p) }}<span><strong>{{ p.name }}</strong><small>{{ ("--" ~ p.datum[5:])|datum }}{% if p.wird %}, wird {{ p.wird }}{% endif %}</small></span><b{% if p.in_tagen < 14 %} class="nah"{% endif %}>{{ p.in_tagen|in_tagen }}</b></a></li>
+          <li><a data-person href="/kontakt/{{ p.uid|kennung }}">{{ bild(p) }}<span><strong>{{ p.name }}</strong><small>{{ ("--" ~ p.datum[5:])|genau }}{% if p.wird %}, {{ t("turns {n}", n=p.wird) }}{% endif %}</small></span><b{% if p.in_tagen < 14 %} class="nah"{% endif %}>{{ p.in_tagen|in_tagen }}</b></a></li>
           {% endfor %}
         </ul>
       </section>
@@ -48,12 +48,12 @@
     {% endif %}
 
     <section id="galerie" aria-labelledby="deine">
-      <header><h2 id="deine">Deine Menschen</h2>
-        <nav class="filter" aria-label="Kreise">
-          <a href="/" data-ersetze="#galerie"{% if not kreis %} aria-current="true"{% endif %}>Alle</a>
+      <header><h2 id="deine">{{ t("Your people") }}</h2>
+        <nav class="filter" aria-label="{{ t("Circles") }}">
+          <a href="/" data-ersetze="#galerie"{% if not kreis %} aria-current="true"{% endif %}>{{ t("All") }}</a>
           {% for name, zahl in leiste.kreise if zahl %}<a href="/?{{ {"kreis": name}|urlencode }}" data-ersetze="#galerie"{% if kreis == name %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}
         </nav>
-        <a class="knopf" href="/neu">{{ ic("plus") }}Neu</a></header>
+        <a class="knopf" href="/neu">{{ ic("plus") }}{{ t("New") }}</a></header>
       {% if kontakte %}
       <ul class="galerie">
         {% for p in kontakte %}
@@ -61,12 +61,12 @@
         {% endfor %}
       </ul>
       {% else %}
-      <div class="leerstand karte"><p>Hier erscheinen die Menschen, die du kennst.</p><a class="knopf" href="/neu">Ersten Kontakt anlegen</a><a href="/zugaenge">Handy oder eM Client verbinden</a></div>
+      <div class="leerstand karte"><p>{{ t("The people you know will appear here.") }}</p><a class="knopf" href="/neu">{{ t("Add your first contact") }}</a><a href="/zugaenge">{{ t("Connect your phone or eM Client") }}</a></div>
       {% endif %}
     </section>
   </div>
 </div>
 {% endblock %}
 {% block ende %}
-<dialog id="blatt" aria-label="Person"><button type="button" class="rund zu" aria-label="Schließen">{{ ic("x") }}</button><div id="blattinhalt"></div></dialog>
+<dialog id="blatt" aria-label="{{ t("Person") }}"><button type="button" class="rund zu" aria-label="{{ t("Close") }}">{{ ic("x") }}</button><div id="blattinhalt"></div></dialog>
 {% endblock %}

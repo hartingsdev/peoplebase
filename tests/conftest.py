@@ -16,10 +16,27 @@ from hilfen import Geraet
 
 
 @pytest.fixture
-def store(tmp_path):
+def sprache():
+    """Die meisten Tests prüfen die deutschen Texte. Wer Englisch will, überschreibt diese Vorgabe."""
+    return "de"
+
+
+@pytest.fixture(autouse=True)
+def _eingestellte_sprache(sprache):
+    from peoplebase.sprache import STANDARD, waehlen
+
+    waehlen(sprache)
+    yield
+    waehlen(STANDARD)
+
+
+@pytest.fixture
+def store(tmp_path, sprache, _eingestellte_sprache):
     from peoplebase.store import Store
 
-    return Store(tmp_path)
+    store = Store(tmp_path)
+    store.sprache_setzen(sprache)
+    return store
 
 
 @pytest.fixture

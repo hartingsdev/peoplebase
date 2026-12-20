@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from .daten import als_iso
+from .sprache import gross, q, t
 from .vcard import Ungueltig, pruefen
 
 LEER = {"titel": "", "datum": "", "wert": "", "text": "", "erledigt": False}
@@ -15,7 +16,7 @@ LEER = {"titel": "", "datum": "", "wert": "", "text": "", "erledigt": False}
 
 @dataclass(frozen=True)
 class Art:
-    name: str
+    name: str  # Quelltexte, übersetzt wird bei der Anzeige
     mehrzahl: str
     symbol: str
     felder: dict[str, str]  # Feld -> Beschriftung, das erste ist Pflicht
@@ -23,39 +24,45 @@ class Art:
 
 
 ARTEN = {
-    "notiz": Art("Notiz", "Notizen", "notiz", {"text": "Notiz", "datum": "Datum"}),
+    "notiz": Art(q("note"), q("Notes"), "notiz", {"text": q("Note"), "datum": q("Date")}),
     "ereignis": Art(
-        "Ereignis",
-        "Ereignisse",
+        q("event"),
+        q("Events"),
         "fahne",
-        {"titel": "Was ist passiert?", "datum": "Wann", "text": "Mehr dazu"},
+        {"titel": q("What happened?"), "datum": q("When"), "text": q("More details")},
     ),
     "geschenk": Art(
-        "Geschenkidee",
-        "Geschenkideen",
+        q("gift idea"),
+        q("Gift ideas"),
         "geschenk",
         {
-            "titel": "Idee",
-            "wert": "Preis",
-            "datum": "Wann",
-            "text": "Mehr dazu",
-            "erledigt": "Schon verschenkt",
+            "titel": q("Idea"),
+            "wert": q("Price"),
+            "datum": q("When"),
+            "text": q("More details"),
+            "erledigt": q("Already given"),
         },
     ),
     "haustier": Art(
-        "Haustier", "Haustiere", "pfote", {"titel": "Name", "wert": "Tierart", "text": "Mehr dazu"}, False
+        q("pet"),
+        q("Pets"),
+        "pfote",
+        {"titel": q("Name"), "wert": q("Kind of animal"), "text": q("More details")},
+        False,
     ),
-    "link": Art("Link", "Links", "kette", {"titel": "Bezeichnung", "wert": "Adresse"}, False),
+    "link": Art(q("link"), q("Links"), "kette", {"titel": q("Title"), "wert": q("Address")}, False),
 }
 
 
 def geprueft(art: str, angaben: dict) -> dict:
     """Ein vollständiger Eintrag aus den Angaben, oder eine verständliche Fehlermeldung."""
     if art not in ARTEN:
-        raise Ungueltig(f"Unbekannte Art. Möglich sind: {', '.join(ARTEN)}.")
-    felder = ARTEN[art].felder
+        raise Ungueltig(t("Unknown type. Choose one of: {types}.", types=", ".join(ARTEN)))
+    felder, name = ARTEN[art].felder, gross(t(ARTEN[art].name))
     if fremd := angaben.keys() - felder.keys():
-        raise Ungueltig(f"{ARTEN[art].name}: {', '.join(sorted(fremd))} gibt es hier nicht.")
+        raise Ungueltig(
+            t("{entry}: {fields} can’t be used here.", entry=name, fields=", ".join(sorted(fremd)))
+        )
     e = dict(LEER)
     for feld in ("titel", "wert", "text"):
         e[feld] = pruefen(felder.get(feld, feld), angaben.get(feld), mehrzeilig=feld == "text")
@@ -63,11 +70,11 @@ def geprueft(art: str, angaben: dict) -> dict:
     e["erledigt"] = bool(angaben.get("erledigt"))
     pflicht = next(iter(felder))
     if not e[pflicht]:
-        raise Ungueltig(f"{ARTEN[art].name}: „{felder[pflicht]}“ fehlt.")
+        raise Ungueltig(t("{entry}: “{field}” is missing.", entry=name, field=t(felder[pflicht])))
     if art == "notiz" and not e["datum"]:
         e["datum"] = date.today().isoformat()
     if art == "link" and not e["wert"].lower().startswith(("https://", "http://")):
-        raise Ungueltig("Link: Die Adresse muss mit https:// oder http:// beginnen.")
+        raise Ungueltig(t("Link: the address has to start with https:// or http://."))
     return e
 
 

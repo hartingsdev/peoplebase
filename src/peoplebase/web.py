@@ -25,12 +25,13 @@ from .daten import MONATE
 from .daten import als_text as genau
 from .dav import BENUTZER, Konflikt
 from .eintraege import ARTEN as EINTRAGSARTEN
-from .service import BEZEICHNUNGEN, NichtGefunden, Verwaltung, suchform
-from .store import Store
-from .vcard import Ungueltig, bildart
+from .service import NichtGefunden, Verwaltung, suchform
+from .sprache import aktuell, gross, mehrzahl, namen, q, t
+from .store import WEBOBERFLAECHE, Store
+from .vcard import BEZEICHNUNGEN, TYP_ZU_LABEL, Ungueltig, bildart
 
 SITZUNGSDAUER = timedelta(days=30)
-WER = "Weboberfläche"
+WER = WEBOBERFLAECHE
 GROESSTES_FOTO = 20_000_000
 ZEITZONE = ZoneInfo("Europe/Berlin")
 # Nach Generationen, die älteste zuerst.
@@ -39,11 +40,13 @@ FAMILIE = (
     *("verheiratet", "partner", "geschwister", "cousin"),
     *("kind", "stiefkind", "neffe_nichte", "patenkind", "enkelkind"),
 )
-KREISE = (
-    ("Freundschaft", ("bester_freund", "freund")),
-    ("Liebe", ("date", "liebhaber", "verliebt_in", "geliebt_von", "ex")),
-    ("Arbeit", ("vorgesetzt", "mentor", "kollege", "unterstellt", "mentee")),
+GRUPPEN = (
+    (q("Family"), FAMILIE),
+    (q("Friendship"), ("bester_freund", "freund")),
+    (q("Love"), ("date", "liebhaber", "verliebt_in", "geliebt_von", "ex")),
+    (q("Work"), ("vorgesetzt", "mentor", "kollege", "unterstellt", "mentee")),
 )
+GESCHLECHTER = {"": q("not specified"), "w": q("female"), "m": q("male"), "d": q("non-binary")}
 KOPF = {
     "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none';"
     " form-action 'self'; frame-ancestors 'none'",
@@ -72,7 +75,7 @@ class Schutz:
             await send(nachricht)
 
         if scope["method"] not in ("GET", "HEAD") and Request(scope).headers.get("origin") != self.origin:
-            antwort = PlainTextResponse("Diese Anfrage kam nicht von dieser Seite.", 403)
+            antwort = PlainTextResponse(t("This request didn’t come from this site."), 403)
             return await antwort(scope, receive, mit_kopf)
         await self.app(scope, receive, mit_kopf)
 
@@ -90,36 +93,30 @@ def uid_aus(kennung: str) -> str:
     return base64.urlsafe_b64decode(kennung[1:] + "=" * (-len(kennung[1:]) % 4)).decode()
 
 
-def datum(wert: str) -> str:
-    """`1990-05-06` wird zu `6. Mai 1990`, `--05-06` zu `6. Mai`."""
-    jahr = "" if wert.startswith("--") else " " + wert[:4]
-    return f"{int(wert[-2:])}. {MONATE[int(wert[-5:-3]) - 1]}{jahr}"
-
-
 def als_text(feld: str, wert) -> str:
     """Ein gespeicherter Wert in einer Zeile, für den Vergleich nach einer Änderung von woanders."""
     if feld == "geburtstag":
-        wert = wert and datum(wert)
+        wert = wert and genau(wert)
     elif feld in formular.DATEN:
         wert = genau(wert)
     elif feld == "geschlecht":
-        wert = {"w": "weiblich", "m": "männlich", "d": "divers"}.get(wert, "")
+        wert = t(GESCHLECHTER[wert]) if wert else ""
     elif isinstance(wert, bool):
-        wert = "ja" if wert else "nein"
+        wert = t("yes") if wert else t("no")
     elif isinstance(wert, list):
-        wert = "; ".join(e if isinstance(e, str) else ", ".join(t for t in e.values() if t) for e in wert)
-    return wert or "leer"
+        wert = "; ".join(e if isinstance(e, str) else ", ".join(w for w in e.values() if w) for e in wert)
+    return wert or t("empty")
 
 
 def zeitpunkt(wert: str | None) -> str:
     if not wert:
-        return "noch nie"
+        return t("never")
     lokal = datetime.fromisoformat(wert).astimezone(ZEITZONE)
-    return f"{lokal.day}. {MONATE[lokal.month - 1]} {lokal.year}, {lokal:%H:%M}"
+    return f"{genau(lokal.date().isoformat())}, {lokal:%H:%M}"
 
 
 def in_tagen(tage: int) -> str:
-    return {0: "heute", 1: "morgen"}.get(tage, f"in {tage} Tagen")
+    return {0: t("today"), 1: t("tomorrow")}.get(tage) or t("in {n} days", n=tage)
 
 
 def alter(geburtstag: str) -> int | None:
@@ -152,8 +149,8 @@ def nach_tagen(verlauf: list[dict]) -> list[tuple[str, list[dict]]]:
     def tag(eintrag):
         return datetime.fromisoformat(eintrag["zeit"]).astimezone(ZEITZONE).date()
 
-    namen = {heute: "Heute", heute - timedelta(days=1): "Gestern"}
-    return [(namen.get(t) or datum(t.isoformat()), list(g)) for t, g in groupby(verlauf, tag)]
+    nah = {heute: t("Today"), heute - timedelta(days=1): t("Yesterday")}
+    return [(nah.get(wann) or genau(wann.isoformat()), list(g)) for wann, g in groupby(verlauf, tag)]
 
 
 def rechner(adresse: str) -> str:
@@ -168,12 +165,12 @@ def farbe(k: dict) -> str:
 
 def seit(wert: str | None) -> str:
     if not wert:
-        return "Schon länger da"
+        return t("Here for a while")
     heute = datetime.now(UTC).astimezone(ZEITZONE).date()
     tag = datetime.fromisoformat(wert).astimezone(ZEITZONE).date()
     tage = (heute - tag).days
-    return {0: "Heute", 1: "Gestern"}.get(tage) or (
-        f"Vor {tage} Tagen" if tage < 14 else datum(tag.isoformat())
+    return {0: t("Today"), 1: t("Yesterday")}.get(tage) or (
+        t("{n} days ago", n=tage) if tage < 14 else genau(tag.isoformat())
     )
 
 
@@ -182,7 +179,7 @@ def unterzeile(k: dict) -> str:
     orte = [a["ort"] for a in k["adressen"] if a["ort"]]
     return (
         k["kennengelernt"].split("\n")[0]
-        or ", ".join(t for t in (k["beruf"], k["firma"]) if t)
+        or ", ".join(w for w in (k["beruf"], k["firma"]) if w)
         or (orte or [""])[0]
     )
 
@@ -194,18 +191,16 @@ def uhrzeit(wert: str) -> str:
 def umfeld(beziehungen: list[dict], kontakte: dict[str, dict]) -> list[tuple[str, list[dict]]]:
     """Ordnet Beziehungen in Gruppen. Die Familie beginnt mit der ältesten Generation."""
     personen = [{**kontakte[b["uid"]], **b} for b in beziehungen if b["uid"] in kontakte]
-    gruppen = (("Familie", FAMILIE), *KREISE)
     return [
-        (name, gruppe)
-        for name, arten in gruppen
+        (t(name), gruppe)
+        for name, arten in GRUPPEN
         if (gruppe := [p for art in arten for p in personen if p["art"] == art])
     ]
 
 
 def artengruppen() -> list[tuple[str, list[tuple[str, str]]]]:
     """Alle Arten von Beziehungen für die Auswahl, gruppiert wie in der Anzeige."""
-    gruppen = (("Familie", FAMILIE), *KREISE)
-    return [(name, [(art, bez.bezeichnung(art)) for art in arten]) for name, arten in gruppen]
+    return [(t(name), [(art, bez.bezeichnung(art)) for art in arten]) for name, arten in GRUPPEN]
 
 
 def routen(
@@ -215,7 +210,6 @@ def routen(
         loader=PackageLoader("peoplebase", "seiten"), autoescape=True, undefined=StrictUndefined
     )
     vorlagen.filters |= {
-        "datum": datum,
         "kennung": kennung,
         "zeitpunkt": zeitpunkt,
         "in_tagen": in_tagen,
@@ -227,7 +221,9 @@ def routen(
         "rechner": rechner,
         "seit": seit,
         "unterzeile": unterzeile,
+        "gross": gross,
     }
+    vorlagen.globals |= {"t": t, "mehrzahl": mehrzahl, "sprache": aktuell}
 
     def seite(name: str, status: int = 200, **werte) -> HTMLResponse:
         return HTMLResponse(vorlagen.get_template(name).render(**werte), status)
@@ -248,9 +244,12 @@ def routen(
     def zurueck(pfad: str) -> RedirectResponse:
         return RedirectResponse(pfad, 303)
 
-    def hinweis(request) -> str | None:
+    def melden(request, text: str, rueckgaengig: bool = False) -> None:
         """Was gerade geklappt hat. Erscheint einmal auf der nächsten Seite."""
-        return request.session.pop("hinweis", None)
+        request.session["erfolg"] = {"text": text, "rueckgaengig": rueckgaengig}
+
+    def hinweis(request) -> dict | None:
+        return request.session.pop("erfolg", None)
 
     def angemeldet(request) -> bool:
         return bool(nutzer) and store.sitzung(request.session.get("sitzung", "")) == nutzer
@@ -264,7 +263,7 @@ def routen(
             f = FormData()
             if request.method == "POST":
                 if int(request.headers.get("content-length", 0)) > GROESSTES_FOTO:
-                    return meldung("Die Datei ist zu groß, möglich sind 20 MB.", 413)
+                    return meldung(t("That file is too big, the limit is 20 MB."), 413)
                 werte = (await request.form()).multi_items()
                 f = FormData([(k, w if isinstance(w, str) else await w.read()) for k, w in werte])
             try:
@@ -283,7 +282,7 @@ def routen(
         try:
             ziel, merken = oidc.beginnen()
         except (httpx.HTTPError, AnmeldungFehlgeschlagen):
-            return meldung("Der Anmeldedienst ist gerade nicht erreichbar.", 502)
+            return meldung(t("The sign-in service can’t be reached right now."), 502)
         request.session.clear()
         request.session["anmeldung"] = merken
         return RedirectResponse(ziel, 303)
@@ -291,17 +290,18 @@ def routen(
     def rueckkehr(request):
         merken = request.session.pop("anmeldung", None)
         if not merken or request.query_params.get("state") != merken["state"]:
-            return meldung("Diese Anmeldung ist abgelaufen. Bitte beginne neu.", 400, anmelden=True)
+            return meldung(t("This sign-in has expired. Please start again."), 400, anmelden=True)
         try:
             sub = oidc.abschliessen(request.query_params.get("code", ""), merken)
         except (httpx.HTTPError, AnmeldungFehlgeschlagen):
-            return meldung(
-                "Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.", 400, anmelden=True
-            )
+            return meldung(t("Signing in didn’t work. Please try again."), 400, anmelden=True)
         if not nutzer or sub != nutzer:
             return meldung(
-                f"Dieses Konto hat hier keinen Zugang. Seine Kennung ist {sub}."
-                " Soll es den Zugang bekommen, trage sie als OIDC_NUTZER ein.",
+                t(
+                    "This account has no access here. Its ID is {id}."
+                    " To give it access, set OIDC_NUTZER to this ID.",
+                    id=sub,
+                ),
                 403,
                 anmelden=True,
             )
@@ -312,7 +312,7 @@ def routen(
     def abmelden(request):
         store.sitzung_beenden(request.session.get("sitzung", ""))
         request.session.clear()
-        return meldung("Du bist abgemeldet.", 200, anmelden=True)
+        return meldung(t("You’re signed out."), 200, anmelden=True)
 
     # --- Kontakte ---
 
@@ -321,11 +321,11 @@ def routen(
         q = request.query_params
         suche, kreis, art = q.get("suche", "").strip(), q.get("kreis", ""), q.get("ansicht", "")
         if art == "ergaenzen":
-            titel, kontakte = "Zu ergänzen", verwaltung.zu_ergaenzen()
+            titel, kontakte = t("To complete"), verwaltung.zu_ergaenzen()
         elif art == "geburtstage":
-            titel, kontakte = "Geburtstage", mit_kontakt(verwaltung.geburtstage(366))
+            titel, kontakte = t("Birthdays"), mit_kontakt(verwaltung.geburtstage(366))
         else:
-            art, titel, kontakte = "", kreis or "Alle Menschen", verwaltung.liste(suche)
+            art, titel, kontakte = "", kreis or t("Everyone"), verwaltung.liste(suche)
         if kreis:
             kontakte = [k for k in kontakte if kreis in k["kreise"]]
         if suche and art:
@@ -410,10 +410,10 @@ def routen(
         woher = next((w for w in map(str.strip, f.getlist("kennengelernt")) if w), "")
         if f.get("ueberspringen") == "ja":
             verwaltung.aendern(uid, {"uebersprungen": True}, f["stand"], WER)
-            request.session["hinweis"] = f"{name} wird nicht mehr zum Ergänzen vorgeschlagen."
+            melden(request, t("You won’t be asked about {name} again.", name=name))
         elif woher:
             verwaltung.aendern(uid, {"kennengelernt": woher}, f["stand"], WER)
-            request.session["hinweis"] = f"Gemerkt: {name}, {woher}."
+            melden(request, t("Saved: {name}, {text}.", name=name, text=woher))
         return zurueck("/")
 
     def netz(request, _):
@@ -455,9 +455,10 @@ def routen(
             e=eingabe,
             fehler=fehler,
             anders=anders,
-            monate=list(enumerate(MONATE, 1)),
-            labels=["Mobil", "Privat", "Arbeit", "Fax"],
-            dienste=["Website", "Signal", "Telegram", "Threema", "WhatsApp", "Matrix", "Instagram"],
+            monate=list(enumerate(map(t, MONATE), 1)),
+            geschlechter=[(wert, t(name)) for wert, name in GESCHLECHTER.items()],
+            labels=[t(TYP_ZU_LABEL[typ]) for typ in ("cell", "home", "work", "fax")],
+            dienste=[t("Website"), "Signal", "Telegram", "Threema", "WhatsApp", "Matrix", "Instagram"],
             personen=[p for p in verwaltung.liste() if not k or p["uid"] != k["uid"]],
         )
 
@@ -469,7 +470,7 @@ def routen(
             uid = verwaltung.anlegen(formular.felder(eingabe), WER)
         except Ungueltig as fehler:
             return formularseite(None, eingabe, 400, str(fehler))
-        request.session["hinweis"] = "Kontakt angelegt."
+        melden(request, t("Contact added."))
         return zurueck(f"/kontakt/{kennung(uid)}")
 
     def bearbeiten(request, f):
@@ -486,27 +487,27 @@ def routen(
             return formularseite({**k, "stand": f["stand"]}, eingabe, 400, str(fehler))
         except Konflikt:
             k = verwaltung.kontakt(uid)
-            anders = [(BEZEICHNUNGEN[x], als_text(x, k[x])) for x in felder if k[x] != felder[x]]
+            anders = [(t(BEZEICHNUNGEN[x]), als_text(x, k[x])) for x in felder if k[x] != felder[x]]
             return formularseite(k, eingabe, 409, anders=anders)
-        request.session["hinweis"] = "Gespeichert."
+        melden(request, t("Saved."))
         return zurueck(f"/kontakt/{kennung(uid)}")
 
     def loeschen(request, _):
         uid = uid_aus(request.path_params["uid"])
         name = verwaltung.kontakt(uid)["name"]
         verwaltung.loeschen(uid, WER)
-        request.session["hinweis"] = f"{name} ist gelöscht."
+        melden(request, t("{name} has been deleted.", name=name), rueckgaengig=True)
         return zurueck("/menschen")
 
     def foto_setzen(request, f):
         uid = uid_aus(request.path_params["uid"])
         if f.get("entfernen") == "ja":
             verwaltung.foto_setzen(uid, None, WER)
-            request.session["hinweis"] = "Foto entfernt."
+            melden(request, t("Photo removed."))
         else:
             bild = f.get("foto")
             verwaltung.foto_setzen(uid, bild if isinstance(bild, bytes) else b"", WER)
-            request.session["hinweis"] = "Foto gespeichert."
+            melden(request, t("Photo saved."))
         return zurueck(f"/kontakt/{kennung(uid)}")
 
     def beziehung_neu(request, f):
@@ -521,7 +522,7 @@ def routen(
     def foto(request, _):
         bild = verwaltung.foto(uid_aus(request.path_params["uid"])) or b""
         art = bildart(bild)
-        return Response(bild, media_type=art) if art else PlainTextResponse("Kein Foto", 404)
+        return Response(bild, media_type=art) if art else PlainTextResponse(t("No photo"), 404)
 
     # --- Verlauf, Zugänge, Export ---
 
@@ -536,7 +537,7 @@ def routen(
 
     def wiederherstellen(request, _):
         verwaltung.wiederherstellen(request.path_params["nummer"], WER)
-        request.session["hinweis"] = "Änderung zurückgenommen."
+        melden(request, t("Change undone."))
         return zurueck("/verlauf")
 
     def zugangsseite(request, neu: dict | None = None):
@@ -547,6 +548,7 @@ def routen(
             neu=neu,
             origin=origin,
             benutzer=BENUTZER,
+            sprachen=namen(),
             hinweis=hinweis(request),
         )
 
@@ -555,14 +557,19 @@ def routen(
             return zugangsseite(request)
         name = " ".join(f.get("name", "").split())[:60]
         if not name or f.get("art") not in ("dav", "api", "api-lesen"):
-            raise Ungueltig("Bitte gib dem Zugang einen Namen.")
+            raise Ungueltig(t("Please enter a name."))
         return zugangsseite(
             request, {"name": name, "art": f["art"], "klartext": store.schluessel_anlegen(name, f["art"])}
         )
 
     def widerrufen(request, _):
         store.schluessel_widerrufen(request.path_params["nummer"])
-        request.session["hinweis"] = "Zugang widerrufen."
+        melden(request, t("Access revoked."))
+        return zurueck("/zugaenge")
+
+    def sprache_setzen(request, f):
+        verwaltung.sprache_setzen(f.get("sprache", ""))
+        melden(request, t("The language is now English."))
         return zurueck("/zugaenge")
 
     def export(request):
@@ -602,5 +609,6 @@ def routen(
         Route("/verlauf/{nummer:int}/wiederherstellen", geschuetzt(wiederherstellen), methods=["POST"]),
         Route("/zugaenge", geschuetzt(zugaenge), methods=["GET", "POST"]),
         Route("/zugaenge/{nummer:int}/widerrufen", geschuetzt(widerrufen), methods=["POST"]),
+        Route("/sprache", geschuetzt(sprache_setzen), methods=["POST"]),
         Route("/export", export),
     ]

@@ -5,6 +5,6 @@
 <div class="meldung">
   <img src="/statisch/zeichen.svg" alt="Peoplebase" width="52" height="52">
   <h1>{{ text }}</h1>
-  {% if anmelden is defined %}<a class="knopf" href="/anmelden">Anmelden</a>{% else %}<a class="knopf" href="/">Zur Startseite</a>{% endif %}
+  {% if anmelden is defined %}<a class="knopf" href="/anmelden">{{ t("Sign in") }}</a>{% else %}<a class="knopf" href="/">{{ t("Back to the start page") }}</a>{% endif %}
 </div>
 {% endblock %}

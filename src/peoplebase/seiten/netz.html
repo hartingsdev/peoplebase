@@ -1,26 +1,26 @@
 {% extends "rahmen.html" %}
 {% from "teile.html" import ic, bild %}
-{% block titel %}Netz · Peoplebase{% endblock %}
+{% block titel %}{{ t("Network") }} · Peoplebase{% endblock %}
 {% block art %}imnetz{% if k %} mit-person{% endif %}{% endblock %}
 {% block skripte %}{% if netz.knoten %}<script src="/statisch/netz.js" defer></script>{% endif %}{% endblock %}
 {% block inhalt %}
 <div class="karte-netz">
-  <h1 class="nur-vorlesen">Netz</h1>
+  <h1 class="nur-vorlesen">{{ t("Network") }}</h1>
   {% if netz.knoten %}
-  <svg id="netz" role="group" aria-label="Wer zu wem gehört"><g></g></svg>
+  <svg id="netz" role="group" aria-label="{{ t("Who is connected to whom") }}"><g></g></svg>
   <script type="application/json" id="netzdaten">{{ netz|tojson }}</script>
-  <form class="suche glas" role="search" action="/menschen" id="netzsuche">{{ ic("suche") }}<input type="search" name="suche" placeholder="Im Netz finden" aria-label="Im Netz finden" autocomplete="off"><kbd aria-hidden="true">/</kbd></form>
-  <div class="zoom glas"><button type="button" data-zoom="1.3" aria-label="Vergrößern">{{ ic("plus") }}</button><button type="button" data-zoom="0.77" aria-label="Verkleinern">{{ ic("minus") }}</button><button type="button" data-zoom="0" aria-label="Alles zeigen">{{ ic("ganz") }}</button></div>
-  <noscript><p class="leerstand">Das Netz braucht JavaScript. Beziehungen findest du auch bei jeder Person unter <a href="/menschen">Menschen</a>.</p></noscript>
+  <form class="suche glas" role="search" action="/menschen" id="netzsuche">{{ ic("suche") }}<input type="search" name="suche" placeholder="{{ t("Find in the network") }}" aria-label="{{ t("Find in the network") }}" autocomplete="off"><kbd aria-hidden="true">/</kbd></form>
+  <div class="zoom glas"><button type="button" data-zoom="1.3" aria-label="{{ t("Zoom in") }}">{{ ic("plus") }}</button><button type="button" data-zoom="0.77" aria-label="{{ t("Zoom out") }}">{{ ic("minus") }}</button><button type="button" data-zoom="0" aria-label="{{ t("Show everything") }}">{{ ic("ganz") }}</button></div>
+  <noscript><p class="leerstand">{{ t("The network needs JavaScript. You’ll also find relationships on each person’s page, under") }} <a href="/menschen">{{ t("People") }}</a>.</p></noscript>
   {% else %}
-  <div class="leerstand mittig">{{ ic("netz") }}<p>Sobald du zwei Menschen miteinander verbindest, entsteht hier dein Netz.</p><a class="knopf" href="/menschen">Person öffnen</a></div>
+  <div class="leerstand mittig">{{ ic("netz") }}<p>{{ t("Once you connect two people, your network starts to grow here.") }}</p><a class="knopf" href="/menschen">{{ t("Open a person") }}</a></div>
   {% endif %}
   {% if allein and netz.knoten %}
   <details class="allein glas">
-    <summary>{{ allein|length }} noch ohne Verbindung</summary>
+    <summary>{{ t("{n} not connected yet", n=allein|length) }}</summary>
     <ul>{% for p in allein %}<li><a href="/kontakt/{{ p.uid|kennung }}#beziehungen">{{ bild(p, "s") }}{{ p.name }}</a></li>{% endfor %}</ul>
   </details>
   {% endif %}
-  <aside class="netzperson glas" id="netzperson"{% if not k %} hidden{% endif %}><button type="button" class="rund zu" aria-label="Schließen">{{ ic("x") }}</button><div id="netzinhalt">{% if k %}{% include "person.html" %}{% endif %}</div></aside>
+  <aside class="netzperson glas" id="netzperson"{% if not k %} hidden{% endif %}><button type="button" class="rund zu" aria-label="{{ t("Close") }}">{{ ic("x") }}</button><div id="netzinhalt">{% if k %}{% include "person.html" %}{% endif %}</div></aside>
 </div>
 {% endblock %}
