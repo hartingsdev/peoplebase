@@ -27,7 +27,7 @@ Still to do:
 ## 2. Configuration (`infrastructure` repository)
 
 - `apps/peoplebase/`: `app.py`, `compose.yml.j2`, `route.yml.j2`, with tests, and the name in `deploys/__init__.py`.
-  - No published port, all capabilities dropped, memory limit measured in step 1, `./data` owned by 10001.
+  - No published port, all capabilities dropped, memory limit 1 GB (measured, see [operations.md](operations.md#the-image)), `./data` owned by 10001.
   - Route without forward auth: devices and Claude sign in to the app itself.
   - Outgoing traffic only for the sign-in through Authentik (`peoplebase_egress`).
 - `app.env` holds `OIDC_CLIENT_SECRET` and `OIDC_SUBJECT`, both from `secrets/peoplebase.sops.json`. The app creates its session secret in the data folder.

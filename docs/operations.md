@@ -9,6 +9,7 @@ One container, one data folder (`/data`), port 8000, behind a reverse proxy with
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Confidential client at the identity provider |
 | `OIDC_SUBJECT` | ID (`sub`) of the one account with access. If it is missing, nobody gets in. |
 | `DATA_DIR` | Data folder, `/data` in the container |
+| `APP_VERSION` | Comes with the image, don't set it |
 
 To find out your own ID, start without `OIDC_SUBJECT` and sign in. The page turns you away and tells you the ID.
 
@@ -42,6 +43,14 @@ Every version has an image of its own, `ghcr.io/<owner>/<repository>:<version>`.
 ```
 
 A version is never replaced, and there are no moving tags such as `1.0` or `latest`: which version runs is decided on the server. The repository is private, so the image is too. The server needs `docker login ghcr.io` once, with a token that may only read packages (`read:packages`).
+
+The app runs as user and group 10001 and writes only to `/data`, so a folder mounted there has to belong to 10001. Recommended:
+
+- **Memory limit 1 GB.** Idle it needs about 90 MB, a photo from a phone about 150 MB, the largest pictures it accepts up to 700 MB for a moment.
+- **No privileges:** `cap_drop: [ALL]` and `no-new-privileges`.
+- **Read-only file system**, if you like. Uploads then need `/tmp` as a tmpfs.
+
+Stopping takes up to about 4 seconds, because open requests get 3 seconds to finish.
 
 The first release is still to come, until then there is no image.
 
