@@ -22,6 +22,10 @@ from .vcard import FIELD_LABELS, InvalidInput
 
 # A contact with one of these doesn't need completing any more.
 COMPLETE_IF_ANY = ("how_met", "met_on", "met_place", "met_through", "deceased", "skipped")
+# What the start page shows
+FAR_AHEAD = 45  # days
+QUIET_AFTER = 90  # days
+ANNIVERSARIES = {1, *range(5, 101, 5)}
 COMMON_CIRCLES = (q("Family"), q("Friends"), q("Work"))
 # Offered in the form as well, but not shown anywhere before somebody is in them.
 MORE_CIRCLES = (q("School"), q("University"), q("Neighbours"), q("Club"))
@@ -228,9 +232,7 @@ class ContactService:
             if not k["birthday"] or k["deceased"]:
                 continue
             month, day = int(k["birthday"][-5:-3]), int(k["birthday"][-2:])
-            when = _date_in_year(today.year, month, day)
-            if when < today:
-                when = _date_in_year(today.year + 1, month, day)
+            when = _next_date(today, month, day)
             in_days = (when - today).days
             if in_days <= days:
                 without_year = k["birthday"].startswith("--")
@@ -244,6 +246,75 @@ class ContactService:
                     }
                 )
         return sorted(result, key=lambda g: (g["in_days"], searchable(g["name"])))
+
+    def home(self, today: date | None = None) -> dict:
+        """The time around today: what was, what is coming, who hasn't been around, this day in other years."""
+        today = today or date.today()
+        everyone = {uid: k for uid, k in self._everyone().items() if not k["me"]}
+
+        def person(uid: str) -> dict:
+            return {f: everyone[uid][f] for f in ("uid", "name", "first_name")}
+
+        seen = {}
+        for uid, k in everyone.items():
+            for m in k["entries"]["moment"]:
+                if m["date"] <= today.isoformat():
+                    seen.setdefault(m["id"], {**m, "people": []})["people"].append(person(uid))
+        moments = sorted(seen.values(), key=lambda m: (m["date"], m["id"]), reverse=True)
+        for m in moments:
+            del m["uid"]
+            m["people"].sort(key=lambda p: searchable(p["name"]))
+        look_back = [
+            {**m, "years": today.year - int(m["date"][:4])}
+            for m in moments
+            if len(m["date"]) == 10
+            and m["date"][5:] == today.isoformat()[5:]
+            and m["date"] < today.isoformat()
+        ]
+        last = {}
+        for m in moments:
+            for p in m["people"]:
+                last.setdefault(p["uid"], m)
+        limit = (today - timedelta(days=QUIET_AFTER)).isoformat()
+        quiet = [
+            {"person": person(uid), "last": m}
+            for uid, m in last.items()
+            if not everyone[uid]["deceased"] and m["date"][:10] < limit[: len(m["date"])]
+        ]
+        return {
+            "moments": moments,
+            "lately": moments[:5],
+            "look_back": look_back,
+            "quiet": quiet[:3],
+            "coming": self._coming(everyone, today, person),
+        }
+
+    @staticmethod
+    def _coming(everyone: dict, today: date, person) -> list[dict]:
+        """Birthdays, and round anniversaries of the day you met."""
+        found = []
+        for uid, k in everyone.items():
+            if k["deceased"]:
+                continue
+            for kind, day in (("birthday", k["birthday"]), ("met", k["met_on"])):
+                if not day or (kind == "met" and len(day) != 10):
+                    continue
+                when = _next_date(today, int(day[-5:-3]), int(day[-2:]))
+                years = None if day.startswith("--") else when.year - int(day[:4])
+                if kind == "birthday" or years in ANNIVERSARIES:
+                    in_days = (when - today).days
+                    found.append(
+                        {
+                            "kind": kind,
+                            "person": person(uid),
+                            "date": when.isoformat(),
+                            "in_days": in_days,
+                            "years": years,
+                        }
+                    )
+        found.sort(key=lambda c: (c["in_days"], searchable(c["person"]["name"])))
+        near = [c for c in found if c["in_days"] <= FAR_AHEAD]
+        return near or [c for c in found if c["kind"] == "birthday"][:1]
 
     @staticmethod
     def _public(k: dict) -> dict:
@@ -347,6 +418,12 @@ class ContactService:
                 owner = stored["uid"] if stored["uid"] in everybody else uid
                 new = entry_types.shared({**new, "people": everybody}, owner, everybody)
             self.store.set_entry(new, actor)
+
+    def add_moment(self, people: list[str], details: dict, actor: str) -> None:
+        """A moment that isn't added from one person's page."""
+        if not people:
+            raise InvalidInput(t("Choose who was there."))
+        self.set_entry(people[0], "moment", {**details, "people": people[1:]}, actor)
 
     def remove_entry(self, uid: str, number: int, actor: str) -> None:
         if not any(e["id"] == number and uid in entry_types.participants(e) for e in self.store.entries()):
@@ -459,6 +536,11 @@ class ContactService:
             z.writestr("contacts.vcf", "".join(k["_text"].rstrip() + "\r\n" for k in contacts))
             z.writestr("contacts.json", json.dumps(data, ensure_ascii=False, indent=2))
         return target.getvalue()
+
+
+def _next_date(today: date, month: int, day: int) -> date:
+    when = _date_in_year(today.year, month, day)
+    return when if when >= today else _date_in_year(today.year + 1, month, day)
 
 
 def _date_in_year(year: int, month: int, day: int) -> date:

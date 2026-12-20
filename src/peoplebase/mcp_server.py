@@ -168,6 +168,13 @@ def create_mcp_server(
         return service.upcoming_birthdays(days)
 
     @tool()
+    def overview() -> dict[str, Any]:
+        """The time around today: the latest moments with everyone, birthdays and round anniversaries that are
+        coming, who they haven't shared a moment with for three months, and moments on this day in earlier years."""
+        home = service.home()
+        return {name: value for name, value in home.items() if name != "moments"}
+
+    @tool()
     def contacts_to_complete() -> list[dict[str, Any]]:
         """Contacts where it isn't known yet how they met. A good starting point for asking about them."""
         return service.contacts_to_complete()

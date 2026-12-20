@@ -17,23 +17,24 @@
 
 {# Adds and changes an entry. `a` describes the kind, `e` is the existing entry. `companions` are the
    people a moment can have been with. #}
-{% macro entry_form(path, kind, a, e=None, companions=()) %}
-<form class="entry-form" method="post" action="{{ path }}/entries" data-fragment>
+{% macro entry_form(path, kind, a, e=None, companions=(), action="") %}
+{% set exists = e and e.id is defined %}
+<form class="entry-form" method="post" action="{{ action or path ~ "/entries" }}"{% if not action %} data-fragment{% endif %}>
   <input type="hidden" name="kind" value="{{ kind }}">
-  {% if e %}<input type="hidden" name="number" value="{{ e.id }}"><input type="hidden" name="version" value="{{ e.version }}">{% endif %}
+  {% if exists %}<input type="hidden" name="number" value="{{ e.id }}"><input type="hidden" name="version" value="{{ e.version }}">{% endif %}
   {% for field, source in a.fields.items() %}{% set name = t(source) %}
-  {% if field == "people" %}{% if companions %}<fieldset class="full people-picker"><legend>{{ name }}</legend>
+  {% if field == "people" %}{% if companions %}<fieldset class="full people-picker"><legend>{{ t("Who was there?") if action else name }}</legend>
     {% if companions|length > 8 %}<input type="search" placeholder="{{ t("Search people") }}" aria-label="{{ t("Search people") }}" autocomplete="off" hidden>{% endif %}
-    {% set chosen = e.people if e else [] %}
+    {% set chosen = e.people if e and e.people is defined else [] %}
     <div>{% for p in companions if p.uid in chosen %}{{ companion(p, True) }}{% endfor %}{% for p in companions if p.uid not in chosen %}{{ companion(p) }}{% endfor %}</div></fieldset>{% endif %}
-  {% elif a.choices and field == "value" %}<fieldset class="full choices"><legend>{{ name }}</legend><div>{% for choice, label in a.choices.items() %}<label><input type="radio" name="value" value="{{ choice }}"{% if ((e.value == choice) if e else loop.first) %} checked{% endif %}><span>{{ ic(moment_icons[choice]) }}{{ t(label) }}</span></label>{% endfor %}</div></fieldset>
+  {% elif a.choices and field == "value" %}<fieldset class="full choices"><legend>{{ name }}</legend><div>{% for choice, label in a.choices.items() %}<label><input type="radio" name="value" value="{{ choice }}"{% if ((e.value == choice) if e and e.value is defined else loop.first) %} checked{% endif %}><span>{{ ic(moment_icons[choice]) }}{{ t(label) }}</span></label>{% endfor %}</div></fieldset>
   {% elif field == "text" %}<label class="full">{{ name }} <textarea name="text" rows="3"{% if loop.first %} required{% endif %}>
-{{ e.text if e else "" }}</textarea></label>
+{{ e.text if e and e.text is defined else "" }}</textarea></label>
   {% elif field == "done" %}<label class="check full"><input type="checkbox" name="done" value="yes"{% if e and e.done %} checked{% endif %}> {{ name }}</label>
-  {% elif field == "date" %}<label>{{ name }} <input name="date" value="{{ (e.date|format_date) if e else "" }}" placeholder="{{ t("today") if kind in ("note", "moment") else t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
-  {% else %}<label{% if loop.first %} class="full"{% endif %}>{{ name }} <input name="{{ field }}" value="{{ e[field] if e else "" }}"{% if loop.first or kind == "link" %} required{% endif %}{% if kind == "moment" %} placeholder="{{ t("For example barbecue by the lake") }}"{% endif %}{% if kind == "link" and field == "value" %} type="url" placeholder="https://"{% endif %} autocomplete="off"></label>{% endif %}
+  {% elif field == "date" %}<label>{{ name }} <input name="date" value="{{ e.date_text if e and e.date_text is defined else (e.date|format_date) if e else "" }}" placeholder="{{ t("today") if kind in ("note", "moment") else t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
+  {% else %}<label{% if loop.first %} class="full"{% endif %}>{{ name }} <input name="{{ field }}" value="{{ e[field] if e and e[field] is defined else "" }}"{% if loop.first or kind == "link" %} required{% endif %}{% if kind == "moment" %} placeholder="{{ t("For example barbecue by the lake") }}"{% endif %}{% if kind == "link" and field == "value" %} type="url" placeholder="https://"{% endif %} autocomplete="off"></label>{% endif %}
   {% endfor %}
-  <button class="button">{{ t("Save") if e else t("Add") }}</button>
+  <button class="button">{{ t("Save") if exists else t("Add") }}</button>
 </form>
 {% endmacro %}
 

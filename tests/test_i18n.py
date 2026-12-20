@@ -139,7 +139,7 @@ def test_examples_in_english(me, service, store):
     for text in ("Mobile", "Work", "Home", "Since 1 September 2014", "Place: Corge", "Son", "Friend"):
         assert text in person
     today = " ".join(visible(me.get("/").text))
-    assert "tomorrow" in today and "turns 43" in today and "Who are you looking for?" in today
+    assert "tomorrow" in today and "turns 43" in today and "Lately" in today and "It’s been a while" in today
     history = " ".join(visible(me.get("/history").text))
     for text in (
         "Contact deleted",

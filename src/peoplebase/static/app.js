@@ -74,16 +74,6 @@ document.addEventListener("click", async (e) => {
     }
     return;
   }
-  const filter = e.target.closest("a[data-replace]");
-  if (filter) {
-    e.preventDefault();
-    const target = filter.dataset.replace;
-    const fresh = new DOMParser().parseFromString(await fetchPage(filter.href), "text/html");
-    $(target).replaceChildren(...$(target, fresh).childNodes);
-    history.replaceState(null, "", filter.href);
-    $(`${target} .filter [aria-current]`)?.focus();
-    return;
-  }
   if (e.target.closest("#sheet .close") || e.target.id === "sheet") $("#sheet").close();
   for (const menu of document.querySelectorAll(".menu[open]")) {
     if (!menu.contains(e.target)) menu.open = false;
@@ -96,19 +86,32 @@ $("#sheet")?.addEventListener("close", () => changed && location.reload());
 
 for (const form of document.querySelectorAll("form[data-search]")) {
   const target = $(form.dataset.search);
-  const otherwise = form.dataset.otherwise && $(form.dataset.otherwise);
+  const isPopup = "popup" in form.dataset; // the results appear below the field, and only while searching
   const input = form.elements.search;
   let timer, latestRun = 0;
   const runSearch = async () => {
     const thisRun = ++latestRun;
     const empty = !input.value.trim();
-    if (otherwise) otherwise.hidden = !empty;
-    if (otherwise) target.hidden = empty;
-    if (otherwise && empty) return;
+    if (isPopup && empty) return (target.hidden = true);
     const url = `${form.action}?${new URLSearchParams(new FormData(form))}`;
     const fresh = new DOMParser().parseFromString(await fetchPage(url), "text/html");
-    if (thisRun === latestRun) target.replaceChildren(...$("#results", fresh).childNodes);
+    if (thisRun !== latestRun) return;
+    target.replaceChildren(...$("#results", fresh).childNodes);
+    if (isPopup) target.hidden = false;
   };
+  if (isPopup) {
+    const close = () => {
+      latestRun++;
+      target.hidden = true;
+    };
+    form.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") close();
+    });
+    document.addEventListener("click", (e) => {
+      if (!form.contains(e.target) || e.target.closest("a[data-person]")) close();
+    });
+    input.addEventListener("focus", () => input.value.trim() && runSearch());
+  }
   input.addEventListener("input", () => {
     clearTimeout(timer);
     timer = setTimeout(runSearch, 120);
@@ -118,7 +121,9 @@ for (const form of document.querySelectorAll("form[data-search]")) {
     e.preventDefault();
     clearTimeout(timer);
     await runSearch();
-    $("a[data-person]", target)?.click();
+    const first = $("a[data-person]", target);
+    if (isPopup) target.hidden = true;
+    first?.click();
   });
 }
 document.addEventListener("keydown", (e) => {
@@ -252,7 +257,7 @@ document.addEventListener("submit", async (e) => {
   }
 });
 document.addEventListener("toggle", (e) => {
-  if (e.target.open && e.target.matches?.(".add details, .entry-row details, .moments > details")) {
+  if (e.target.open && e.target.matches?.(".add details, .entry-row details, .moments > details, .compose")) {
     for (const search of e.target.querySelectorAll(".people-picker [type=search]")) search.hidden = false;
     e.target.querySelector("input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
   }
@@ -275,3 +280,13 @@ document.addEventListener("keydown", (e) => {
   e.target.value = "";
   e.target.dispatchEvent(new Event("input", { bubbles: true }));
 });
+
+// --- Start page: pointing at a face shows the line it belongs to, and the other way round ---
+
+for (const [type, on] of [["mouseover", true], ["mouseout", false], ["focusin", true], ["focusout", false]])
+  $("body.home main")?.addEventListener(type, (e) => {
+    const key = e.target.closest?.("[data-key]")?.dataset.key;
+    for (const part of document.querySelectorAll(".lit")) part.classList.remove("lit");
+    if (key && on) for (const part of document.querySelectorAll(`[data-key="${CSS.escape(key)}"]`)) part.classList.add("lit");
+  });
+for (const search of document.querySelectorAll(".compose[open] .people-picker [type=search]")) search.hidden = false;

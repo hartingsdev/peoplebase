@@ -26,7 +26,7 @@
   <div class="menu-head"><button type="button" id="menu-toggle" data-fold="{{ t("Fold the menu") }}" data-unfold="{{ t("Unfold the menu") }}" hidden>{{ ic("sidebar") }}</button>
     <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="26" height="26"><span>Peoplebase</span></a></div>
   <div class="primary-nav">
-    {{ nav_item("/", "home", t("Home|page"), section == "today") }}
+    {{ nav_item("/", "home", t("Home|page"), section == "home") }}
     {{ nav_item("/people", "people", t("People"), section == "people" and not view and not current_circle, sidebar.everyone, tab="people") }}
     {{ nav_item("/network", "network", t("Network"), section == "network", tab="network") }}
   </div>

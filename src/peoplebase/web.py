@@ -21,7 +21,7 @@ from starlette.staticfiles import StaticFiles
 from . import forms
 from . import relationships as rel
 from .auth import Oidc, SignInFailed, TokenVerifier
-from .dates import MONTHS, format_date
+from .dates import MONTHS, WEEKDAYS, format_date, parse_date
 from .dav import USER, Conflict
 from .entries import KINDS as ENTRY_KINDS
 from .entries import summary
@@ -220,6 +220,23 @@ def local_day(value: str) -> str:
     return datetime.fromisoformat(value).astimezone(TIMEZONE).date().isoformat()
 
 
+def short_day(iso: str) -> str:
+    """Within the last week the weekday is enough."""
+    today, day = datetime.now(TIMEZONE).date(), date.fromisoformat(iso) if len(iso) == 10 else None
+    if day and 1 < (today - day).days < 7:
+        return t(WEEKDAYS[day.weekday()])
+    text = capitalized(recent_day(iso))
+    return text.removesuffix(f" {today.year}") if day else text
+
+
+def day_and_month(iso: str) -> str:
+    return format_date("--" + iso[5:])
+
+
+def weekday_of(iso: str) -> str:
+    return t(WEEKDAYS[date.fromisoformat(iso).weekday()])
+
+
 def dialable(number: str) -> str:
     """A phone number for links: `+49 (0) 171 23-45` becomes `+491712345`."""
     digits = re.sub(r"[^\d+*#]", "", number.replace("(0)", ""))
@@ -314,6 +331,9 @@ def routes(
         "color": color,
         "format_date": format_date,
         "hostname": hostname,
+        "short_day": short_day,
+        "day_and_month": day_and_month,
+        "weekday_of": weekday_of,
         "plus_days": lambda day, days: day + timedelta(days=days),
         "local_day": local_day,
         "summary": summary,
@@ -454,22 +474,70 @@ def routes(
         everyone = {k["uid"]: k for k in service.contacts()}
         return [{**everyone[g["uid"]], **g} for g in birthdays]
 
-    def today(request, _):
-        circle = request.query_params.get("circle", "")
-        incomplete = service.contacts_to_complete()
+    def band(home: dict, everyone: dict, today: date) -> list[dict]:
+        """One column per day around today, with whoever belongs to it. Narrow windows show fewer of them."""
+        past, ahead = {}, {}
+        for m in home["moments"]:
+            past.setdefault(m["date"], []).append(m)
+        for c in home["coming"]:
+            ahead.setdefault(c["date"], []).append(c)
+        result = []
+        for distance in range(-18, 19):
+            day = today + timedelta(days=distance)
+            faces = {
+                p["uid"]: (everyone[p["uid"]], m) for m in past.get(day.isoformat(), []) for p in m["people"]
+            }
+            result.append(
+                {
+                    "distance": distance,
+                    "day": day.isoformat(),
+                    "weekday": t(WEEKDAYS[day.weekday()]),
+                    "monday": day.weekday() == 0 and abs(distance) > 1,
+                    "faces": list(faces.values())[:4],
+                    "coming": [(everyone[c["person"]["uid"]], c) for c in ahead.get(day.isoformat(), [])],
+                }
+            )
+        return result
+
+    def home_page(request, status: int = 200, entered: dict | None = None, error: str = ""):
+        today = datetime.now(TIMEZONE).date()
+        data, everyone = service.home(today), {k["uid"]: k for k in service.contacts()}
+        days = band(data, everyone, today)
+        day = request.query_params.get("day", "")
+        if entered is None and re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+            entered = {"date_text": format_date(parse_date(day))}
         return view(
-            "today.html",
-            "today",
-            incomplete=incomplete[:2],
-            more_incomplete=len(incomplete) > 2,
+            "home.html",
+            "home",
+            status,
+            home=data,
+            everyone=everyone,
+            band=days if sum(len(d["faces"]) + len(d["coming"]) for d in days) > 2 else [],
+            rows=min(4, max(2, *(len(d["faces"]) + len(d["coming"]) for d in days))),
+            today=today.isoformat(),
+            weekday=t(WEEKDAYS[today.weekday()]),
+            entered=entered,
+            error=error,
+            moment_kind=ENTRY_KINDS["moment"],
+            companions=[k for k in everyone.values() if not k["me"]],
+            incomplete=service.contacts_to_complete()[:3],
             suggestions=service.how_met_suggestions(4),
-            birthdays=with_contact(service.upcoming_birthdays(60))[:5],
-            contacts=[
-                k for k in service.contacts() if not k["me"] and (not circle or circle in k["circles"])
-            ],
-            circle=circle,
             notice=notice(request),
         )
+
+    def home(request, _):
+        return home_page(request)
+
+    def add_moment(request, f):
+        details = {name: f.get(name, "") for name in ("value", "title", "date", "text")}
+        chosen = f.getlist("people")
+        try:
+            service.add_moment(chosen, details, ACTOR)
+        except InvalidInput as error:
+            entered = {**details, "date_text": details["date"], "people": chosen}
+            return home_page(request, 400, entered, str(error))
+        flash(request, t("Moment added."))
+        return redirect("/")
 
     def people(request, _):
         return view("people.html", "people", k=None, w=selection(request), notice=notice(request))
@@ -783,7 +851,8 @@ def routes(
         Route("/login", sign_in),
         Route("/login/callback", login_callback),
         Route("/logout", sign_out, methods=["POST"]),
-        Route("/", protected(today)),
+        Route("/", protected(home)),
+        Route("/moments", protected(add_moment), methods=["POST"]),
         Route("/new", protected(new), methods=["GET", "POST"]),
         Route("/people", protected(people)),
         Route("/network", protected(network)),

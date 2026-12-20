@@ -13,6 +13,10 @@ MONTHS = (
     *(q("January"), q("February"), q("March"), q("April"), q("May"), q("June")),
     *(q("July"), q("August"), q("September"), q("October"), q("November"), q("December")),
 )
+WEEKDAYS = (
+    *(q("Monday"), q("Tuesday"), q("Wednesday"), q("Thursday"), q("Friday")),
+    *(q("Saturday"), q("Sunday")),
+)
 # Names are understood in every language.
 _MONTH_NUMBERS = {
     name.lower(): number for number, source in enumerate(MONTHS, 1) for name in in_all_languages(source)

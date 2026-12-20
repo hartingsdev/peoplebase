@@ -44,8 +44,8 @@ def t(source: str, **values) -> str:
     return text.format(**values) if values else text
 
 
-def plural(n: int, one: str, many: str) -> str:
-    return t(one if n == 1 else many, n=n)
+def plural(n: int, one: str, many: str, **values) -> str:
+    return t(one if n == 1 else many, n=n, **values)
 
 
 def in_all_languages(source: str) -> list[str]:

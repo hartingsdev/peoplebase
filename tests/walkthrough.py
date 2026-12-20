@@ -62,6 +62,15 @@ def populate(v, store) -> dict[str, str]:
     v.remove_relationship(store.relationships()[-1]["id"], ACTOR)
     v.set_entry(z, "note", {"text": "Waldo", "date": "2014"}, ACTOR)
     v.set_entry(z, "moment", {"title": "Garply", "text": "Grault", "people": [uid["yan"], uid["wim"]]}, ACTOR)
+    before = date.today().replace(day=min(date.today().day, 28))
+    for years in (0, 1, 3):
+        v.set_entry(
+            uid["wim"],
+            "moment",
+            {"title": "Waldo", "date": before.replace(year=before.year - years).isoformat()},
+            ACTOR,
+        )
+    v.set_entry(uid["blip"], "moment", {"title": "Blip", "date": "2020-01", "text": "Thud"}, ACTOR)
     yesterday = (date.today() - timedelta(days=1)).isoformat()
     for kind in ("call", "message", "other", "meetup", "call"):
         v.set_entry(z, "moment", {"value": kind, "date": yesterday}, ACTOR)
@@ -88,7 +97,8 @@ def visit(http, uid: dict[str, str]) -> dict[str, object]:
     """All pages that can be viewed."""
     z = f"/contacts/{uid['zora']}"
     paths = {
-        "today": "/",
+        "home": "/",
+        "home_day": f"/?day={date.today().isoformat()}",
         "people": "/people",
         "person": z,
         "network": "/network",
@@ -105,7 +115,6 @@ def visit(http, uid: dict[str, str]) -> dict[str, object]:
         "empty_circle": "/people?circle=Thud",
         "year_old": f"/contacts/{uid['thud']}",
         "deceased": f"/contacts/{uid['wim']}",
-        "today_circle": "/?circle=Waldo",
         "unknown": "/contacts/missing",
         "without_photo": z + "/photo",
     }
@@ -158,6 +167,8 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
         "entry_unknown": entry(kind="Blip"),
         "entry_empty": entry(kind="event", title=""),
         "entry_link": entry(kind="link", title="Blip", value="Blip"),
+        "home_moment": http.post("/moments", data={"title": "Blip", "people": uid["yan"]}),
+        "home_moment_nobody": http.post("/moments", data={"title": "Blip"}),
         "moment_with_nobody": entry(kind="moment", value="call", people="gone"),
         "entry_gone": entry(kind="link", title="Blip", value="https://example.org", number="999"),
         "entry_conflict": entry(kind="link", title="a", value="b", number=str(link["id"]), version="1"),

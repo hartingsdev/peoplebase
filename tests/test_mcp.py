@@ -168,6 +168,7 @@ def test_tools_are_marked_as_reading_or_changing(server, key):
         "upcoming_birthdays",
         "get_history",
         "contacts_to_complete",
+        "overview",
     }
 
 

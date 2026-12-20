@@ -13,7 +13,7 @@ Contacts are created wherever you happen to be, often on the phone. On the deskt
 - Technology is chosen for this project, not to match other ones. Building something ourselves is fine where it fits better than bending an existing tool.
 - No import from Monica as part of the software (decided on 19 December 2026; a must-have before that).
 - Everything about a contact can be edited in the browser too (19 December 2026).
-- Three views (20 December 2026): **Home** (first called Today) as the start page, **People** as the workspace and basis, **Network** for the relationships.
+- Three views (20 December 2026): **Home** as the start page (the weeks around today: what was lately, what is coming, this day in other years), **People** as the workspace and basis, **Network** for the relationships.
 - AI access is part of the core. Sign-in with OAuth, plus app passwords and API keys.
 - Test-driven development.
 - Multilingual, with English as the first choice and German as the second (20 December 2026).
@@ -64,6 +64,7 @@ Rules:
 - One contact can be the owner (setting `me`). They are arranged and shown at the centre of the network, come first in the list and when adding a relationship, and are left out where they make no sense: "To complete", the faces on the start page, the participants of a moment.
 - The selected person stays selected when changing between People and Network. The browser tab remembers it (`rememberPerson` in `app.js`), the tab one is already in leads back to everyone.
 - The form shows what is used often first. Work, other ways to get in touch, food and deceased are folded unless there is something in them. The website of the company is a contact method with the label "Work".
+- The start page never lists everyone, that is what People is for. `ContactService.home` works out what it shows, and an AI gets the same with `overview`. Anniversaries of the day you met count after 1, 5, 10, 15 … years. "It's been a while" means three months without a moment, and whoever never had one isn't listed, because nothing is known about them. No reminders, no scores.
 - There is one language for the whole installation. Texts are translated only when shown: the common labels are types of the vCard, the history stores only values. So switching changes no data, only the titles in the birthday calendar are computed again. What the user entered is never translated.
 - Tools and field names of the MCP endpoint are the same in every language, their descriptions are in English.
 - Contact methods are in the vCard (`URL`, `IMPP`) and go to the devices. Entries, food and date of death stay in the app.

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% from "macros.html" import ic, avatar, success, entry_form, moment_icons %}
+{% block title %}{{ t("Home|page") }} · Peoplebase{% endblock %}
+{% block body_class %}home{% endblock %}
+{% macro names(people) %}{% for p in people %}<a data-person href="/contacts/{{ p.uid|slug }}">{{ p.first_name or p.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
+{% macro what(c) %}{% set name = c.person.first_name or c.person.name %}
+{%- if c.kind == "met" %}{{ plural(c.years, "{n} year since you met {name}", "{n} years since you met {name}", name=name) }}
+{%- elif c.years %}{{ t("{name} turns {n}", name=name, n=c.years) }}{% else %}{{ t("{name}’s birthday", name=name) }}{% endif %}{% endmacro %}
+{% macro title(m) %}{{ m.title or t(moment_kind.choices[m.value]) }}{% endmacro %}
+{% macro coming_list(items) %}
+<ul class="rowlist">{% for c in items %}<li data-key="{{ c.kind }}-{{ c.person.uid }}"><a class="tap" data-person href="/contacts/{{ c.person.uid|slug }}">{{ avatar(everyone[c.person.uid]) }}<span><strong>{{ what(c)|trim }}</strong><small>{{ c.date|weekday_of }}, {{ c.date|day_and_month }}</small></span><b{% if c.in_days < 7 %} class="soon"{% endif %}>{{ c.in_days|in_days }}</b></a></li>{% endfor %}</ul>
+{% endmacro %}
+{% macro questions() %}
+{% if incomplete %}
+<section aria-labelledby="incomplete"><h2 id="incomplete">{{ t("New in your contacts") }}</h2><p>{{ t("While you still remember") }}{% if sidebar.incomplete > incomplete|length %} · <a href="/people?view=to-complete">{{ t("All {n}", n=sidebar.incomplete) }}</a>{% endif %}</p>
+  {% for p in incomplete %}
+  <form class="question" method="post" action="/contacts/{{ p.uid|slug }}/complete">
+    <input type="hidden" name="version" value="{{ p.version }}">
+    {{ avatar(p) }}
+    <div>
+      <h3><a data-person href="/contacts/{{ p.uid|slug }}">{{ p.name }}</a></h3>
+      <p>{{ p.since|since }}{% if p.by %}, {{ p.by }}{% endif %}{% if p.phones %}, {{ p.phones[0].value }}{% endif %}</p>
+      <div class="answer"><input name="how_met" placeholder="{{ t("How do you know {name}?", name=p.first_name or p.name) }}" aria-label="{{ t("How do you know {name}?", name=p.first_name or p.name) }}" autocomplete="off"><button class="button">{{ t("Save|answer") }}</button></div>
+      <p class="chips">{% for v in suggestions %}<button name="how_met" value="{{ v }}">{{ v }}</button>{% endfor %}<button class="muted" name="skip" value="yes">{{ t("Skip") }}</button></p>
+    </div>
+  </form>
+  {% endfor %}
+</section>
+{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="page">
+  {{ success(notice) }}
+  <header class="top">
+    <h1>{{ weekday }}, {{ today|day_and_month }}</h1>
+    {% if everyone %}
+    <form class="search finder" role="search" action="/people" data-search="#results" data-popup>
+      {{ ic("search") }}<input type="search" name="search" placeholder="{{ t("Find someone") }}" aria-label="{{ t("Search people") }}" autocomplete="off"><kbd aria-hidden="true">/</kbd>
+      <button class="visually-hidden">{{ t("Search") }}</button>
+      <div class="results" id="results" hidden></div>
+    </form>
+    {% if companions %}
+    <details class="compose" id="write"{% if entered is not none %} open{% endif %}>
+      <summary class="button">{{ ic("plus") }}{{ t("Add a moment") }}</summary>
+      <div class="card">{% if error %}<p class="warning" role="alert">{{ error }}</p>{% endif %}{{ entry_form("", "moment", moment_kind, entered, companions, "/moments") }}</div>
+    </details>
+    {% endif %}
+    {% endif %}
+  </header>
+
+  {% if not everyone %}
+  <div class="empty-state card"><p>{{ t("The people you know will appear here.") }}</p><a class="button" href="/new">{{ t("Add your first contact") }}</a><a href="/settings">{{ t("Connect your phone or computer") }}</a></div>
+  {% else %}
+
+  {% if home.look_back %}{% set m = home.look_back[0] %}
+  <section class="back-then" aria-labelledby="back-then">
+    <p>{{ plural(m.years, "A year ago today", "{n} years ago today") }}</p>
+    <div>
+      <h2 id="back-then">{{ title(m) }}</h2>
+      {% if m.text %}<p class="text">{{ m.text }}</p>{% endif %}
+      <p class="with">{{ t("with") }} {{ names(m.people) }}</p>
+      {% for also in home.look_back[1:3] %}<p class="also">{{ t("And in {year}: {title}", year=also.date[:4], title=title(also)|trim) }}, {{ t("with") }} {{ names(also.people) }}</p>{% endfor %}
+    </div>
+    <span class="faces">{% for p in m.people[:3] %}<a data-person href="/contacts/{{ p.uid|slug }}" aria-label="{{ p.name }}" title="{{ p.name }}">{{ avatar(everyone[p.uid], "g") }}</a>{% endfor %}</span>
+  </section>
+  {% endif %}
+
+  {% if home.moments %}
+  {% if band %}
+  <div class="band rows-{{ rows }}" role="group" aria-label="{{ t("The days around today") }}">
+    {% for d in band %}
+    {% set n = d.distance|abs %}
+    <div class="slot{% if not d.distance %} now{% endif %}{% if n > 3 %} from-{{ 6 if n <= 6 else 10 if n <= 10 else 14 if n <= 14 else 18 }}{% endif %}" data-day="{{ d.day }}">
+      {% if d.distance <= 0 %}<a class="fill" href="/?day={{ d.day }}#write" title="{{ t("{day}: write something down", day=d.day|short_day) }}" aria-label="{{ t("{day}: write something down", day=d.day|short_day) }}">{{ ic("plus") }}</a>{% endif %}
+      {% for k, m in d.faces %}<a data-person data-key="m{{ m.id }}" href="/contacts/{{ k.uid|slug }}" title="{{ k.name }}, {{ title(m) }}" aria-label="{{ k.name }}, {{ title(m) }}">{{ avatar(k) }}</a>{% endfor %}
+      {% for k, c in d.coming %}<a data-person data-key="{{ c.kind }}-{{ k.uid }}" href="/contacts/{{ k.uid|slug }}" title="{{ what(c)|trim }}" aria-label="{{ what(c)|trim }}">{{ avatar(k) }}<span class="badge">{{ ic("cake" if c.kind == "birthday" else "heart") }}</span></a>{% endfor %}
+      {% if not d.distance %}<span class="no">{{ t("Today") }}</span>{% else %}<span class="no near">{{ d.weekday[:2] }} {{ d.day[8:]|int }}</span>{% if d.monday %}<span class="no far">{{ d.day|day_and_month }}</span>{% endif %}{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="sides{% if not band %} plain{% endif %}">
+    <div class="side">
+      <section aria-labelledby="lately"><h2 id="lately">{{ t("Lately") }}</h2>
+        <ul class="rowlist">{% for m in home.lately %}<li data-key="m{{ m.id }}"><time>{{ m.date|short_day }}</time><div><h3>{{ title(m) }}</h3><p>{{ t("with") }} {{ names(m.people) }}</p></div></li>{% endfor %}</ul></section>
+      {% if home.quiet %}
+      <section aria-labelledby="quiet"><h2 id="quiet">{{ t("It’s been a while") }}</h2>
+        <ul class="rowlist">{% for q in home.quiet %}<li><a class="tap" data-person href="/contacts/{{ q.person.uid|slug }}">{{ avatar(everyone[q.person.uid]) }}<span><strong>{{ q.person.name }}</strong><small>{{ title(q.last) }}, {{ q.last.date[:7]|format_date }}</small></span></a></li>{% endfor %}</ul></section>
+      {% endif %}
+    </div>
+    <div class="side next">
+      {% if home.coming %}<section aria-labelledby="coming"><h2 id="coming">{{ t("Coming up") }}</h2>{{ coming_list(home.coming[:5]) }}</section>{% endif %}
+      {{ questions() }}
+    </div>
+  </div>
+  {% else %}
+  <div class="sides plain">
+    {% if incomplete %}<div class="side">{{ questions() }}</div>{% endif %}
+    <div class="side">
+      <section><h2>{{ t("Nothing written down yet") }}</h2><p class="lead">{{ t("Moments are what you did together. Once there are a few, this page shows the weeks around today, with what just was and what is coming.") }}</p></section>
+      {% if home.coming %}<section aria-labelledby="coming"><h2 id="coming">{{ t("Coming up") }}</h2>{{ coming_list(home.coming[:5]) }}</section>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}
+{% block page_end %}
+<dialog id="sheet" aria-label="{{ t("Person") }}"><button type="button" class="round close" aria-label="{{ t("Close") }}">{{ ic("x") }}</button><div id="sheet-content"></div></dialog>
+{% endblock %}

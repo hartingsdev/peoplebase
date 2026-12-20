@@ -128,7 +128,9 @@ def test_start_page_saves_how_met_and_shows_a_person_as_a_sheet(browser, service
     browser.locator(".question .chips button", has_text="Choir").click()
     browser.locator(".success", has_text="Saved: Lena, Choir.").wait_for()
     assert service.contact(lena)["how_met"] == "Choir"
-    browser.locator(".gallery a", has_text="Anna").click()
+    browser.keyboard.press("/")
+    browser.keyboard.type("anna")
+    browser.locator("#results a", has_text="Anna").click()
     browser.locator("#sheet #person h1", has_text="Anna").wait_for()
     browser.keyboard.press("Escape")
     assert not browser.locator("#sheet").is_visible()
@@ -136,7 +138,9 @@ def test_start_page_saves_how_met_and_shows_a_person_as_a_sheet(browser, service
 
 def test_adding_and_changing_an_entry_and_errors_without_a_page_change(browser, service, anna):
     browser.goto("/")
-    browser.locator(".gallery a", has_text="Anna").click()
+    browser.keyboard.press("/")
+    browser.keyboard.type("anna")
+    browser.locator("#results a", has_text="Anna").click()
     browser.locator(".add summary", has_text="Event").click()
     expect(browser.locator(".add details[open] [name=title]")).to_be_focused()
     browser.keyboard.type("Move to Cologne")
