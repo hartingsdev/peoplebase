@@ -301,6 +301,8 @@ class ContactService:
             extras[f] = parse_date(extras[f])
         if extras.get("death_date"):
             extras["deceased"] = True
+        elif "deceased" in extras and not extras["deceased"]:
+            extras["death_date"] = ""
         if extras.get("gender", "") not in ("", "m", "f", "x"):
             raise InvalidInput(t("Gender: only m, f, x or nothing is allowed."))
         for f in {"deceased", "skipped"} & extras.keys():

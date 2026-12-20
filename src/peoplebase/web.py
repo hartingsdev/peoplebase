@@ -628,8 +628,7 @@ def routes(
             return form_page(k, forms.from_contact(k))
         entered = forms.from_form(f)
         try:
-            fields = forms.fields(entered)
-            service.update(uid, fields, f["version"], ACTOR)
+            service.update(uid, forms.changes(entered, k), f["version"], ACTOR)
         except InvalidInput as error:
             # The old version stays in the form, otherwise a change from elsewhere would go unnoticed.
             return form_page({**k, "version": f["version"]}, entered, 400, str(error))
@@ -637,8 +636,7 @@ def routes(
             k = service.contact(uid)
             changed = [
                 (t(FIELD_LABELS[x]), display_value(x, k["met_through_name"] if x == "met_through" else k[x]))
-                for x in fields
-                if k[x] != fields[x]
+                for x in forms.changes(entered, k)
             ]
             return form_page(k, entered, 409, changed=changed)
         flash(request, t("Saved."))

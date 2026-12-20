@@ -506,5 +506,6 @@
   "Home|page": "Start",
   "Middle name, nickname": "Zweiter Vorname, Spitzname",
   "Website of the company": "Website der Firma",
-  "Food, deceased": "Essen, verstorben"
+  "Food, deceased": "Essen, verstorben",
+  "{field}: please enter a web address, for example https://example.org.": "{field}: Gib bitte eine Webadresse ein, zum Beispiel https://example.org."
 }
