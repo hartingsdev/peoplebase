@@ -15,7 +15,7 @@ uv run python scripts/preview.py --samples           # the app with made-up peop
 
 The tests in the browser need `uv run playwright install chromium` once.
 
-**Locally, run only the tests the change needs**, plus `tests/test_english_only.py` if you wrote text. GitHub runs all of them on every push (from the first push that contains the workflows). Run everything locally only if a change can affect everything.
+**Locally, run only the tests the change needs**, plus `tests/test_english_only.py` if you wrote text. GitHub runs all of them on every push, except one that changes only Markdown. Run everything locally only if a change can affect everything.
 
 ## Where things are
 

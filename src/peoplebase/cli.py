@@ -1,4 +1,4 @@
-"""Commands: run the service, export."""
+"""Commands: run the service, export an account, make a hash for ADMIN_TOKEN."""
 
 import argparse
 import os

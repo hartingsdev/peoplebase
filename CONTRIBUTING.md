@@ -2,13 +2,13 @@
 
 The local setup is in the [README](README.md#development). The rules for code, interface and data are in [AGENTS.md](AGENTS.md), they apply to people and AI agents alike.
 
-> **Not proven yet:** what GitHub does in this text starts with the first push that contains the workflows. The release workflow has only been tried out locally. Remove this note after the first release.
+> **Not proven yet:** the release workflow has only been tried out locally, it has not run on GitHub. Remove this note after the first release.
 
 ## From the idea to the live app
 
 1. **Issue.** Write down bugs and ideas as an issue. Small things don't need one.
 2. **Change.** Small changes may go straight to `main`. For larger ones a branch and a pull request are recommended: the tests then run before the change is on `main`. Write "Closes #12" in the description, then the issue closes with the merge.
-3. **Tests.** GitHub runs all of them on every push and builds the image as a trial. Nothing is uploaded.
+3. **Tests.** GitHub runs all of them on every push and builds the image as a trial, except for a push that changes only Markdown. Nothing is uploaded.
 4. **Release.** When enough has come together, create a release branch from `main`, see below.
 5. **Rollout.** Nothing goes live by itself. The server gets a version when its owner decides so, see [docs/operations.md](docs/operations.md#updating).
 

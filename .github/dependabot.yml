@@ -1,6 +1,6 @@
 # One pull request a month per group instead of one per package. Major versions of Python packages come
-# separately, because they usually need changes. Works as soon as this file is on `main` on GitHub. Security
-# updates are a switch of their own in the settings of the repository.
+# separately, because they usually need changes. Security updates are a switch of their own in the settings of
+# the repository.
 version: 2
 updates:
   - package-ecosystem: uv

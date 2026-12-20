@@ -12,7 +12,7 @@ The pattern is the one of Boardrobe: GitHub Actions builds an image for every ve
 
 ## 1. Image (this repository)
 
-Written, but not run on GitHub yet:
+On `main` on GitHub. The release workflow has not run yet:
 
 - Every push runs the tests, builds the image and starts it as a trial. Nothing is uploaded.
 - A push to a branch `release/x.y` becomes a version: tests, image, trial start, then tag, upload and a draft of the release with the line for the server (tag and digest). How this works and why: [CONTRIBUTING.md](../CONTRIBUTING.md#releases). The image tag is the version, for example `1.0.0`.
