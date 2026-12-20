@@ -4,9 +4,11 @@
 
 Nur zum Ausprobieren: Der Test-Anmeldedienst lässt jeden hinein, deshalb nur über 127.0.0.1.
 Die Daten liegen in data/vorschau. Den Ordner löschen heißt: von vorn beginnen.
-Mit --beispiele kommen fehlende Beispielpersonen dazu.
+Mit --beispiele kommen fehlende Beispielpersonen dazu. Mit --sprache en oder de wird die Sprache
+umgestellt, sonst bleibt die gespeicherte.
 """
 
+import argparse
 import sys
 import threading
 from datetime import date, timedelta
@@ -22,6 +24,7 @@ from anmeldedienst import Anmeldedienst
 from peoplebase.app import Einstellungen, anwendung
 from peoplebase.dav import Dav
 from peoplebase.service import Verwaltung
+from peoplebase.sprache import KATALOGE
 from peoplebase.store import Store
 
 WER = "Beispiel"
@@ -90,14 +93,21 @@ def beispiele(v: Verwaltung) -> None:
 
 
 def main() -> None:
+    p = argparse.ArgumentParser(description="Vorschau mit erfundenen Kontakten")
+    p.add_argument("--beispiele", action="store_true", help="fehlende Beispielpersonen anlegen")
+    p.add_argument("--sprache", choices=KATALOGE, help="Vorgabe: die gespeicherte Sprache")
+    a = p.parse_args()
+
     dienst = Anmeldedienst("http://127.0.0.1:8001")
     anmeldung = uvicorn.Server(uvicorn.Config(dienst.app, port=8001, log_level="warning"))
     threading.Thread(target=anmeldung.run, daemon=True).start()
 
     ordner = WURZEL / "data" / "vorschau"
     store = Store(ordner)
+    if a.sprache:
+        store.sprache_setzen(a.sprache)  # vor Dav, damit auch der Geburtstagskalender stimmt
     dav = Dav(ordner, store)
-    if not store.verlauf() or "--beispiele" in sys.argv:
+    if not store.verlauf() or a.beispiele:
         beispiele(Verwaltung(dav, store))
     e = Einstellungen(
         origin="http://localhost:8000",
