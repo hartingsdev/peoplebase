@@ -8,6 +8,7 @@ import uvicorn
 
 from .app import Settings, create_app
 from .dav import Dav
+from .schema import STEPS
 from .service import ContactService
 from .store import Store
 
@@ -29,6 +30,9 @@ def main(arguments: list[str] | None = None) -> None:
     a = p.parse_args(arguments)
 
     if a.command == "serve":
-        uvicorn.run(create_app(Settings.from_env()), host=a.host, port=a.port)
+        settings = Settings.from_env()
+        app = create_app(settings)
+        print(f"Peoplebase {settings.version}, database version {len(STEPS)}", flush=True)
+        uvicorn.run(app, host=a.host, port=a.port)
     else:
         a.target.write_bytes(_service().export())

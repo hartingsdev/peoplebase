@@ -153,5 +153,6 @@
     <p>{{ t("Signs you out in this browser only. Your devices keep syncing.") }}</p></div>
   <form class="card padded" method="post" action="/logout"><button class="secondary">{{ t("Sign out") }}</button></form>
 </section>
+<p class="version">{{ t("Version {version}", version=version) }}</p>
 </div>
 {% endblock %}

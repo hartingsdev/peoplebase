@@ -67,6 +67,15 @@ def test_creating_connecting_and_looking_up(server, key, pc):
     assert len(pc.contacts()) == 2 and len(pc.events()) == 1
 
 
+def test_the_server_tells_its_version(server, key):
+    async def run():
+        async with connected(server, key) as client:
+            return client.server_info
+
+    info = asyncio.run(run())
+    assert (info.name, info.version) == ("Peoplebase", "1.2.3")
+
+
 def test_updating_needs_the_current_version(server, key, service):
     uid = service.create({"first_name": "Anna"}, "Test")
     version = service.contact(uid)["version"]

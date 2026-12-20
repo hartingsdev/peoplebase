@@ -635,5 +635,6 @@
   "“{old}” is now “{new}”.": "„{old}“ heißt jetzt „{new}“.",
   "Save anyway": "Trotzdem speichern",
   "Moments are what you did together, like a barbecue or a long call. Choose a day above or “Add a moment”, then they appear here.": "Momente sind, was ihr zusammen gemacht habt, zum Beispiel ein Grillabend oder ein langes Telefonat. Wähle oben einen Tag oder „Moment festhalten“, dann erscheinen sie hier.",
-  "Choose people": "Menschen auswählen"
+  "Choose people": "Menschen auswählen",
+  "Version {version}": "Version {version}"
 }

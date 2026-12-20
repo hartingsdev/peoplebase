@@ -343,7 +343,13 @@ def kind_groups() -> list[tuple[str, list[tuple[str, str]]]]:
 
 
 def routes(
-    service: ContactService, store: Store, oidc: Oidc, verifier: TokenVerifier, subject: str, origin: str
+    service: ContactService,
+    store: Store,
+    oidc: Oidc,
+    verifier: TokenVerifier,
+    subject: str,
+    origin: str,
+    version: str,
 ) -> list:
     templates = Environment(
         loader=PackageLoader("peoplebase", "templates"), autoescape=True, undefined=StrictUndefined
@@ -968,6 +974,7 @@ def routes(
             contacts=service.contacts(),
             new=fresh_secret(request),
             origin=origin,
+            version=version,
             username=USER,
             languages=names(),
             notice=notice(request),

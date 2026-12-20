@@ -101,6 +101,7 @@ def settings(tmp_path, identity_provider):
         oidc_client_id=identity_provider.client_id,
         oidc_client_secret=identity_provider.client_secret,
         oidc_subject=identity_provider.sub,
+        version="1.2.3",
     )
 
 

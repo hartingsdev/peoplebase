@@ -31,6 +31,7 @@ class Settings:
     oidc_client_id: str
     oidc_client_secret: str
     oidc_subject: str = ""
+    version: str = "development"
 
     @classmethod
     def from_env(cls, env=os.environ) -> "Settings":
@@ -48,6 +49,7 @@ class Settings:
             oidc_client_id=env["OIDC_CLIENT_ID"],
             oidc_client_secret=env["OIDC_CLIENT_SECRET"],
             oidc_subject=env.get("OIDC_SUBJECT", ""),
+            version=env.get("APP_VERSION") or cls.version,
         )
 
 
@@ -57,7 +59,7 @@ def create_app(settings: Settings, dav: Dav | None = None, store: Store | None =
     service = ContactService(dav, store)
     oidc = Oidc(settings.oidc_issuer, settings.oidc_client_id, settings.oidc_client_secret, settings.origin)
     verifier = TokenVerifier(oidc, settings.oidc_subject, store)
-    mcp = create_mcp_server(service, verifier, settings.origin, settings.oidc_issuer)
+    mcp = create_mcp_server(service, verifier, settings.origin, settings.oidc_issuer, settings.version)
     mcp_app = mcp.streamable_http_app(
         stateless_http=True,
         json_response=True,
@@ -84,7 +86,7 @@ def create_app(settings: Settings, dav: Dav | None = None, store: Store | None =
             Route("/.well-known/carddav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
             Route("/.well-known/caldav", to_dav, methods=["GET", "PROPFIND", "OPTIONS"]),
             Mount("/dav", WSGIMiddleware(dav)),
-            *routes(service, store, oidc, verifier, settings.oidc_subject, settings.origin),
+            *routes(service, store, oidc, verifier, settings.oidc_subject, settings.origin, settings.version),
             Mount("/", mcp_app),
         ],
         middleware=[
