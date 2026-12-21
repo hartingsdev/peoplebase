@@ -208,25 +208,20 @@ def test_what_is_not_an_image_is_rejected(me, anna, service, content):
 # --- In a real browser ---
 
 
-def test_more_rows_in_the_browser(server, anna, service):
-    from playwright.sync_api import sync_playwright
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page()
-        errors = []
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-        page.goto(server + "/login")
-        page.goto(server + anna + "/edit")
-        before = page.locator("[name=phone_value]").count()
-        page.locator("[data-more=phone]").click()
-        assert page.locator("[name=phone_value]").count() == before + 1
-        page.locator("[name=phone_value]").last.fill("+49 444")
-        page.locator("[name=phone_label]").last.fill("Boat")
-        page.locator("[data-remove]").first.click()  # the first phone number
-        page.locator(".form-header [type=submit]").click()
-        page.wait_for_url(server + anna)
-        browser.close()
+def test_more_rows_in_the_browser(server, anna, service, new_page):
+    page = new_page()
+    errors = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.goto(server + "/login")
+    page.goto(server + anna + "/edit")
+    before = page.locator("[name=phone_value]").count()
+    page.locator("[data-more=phone]").click()
+    assert page.locator("[name=phone_value]").count() == before + 1
+    page.locator("[name=phone_value]").last.fill("+49 444")
+    page.locator("[name=phone_label]").last.fill("Boat")
+    page.locator("[data-remove]").first.click()  # the first phone number
+    page.locator(".form-header [type=submit]").click()
+    page.wait_for_url(server + anna)
     assert errors == []
     assert [t["value"] for t in service.contact("a1")["phones"]] == ["+49 222", "+49 444"]
 
@@ -234,46 +229,41 @@ def test_more_rows_in_the_browser(server, anna, service):
 # --- What is where in the form ---
 
 
-def test_often_used_fields_come_first_and_rare_ones_are_folded(server, service):
-    from playwright.sync_api import sync_playwright
-
-    with sync_playwright() as p:
-        page = p.chromium.launch().new_page(base_url=server)
-        page.goto("/login")
-        page.goto("/new")
-        seen = page.locator("form legend, form .fold > summary").all_text_contents()
-        # Like other address books: name, ways to reach someone, dates and places, then the rest.
-        assert seen == [
-            *("Name", "Contact", "Phone", "Email", "Birthday", "Address"),
-            *("Circles", "How you met", "Notes", "Work"),
-        ]
-        assert page.locator("[name=gender]").is_visible() and not page.locator("[name=job]").is_visible()
-        # The type comes before the value, and a first number is usually a mobile one.
-        row = page.locator("#rows-phone .row")
-        assert row.locator("input").evaluate_all("es => es.map(e => e.name)") == [
-            "phone_label",
-            "phone_value",
-        ]
-        assert row.locator("[name=phone_label]").input_value() == "Mobile"
-        # An empty email row looks ready to be filled in, like the phone row.
-        assert page.locator("#rows-email [name=email_label]").input_value() == "Home"
-        # Other ways to get in touch are part of the contact card, folded while there are none.
-        methods = page.locator("#contact [name=contact_method_value]")
-        assert methods.count() == 1 and not methods.is_visible()
-        # Food is with the note, the date of death with the birthday, and shows up once it is needed.
-        assert page.locator("#notes [name=food]").is_visible()
-        page.goto("/new#deceased")
-        assert not page.locator("#birthday [name=death_date]").is_visible()
-        page.locator("#birthday [name=deceased]").check()
-        assert page.locator("[name=death_date]").is_visible()
-        # The estimate of the year still hides once a month is known, the deceased box does not.
-        page.locator("[name=month]").select_option("5")
-        assert (
-            not page.locator("[name=estimated]").is_visible() and page.locator("[name=deceased]").is_visible()
-        )
-        uid = service.create({"first_name": "Job", "job": "Carpenter"}, "Test")
-        page.goto(f"/contacts/{uid}/edit")
-        assert page.locator("[name=job]").is_visible()
+def test_often_used_fields_come_first_and_rare_ones_are_folded(server, service, new_page):
+    page = new_page(base_url=server)
+    page.goto("/login")
+    page.goto("/new")
+    seen = page.locator("form legend, form .fold > summary").all_text_contents()
+    # Like other address books: name, ways to reach someone, dates and places, then the rest.
+    assert seen == [
+        *("Name", "Contact", "Phone", "Email", "Birthday", "Address"),
+        *("Circles", "How you met", "Notes", "Work"),
+    ]
+    assert page.locator("[name=gender]").is_visible() and not page.locator("[name=job]").is_visible()
+    # The type comes before the value, and a first number is usually a mobile one.
+    row = page.locator("#rows-phone .row")
+    assert row.locator("input").evaluate_all("es => es.map(e => e.name)") == [
+        "phone_label",
+        "phone_value",
+    ]
+    assert row.locator("[name=phone_label]").input_value() == "Mobile"
+    # An empty email row looks ready to be filled in, like the phone row.
+    assert page.locator("#rows-email [name=email_label]").input_value() == "Home"
+    # Other ways to get in touch are part of the contact card, folded while there are none.
+    methods = page.locator("#contact [name=contact_method_value]")
+    assert methods.count() == 1 and not methods.is_visible()
+    # Food is with the note, the date of death with the birthday, and shows up once it is needed.
+    assert page.locator("#notes [name=food]").is_visible()
+    page.goto("/new#deceased")
+    assert not page.locator("#birthday [name=death_date]").is_visible()
+    page.locator("#birthday [name=deceased]").check()
+    assert page.locator("[name=death_date]").is_visible()
+    # The estimate of the year still hides once a month is known, the deceased box does not.
+    page.locator("[name=month]").select_option("5")
+    assert not page.locator("[name=estimated]").is_visible() and page.locator("[name=deceased]").is_visible()
+    uid = service.create({"first_name": "Job", "job": "Carpenter"}, "Test")
+    page.goto(f"/contacts/{uid}/edit")
+    assert page.locator("[name=job]").is_visible()
 
 
 def test_links_from_the_contact_page_lead_to_a_part_of_the_form(me, anna, service):
@@ -315,21 +305,18 @@ def test_no_longer_deceased_also_clears_the_date(me, anna, service):
 
 
 @pytest.mark.parametrize("width", [390, 1200])
-def test_address_fields_stand_in_reading_order(server, width):
-    from playwright.sync_api import sync_playwright
-
-    with sync_playwright() as p:
-        page = p.chromium.launch().new_page(base_url=server, viewport={"width": width, "height": 900})
-        page.goto("/login")
-        page.goto("/new")
-        boxes = [
-            page.locator(f"#rows-address [name=address_{part}]").bounding_box()
-            for part in ("label", "street", "postal_code", "city", "country")
-        ]
-        rows = [(round(b["y"] / 10), b["x"]) for b in boxes]
-        assert rows == sorted(rows)
-        assert all(b["width"] >= 60 for b in boxes)
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+def test_address_fields_stand_in_reading_order(server, width, new_page):
+    page = new_page(base_url=server, viewport={"width": width, "height": 900})
+    page.goto("/login")
+    page.goto("/new")
+    boxes = [
+        page.locator(f"#rows-address [name=address_{part}]").bounding_box()
+        for part in ("label", "street", "postal_code", "city", "country")
+    ]
+    rows = [(round(b["y"] / 10), b["x"]) for b in boxes]
+    assert rows == sorted(rows)
+    assert all(b["width"] >= 60 for b in boxes)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 # --- The header with the title, Cancel and Save ---
@@ -403,17 +390,14 @@ def test_enter_in_a_field_saves_and_an_error_is_below_the_header(browser, servic
     assert [k["name"] for k in service.contacts()] == ["Ben"]
 
 
-def test_without_javascript_the_header_saves_too(server, service):
-    from playwright.sync_api import sync_playwright
-
-    with sync_playwright() as p:
-        page = p.chromium.launch().new_page(base_url=server, java_script_enabled=False)
-        page.goto("/login")
-        page.goto("/new")
-        page.get_by_label("First name").fill("Ben")
-        expect(page.locator(".form-header h1")).to_have_text("New contact")
-        page.locator(".form-header [type=submit]").click()
-        page.wait_for_url("**/contacts/*")
+def test_without_javascript_the_header_saves_too(server, service, new_page):
+    page = new_page(base_url=server, java_script_enabled=False)
+    page.goto("/login")
+    page.goto("/new")
+    page.get_by_label("First name").fill("Ben")
+    expect(page.locator(".form-header h1")).to_have_text("New contact")
+    page.locator(".form-header [type=submit]").click()
+    page.wait_for_url("**/contacts/*")
     assert [k["name"] for k in service.contacts()] == ["Ben"]
 
 

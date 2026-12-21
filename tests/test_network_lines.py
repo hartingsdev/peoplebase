@@ -1,6 +1,7 @@
 """How lines run in the network: past people and names, with few crossings, clearly apart. All in the browser."""
 
 import json
+import os
 import random
 
 import network_samples as samples
@@ -173,10 +174,19 @@ def random_network(seed):
 
 
 @pytest.fixture
-def lay_out(browser):  # noqa: F811
+def lay_out(scripts):
+    """Lays out every job in the browser. Many jobs are dealt out over several tabs, each of them runs on a core
+    of its own."""
+
     def run(*jobs):
         keys = ("data", "tall", "before")
-        return browser.evaluate(LAY_OUT, [dict(zip(keys, job, strict=False)) for job in jobs])
+        jobs = [dict(zip(keys, job, strict=False)) for job in jobs]
+        tabs = [scripts.tab(n) for n in range(max(1, min(len(jobs), os.cpu_count() or 1, 4)))]
+        # Starts all tabs before waiting for the first one: `evaluate` returns once the promise is stored.
+        for n, tab in enumerate(tabs):
+            tab.evaluate(f"(jobs) => {{ window.laidOut = ({LAY_OUT})(jobs); }}", jobs[n :: len(tabs)])
+        shares = [tab.evaluate("() => window.laidOut") for tab in tabs]
+        return [shares[n % len(tabs)][n // len(tabs)] for n in range(len(jobs))]
 
     return run
 
@@ -256,7 +266,7 @@ def test_200_people_are_fast_and_mostly_clear(lay_out):
 def test_random_networks(lay_out):
     """Far more tangled than real ones. Not every line finds a free way, but nearly all do."""
     jobs = [(random_network(seed), bool(seed % 2)) for seed in range(300)]
-    results = [r for start in range(0, 300, 50) for r in lay_out(*jobs[start : start + 50])]
+    results = lay_out(*jobs)
     curves = total(results, "curves")
     keys = ("hit", "circles", "names", "own_names", "crossings", "tree_crossings", "overlap", "tight", "long")
     detours = sorted(r["detour"] for r in results)

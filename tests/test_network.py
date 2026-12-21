@@ -20,11 +20,11 @@ SURROUNDINGS = """async ([data, center, aspect]) => {
 
 
 @pytest.fixture
-def arrange(browser):  # noqa: F811
+def arrange(scripts):
     def run(edges, names=(), tall=False, previous=None, owner=None):
         data = samples.as_data(edges, names)
         center = next((n for n, k in enumerate(data["nodes"]) if k["slug"] == owner), -1)
-        result = browser.evaluate(ARRANGE, [data, tall, previous or {}, center])
+        result = scripts.tab().evaluate(ARRANGE, [data, tall, previous or {}, center])
         result["position"] = {
             k["slug"]: (o["x"], o["y"]) for k, o in zip(data["nodes"], result["positions"], strict=True)
         }
@@ -188,10 +188,10 @@ def test_derived_relationships_are_not_drawn(arrange):
 
 
 @pytest.mark.parametrize("aspect", [0.6, 1, 1.5])
-def test_surroundings_older_above_younger_below_without_overlap(browser, aspect):  # noqa: F811
+def test_surroundings_older_above_younger_below_without_overlap(scripts, aspect):
     data = samples.as_data(samples.HUB)
     names = [k["slug"] for k in data["nodes"]]
-    ring = browser.evaluate(SURROUNDINGS, [data, names.index("Hub"), aspect])
+    ring = scripts.tab().evaluate(SURROUNDINGS, [data, names.index("Hub"), aspect])
     position = {names[p["i"]]: (p["x"], p["y"]) for p in ring["places"]}
     assert len(position) == 15 and no_overlap(
         [*position.values(), (0, 0), (ring["plus"]["x"], ring["plus"]["y"])]
@@ -203,13 +203,13 @@ def test_surroundings_older_above_younger_below_without_overlap(browser, aspect)
             assert position[b][1] > 30, b
 
 
-def test_path_between_two_people(browser):  # noqa: F811
+def test_path_between_two_people(scripts):
     data = samples.as_data(samples.RELATIONSHIPS, ["Alone"])
     names = [k["slug"] for k in data["nodes"]]
     search = """async ([edges, a, b]) => (await import("/static/network-layout.js")).findPath(edges, a, b)"""
 
     def path(a, b):
-        found = browser.evaluate(search, [data["edges"], names.index(a), names.index(b)])
+        found = scripts.tab().evaluate(search, [data["edges"], names.index(a), names.index(b)])
         return found and [names[i] for i in found]
 
     assert path("Emil", "Oskar") == ["Emil", "Jan", "Cem", "Oskar"]
@@ -525,13 +525,13 @@ def test_same_first_names_get_the_last_name_added():
     assert list(short_names(group).values()) == ["Anna M.", "Anna B.", "Ernst †", "Workshop"]
 
 
-def test_arc_goes_over_someone_standing_in_between(arrange, browser):  # noqa: F811
+def test_arc_goes_over_someone_standing_in_between(arrange, scripts):
     """Three friends in a row, and the outer two know each other too."""
     previous = {"A": [0, 0], "B": [102, 0], "C": [204, 0]}
     lines = arrange([("A", "friend", "B"), ("B", "friend", "C"), ("A", "friend", "C")], previous=previous)
     position = lines["position"]
     row = sorted("ABC", key=lambda n: position[n][0])
-    middles = browser.evaluate(
+    middles = scripts.tab().evaluate(
         """(paths) => paths.map((d) => {
           const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
           p.setAttribute("d", d);

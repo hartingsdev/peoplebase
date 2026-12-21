@@ -1,7 +1,7 @@
 """What the interface shows and how it behaves in the browser."""
 
 import pytest
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
 
 from peoplebase.web import grouped_relationships, initial_letter, initials, kind_groups
 
@@ -51,18 +51,17 @@ def test_history_only_links_existing_contacts(me, service):
 
 
 @pytest.fixture
-def browser(server):
+def browser(chromium, server):
     """A signed-in browser. Every error message of the page makes the test fail."""
-    with sync_playwright() as p:
-        chromium = p.chromium.launch()
-        page = chromium.new_page(viewport={"width": 1280, "height": 850}, base_url=server)
-        errors = []
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto("/login")
-        page.allowed_errors = ()
-        yield page
-        chromium.close()
+    context = chromium.new_context(viewport={"width": 1280, "height": 850}, base_url=server)
+    page = context.new_page()
+    errors = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto("/login")
+    page.allowed_errors = ()
+    yield page
+    context.close()
     assert [f for f in errors if not any(e in f for e in page.allowed_errors)] == []
 
 

@@ -381,9 +381,8 @@ def test_names_of_address_book_and_calendar_in_a_new_installation(pc, service):
 
 
 def test_descriptions_for_the_ai_are_always_english(server, store):
-    import asyncio
 
-    from test_mcp import call_tools, connected
+    from test_mcp import call_tools, connected, run_async
 
     key = store.create_key("Assistant", "api")
 
@@ -398,7 +397,7 @@ def test_descriptions_for_the_ai_are_always_english(server, store):
             return own + [b for w in nodes.values() for b in descriptions(w)]
         return [b for w in nodes for b in descriptions(w)] if isinstance(nodes, list) else []
 
-    english = asyncio.run(run())
+    english = run_async(run())
     texts = [english[0], *descriptions(english[1])]
     assert len(texts) > 40 and "Personal address book" in texts[0]
     german = {*"der die das und oder nicht ist ein eine mit von für zum über alle nur".split()} - {
@@ -410,61 +409,58 @@ def test_descriptions_for_the_ai_are_always_english(server, store):
     question = ("get_contact", {"uid": "missing"})
     assert "That contact doesn’t exist." in call_tools(server, key, question)[0]
     store.set_language("de")
-    assert asyncio.run(run()) == english
+    assert run_async(run()) == english
     assert "Diesen Kontakt gibt es nicht." in call_tools(server, key, question)[0]
 
 
 # --- In the browser ---
 
 
-def test_texts_from_javascript_follow_the_language(server, service, store):
-    from playwright.sync_api import expect, sync_playwright
+def test_texts_from_javascript_follow_the_language(server, service, store, new_page):
+    from playwright.sync_api import expect
 
     anna = service.create({"first_name": "Anna", "gender": "f"}, ACTOR)
     ben = service.create({"first_name": "Ben", "gender": "m"}, ACTOR)
     service.set_relationship(ben, "child", anna, ACTOR)
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        context = browser.new_context(base_url=server, permissions=["clipboard-write"], locale="de-DE")
-        page = context.new_page()
-        page.goto("/login")
+    page = new_page(base_url=server, permissions=["clipboard-write"], locale="de-DE")
+    context = page.context
+    page.goto("/login")
 
-        def check(connection, label, copy, copied, role):
-            page.goto(f"/contacts/{anna}")
-            page.locator("[data-field=note]").click()
-            assert page.locator(".input").get_attribute("aria-label") == label
-            context.set_offline(True)
-            page.locator(".input").fill("x")
-            page.keyboard.press("Control+Enter")
-            expect(page.locator(".error")).to_have_text(connection)
-            context.set_offline(False)
-            page.goto(f"/network?person={anna}")
-            expect(page.locator(".role:not(:empty)")).to_have_text(role)
-            page.goto("/settings")
-            page.locator(".agents summary", has_text="Codex").click()
-            button = page.locator(".agents [open] [data-copy]")
-            expect(button).to_have_text(copy)
-            button.click()
-            expect(button).to_have_text(copied)
-            expect(button).to_have_text(copy)
+    def check(connection, label, copy, copied, role):
+        page.goto(f"/contacts/{anna}")
+        page.locator("[data-field=note]").click()
+        assert page.locator(".input").get_attribute("aria-label") == label
+        context.set_offline(True)
+        page.locator(".input").fill("x")
+        page.keyboard.press("Control+Enter")
+        expect(page.locator(".error")).to_have_text(connection)
+        context.set_offline(False)
+        page.goto(f"/network?person={anna}")
+        expect(page.locator(".role:not(:empty)")).to_have_text(role)
+        page.goto("/settings")
+        page.locator(".agents summary", has_text="Codex").click()
+        button = page.locator(".agents [open] [data-copy]")
+        expect(button).to_have_text(copy)
+        button.click()
+        expect(button).to_have_text(copied)
+        expect(button).to_have_text(copy)
 
-        check(
-            "No connection. What you typed is still here.",
-            "Something you want to remember",
-            "Copy",
-            "Copied",
-            "Son",
-        )
-        page.locator("button", has_text="Deutsch").click()
-        expect(page.locator("h1")).to_have_text("Einstellungen")
-        check(
-            "Keine Verbindung. Deine Eingabe steht noch hier.",
-            "Etwas, das du dir merken willst",
-            "Kopieren",
-            "Kopiert",
-            "Sohn",
-        )
-        browser.close()
+    check(
+        "No connection. What you typed is still here.",
+        "Something you want to remember",
+        "Copy",
+        "Copied",
+        "Son",
+    )
+    page.locator("button", has_text="Deutsch").click()
+    expect(page.locator("h1")).to_have_text("Einstellungen")
+    check(
+        "Keine Verbindung. Deine Eingabe steht noch hier.",
+        "Etwas, das du dir merken willst",
+        "Kopieren",
+        "Kopiert",
+        "Sohn",
+    )
 
 
 # --- Dates ---
@@ -545,24 +541,23 @@ def test_partly_known_birthday_in_german(me, service, language):
         service.update(uid, {"met_on": "1970"}, None, ACTOR)
 
 
-def test_network_builds_english_sentences(server, service):
-    from playwright.sync_api import expect, sync_playwright
+def test_network_builds_english_sentences(server, service, new_page):
+    from playwright.sync_api import expect
 
     ben = service.create({"first_name": "Ben"}, "Test")
     anna = service.create({"first_name": "Anna", "gender": "f"}, "Test")
     service.set_relationship(ben, "friend", anna, "Test")
-    with sync_playwright() as p:
-        page = p.chromium.launch().new_page(base_url=server, viewport={"width": 1280, "height": 850})
-        page.goto("/login")
-        page.goto(f"/network?person={anna}")
-        page.locator("svg#network [aria-label='Connect']").click()
-        expect(page.locator("#network-question")).to_contain_text("Who belongs to Anna?")
-        page.locator("svg#network a[aria-label^='Ben']").click()
-        pair = page.locator("#network-pair")
-        expect(pair).to_contain_text("Directly connected.")
-        expect(pair.locator("option")).to_contain_text(["Anna is the mother of Ben"])
-        pair.locator("select").select_option("parent")
-        expect(pair.locator(".inverse")).to_have_text("Ben is the child of Anna.")
+    page = new_page(base_url=server, viewport={"width": 1280, "height": 850})
+    page.goto("/login")
+    page.goto(f"/network?person={anna}")
+    page.locator("svg#network [aria-label='Connect']").click()
+    expect(page.locator("#network-question")).to_contain_text("Who belongs to Anna?")
+    page.locator("svg#network a[aria-label^='Ben']").click()
+    pair = page.locator("#network-pair")
+    expect(pair).to_contain_text("Directly connected.")
+    expect(pair.locator("option")).to_contain_text(["Anna is the mother of Ben"])
+    pair.locator("select").select_option("parent")
+    expect(pair.locator(".inverse")).to_have_text("Ben is the child of Anna.")
 
 
 def test_german_messages_name_no_internal_fields():
