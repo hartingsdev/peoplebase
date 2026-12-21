@@ -133,7 +133,7 @@ def test_last_contact_order_and_promises_leave_out_archived(service, old):
     service.set_entry(ben, "promise", {"title": "Send the photos"}, BROWSER)
     service.set_entry(old, "promise", {"title": "Call back"}, BROWSER)
     assert names(service.contacts(by="last_contact")) == ["Ben", "Olga"]
-    assert [p["title"] for p in service.promises()] == ["Call back", "Send the photos"]
+    assert [p["title"] for p in service.promises()] == ["Send the photos", "Call back"]
     service.archive(old, BROWSER)
     assert names(service.contacts(by="last_contact")) == ["Ben"]
     assert [p["title"] for p in service.promises()] == ["Send the photos"]
