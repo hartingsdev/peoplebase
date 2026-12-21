@@ -282,7 +282,7 @@ def test_completed_contacts_leave_the_list_without_reloading(browser, service): 
     person.locator(".add-relationship summary").click()
     person.get_by_label("Person").select_option(label="Ben")
     person.get_by_label("Type of relationship").select_option("friend")
-    person.get_by_role("button", name="Add", exact=True).click()
+    person.locator(".add-relationship").get_by_role("button", name="Add").click()
     # Ben is connected too once there is a relationship.
     expect(rows).to_have_count(0)
     expect(count).to_have_count(0)

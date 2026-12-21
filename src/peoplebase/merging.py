@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from . import relationships as rel
-from .entries import participants, shared, summary
+from .entries import ONCE, participants, same, shared, summary
 from .i18n import t
 from .store import Change, to_json
 from .vcard import FIELD_LABELS, InvalidInput
@@ -142,8 +142,11 @@ def move(plan: Plan, birthday: str, everyone: dict, store) -> None:
         if extra["met_through"] == other and uid not in (keep, other):
             new = to_json({**extra, "met_through": keep})
             changes.append(Change("extras", uid, to_json(extra), new))
+    kept = [e for e in store.entries() if e["uid"] == keep]
     for e in store.entries():
-        if other in (people := participants(e)):
+        if e["uid"] == other and e["kind"] in ONCE and any(same(e, k) for k in kept):
+            changes.append(Change("entry", other, to_json(e), None))
+        elif other in (people := participants(e)):
             people = people - {other} | {keep}  # a moment both were in stays one
             new = shared({**e, "people": people}, keep if e["uid"] == other else e["uid"], people)
             changes.append(Change("entry", new["uid"], to_json(e), to_json(new)))

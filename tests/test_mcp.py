@@ -184,6 +184,7 @@ def test_tools_are_marked_as_reading_or_changing(server, key):
         "search_contacts",
         "get_contact",
         "upcoming_birthdays",
+        "open_promises",
         "get_history",
         "contacts_to_complete",
         "overview",

@@ -138,6 +138,10 @@ main { min-width: 0; overflow: auto; }
 .results .skip .round { width: 34px; height: 34px; background: none; color: var(--text-2); } .results .skip .round:hover { background: var(--line); color: var(--text); }
 .add-me { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-radius: 10px; color: var(--accent); font-weight: 570; text-decoration: none; }
 .add-me:hover { background: var(--accent-fill); }
+.order { display: flex; flex-wrap: wrap; gap: 4px; margin-top: -4px; }
+.order a { padding: 3px 10px; border-radius: 20px; color: var(--text-2); font-size: 12.5px; font-weight: 550; text-decoration: none; }
+.order a:hover { background: var(--hover); }
+.order a[aria-current] { background: var(--fill); color: var(--text); }
 .you { display: inline-block; padding: 2px 9px; border-radius: 12px; background: var(--accent-fill); color: var(--accent); font-size: 12px; font-weight: 620; letter-spacing: 0; vertical-align: middle; }
 .detail { overflow: auto; padding: 0 40px 60px; container-type: inline-size; }
 
@@ -222,6 +226,32 @@ a.value, summary.value { color: var(--accent); }
 .info .ic { width: 15px; height: 15px; }
 .info:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 .info:hover::after, .info:focus::after { content: attr(data-tip); position: absolute; left: -60px; bottom: calc(100% + 8px); z-index: 5; width: max-content; max-width: min(260px, 80vw); padding: 7px 10px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 500; line-height: 1.4; letter-spacing: 0; white-space: normal; }
+.about { margin-bottom: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { display: inline-flex; align-items: center; padding-left: 12px; border-radius: 20px; background: var(--fill); }
+.chips a { font-size: 13px; font-weight: 550; text-decoration: none; }
+.chips a:hover { text-decoration: underline; }
+.chips .remove { width: 30px; height: 30px; border-radius: 50%; }
+.facts li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.facts li:first-child { border-top: 0; }
+.facts li > span { flex: 1; min-width: 0; padding: 7px 0; }
+.quick-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.quick-add input { flex: 1; min-width: 0; }
+.quick-add.promise input[name=title] { flex-basis: 220px; } /* on a phone the date goes below */
+.quick-add .due { flex: 1 0 130px; max-width: 170px; }
+.promises { margin: 26px 0 0; }
+.promises > h2 { font-size: 13px; font-weight: 620; color: var(--text-2); }
+.tick { display: grid; place-items: center; width: 24px; height: 24px; margin-top: 2px; padding: 0; border: 2px solid var(--line-2); border-radius: 50%; color: var(--accent); cursor: pointer; }
+.tick:hover { border-color: var(--accent); background: var(--accent-fill); }
+.tick .ic { width: 14px; height: 14px; }
+.overdue, .entry-row small.overdue, .promise-list small.overdue { color: var(--danger); font-weight: 600; }
+.promise-list li { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.promise-list li:first-child { border-top: 0; }
+.promise-list a { flex: 1; min-width: 0; text-decoration: none; overflow-wrap: anywhere; }
+.promise-list strong, .promise-list small { display: block; }
+.promise-list strong { font-weight: 570; }
+.promise-list small { color: var(--text-2); }
+.all-promises { max-width: 640px; margin-top: 24px; }
 .entries { display: grid; }
 .entry-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .wide .entries { margin-top: 12px; }

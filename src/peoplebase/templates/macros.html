@@ -57,6 +57,7 @@
 {% macro entry_row(path, kind, a, e, companions=()) %}
 <li class="entry-row{% if e.done %} done{% endif %}">
   {% if kind == "moment" %}<span class="moment-icon">{{ ic(moment_icons[e.value]) }}</span>{% endif %}
+  {% if kind == "promise" %}{{ tick(path, e.id, e.title, e.done) }}{% endif %}
   <div>
     {% if kind == "moment" %}
     {% set type = t(a.choices[e.value]) %}
@@ -64,6 +65,7 @@
     <small>{{ [type if e.title else "", e.date|recent_day, e.place]|select|join(", ") }}</small>
     {% if e.with %}<p class="with">{{ t("with") }} {% for name in e.with %}<a data-person href="/contacts/{{ e.people[loop.index0]|slug }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
     {% if e.text %}<p>{{ e.text }}</p>{% endif %}
+    {% elif kind == "promise" %}<strong class="title">{{ e.title }}</strong>{{ due(e, e|overdue) }}{% if e.text %}<p>{{ e.text }}</p>{% endif %}
     {% elif kind == "link" %}<a class="title" href="{{ e.value }}" target="_blank" rel="noreferrer">{{ e.title }}</a><small>{{ e.value|hostname }}</small>
     {% else %}
     {% if e.title %}<strong class="title">{{ e.title }}</strong>{% endif %}
@@ -81,6 +83,36 @@
     </div>
   </details>
 </li>
+{% endmacro %}
+
+{# One line added right on the page, without opening a form. #}
+{% macro quick_add(path, kind, label, suggestions=(), dated=False) %}
+<form class="quick-add {{ kind }}" method="post" action="{{ path }}/entries" data-fragment>
+  <input type="hidden" name="kind" value="{{ kind }}">
+  <input name="title" required aria-label="{{ label }}" placeholder="{{ label }}" autocomplete="off"{% if suggestions %} list="{{ kind }}-suggestions"{% endif %}>
+  {% if dated %}<input class="due" name="date" aria-label="{{ t("Due") }}" placeholder="{{ t("Due (optional)") }}" autocomplete="off">{% endif %}
+  <button class="secondary">{{ t("Add") }}</button>
+  {% if suggestions %}<datalist id="{{ kind }}-suggestions">{% for name in suggestions %}<option value="{{ name }}">{% endfor %}</datalist>{% endif %}
+</form>
+{% endmacro %}
+
+{# Ticks a promise off with one click, or takes the tick away. #}
+{% macro tick(path, id, title, done=False, back="") %}
+<form method="post" action="{{ path }}/entries/{{ id }}/done"{% if not back %} data-fragment{% endif %}>
+  <input type="hidden" name="done" value="{{ "" if done else "yes" }}">{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+  {% set label = t("Not done yet: {text}", text=title) if done else t("Done: {text}", text=title) %}<button class="tick" aria-label="{{ label }}" title="{{ label }}">{% if done %}{{ ic("check") }}{% endif %}</button>
+</form>
+{% endmacro %}
+
+{% macro due(e, late) %}{% if e.date %}<small{% if late %} class="overdue"{% endif %}>{{ t("Overdue since {date}", date=e.date|format_date) if late else t("Due {date}", date=e.date|format_date) }}</small>{% endif %}{% endmacro %}
+
+{# Open promises of several people. `back` is the page to return to. #}
+{% macro promise_list(promises, back) %}
+<ul class="promise-list">{% for p in promises %}<li data-key="p{{ p.id }}">{{ tick("/contacts/" ~ (p.uid|slug), p.id, p.title, back=back) }}<a class="tap" data-person href="/contacts/{{ p.uid|slug }}"><span><strong>{{ p.title }}</strong><small>{{ p.name }}</small>{{ due(p, p.overdue) }}</span></a></li>{% endfor %}</ul>
+{% endmacro %}
+
+{% macro remove_button(path, kind, a, e) %}
+<form method="post" action="{{ path }}/entries/{{ e.id }}/delete" data-fragment>{% set label = t("Remove {entry}: {text}", entry=t(a.name), text=e|summary) %}<button class="remove" aria-label="{{ label }}" title="{{ label }}">{{ ic("x") }}</button></form>
 {% endmacro %}
 
 {# The map button of an address: straight to the chosen service, or a menu of all of them. #}

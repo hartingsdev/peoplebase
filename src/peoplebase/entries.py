@@ -45,12 +45,26 @@ KINDS = {
             "other": q("Something else"),
         },
     ),
+    "fact": EntryKind(q("fact"), q("Facts"), "info", {"title": q("Fact")}, False),
+    "interest": EntryKind(q("interest"), q("Interests"), "heart", {"title": q("Interest")}, False),
     "note": EntryKind(q("note"), q("Notes"), "note", {"text": q("Note"), "date": q("Date")}),
     "event": EntryKind(
         q("event"),
         q("Events"),
         "flag",
         {"title": q("What happened?"), "date": q("When"), "text": q("More details")},
+    ),
+    "promise": EntryKind(
+        q("promise"),
+        q("Promises"),
+        "check",
+        {
+            "title": q("What did you promise?"),
+            "date": q("Due"),
+            "text": q("More details"),
+            "done": q("Done"),
+        },
+        False,
     ),
     "gift": EntryKind(
         q("gift idea"),
@@ -73,6 +87,14 @@ KINDS = {
     ),
     "link": EntryKind(q("link"), q("Links"), "chain", {"title": q("Title"), "value": q("Address")}, False),
 }
+
+
+# A short line about a person. The same one twice says nothing new.
+ONCE = ("fact", "interest")
+
+
+def same(a: dict, b: dict) -> bool:
+    return a["kind"] == b["kind"] and a["title"].casefold() == b["title"].casefold()
 
 
 def checked(kind: str, details: dict) -> dict:
@@ -104,9 +126,31 @@ def checked(kind: str, details: dict) -> dict:
     return e
 
 
+def due_order(e: dict) -> tuple[bool, str]:
+    """By date, without a date last. A month or year is due at its end, "~" sorts after every digit."""
+    return not e["date"], (e["date"] + "~" * 10)[:10]
+
+
+def overdue(e: dict, today: str) -> bool:
+    """A month or year is over only when all of it is."""
+    return bool(e["date"]) and not e["done"] and e["date"] < today[: len(e["date"])]
+
+
 def ordered(kind: str, items: list[dict]) -> list[dict]:
-    items = sorted(items, key=lambda e: (e["date"], e["id"]), reverse=KINDS[kind].newest_first)
+    if KINDS[kind].newest_first:
+        items = sorted(items, key=lambda e: (e["date"], e["id"]), reverse=True)
+    else:
+        items = sorted(items, key=lambda e: (due_order(e), e["id"]))
     return sorted(items, key=lambda e: e["done"])
+
+
+def last_contact(moments: list[dict], today: str) -> dict | None:
+    """The latest of the moments, newest first, that isn't in the future. A month or year counts as soon as
+    it has begun."""
+    for m in moments:
+        if m["date"] <= today[: len(m["date"])]:
+            return {"date": m["date"], "type": m["value"], "title": m["title"]}
+    return None
 
 
 def participants(e: dict) -> set[str]:

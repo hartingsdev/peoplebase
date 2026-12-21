@@ -150,7 +150,7 @@ def test_clicking_a_value_opens_no_field(browser, service, anna):
     browser.goto(f"/contacts/{anna}")
     browser.locator(".how-met p", has_text="Choir").click()
     browser.locator(".data dt").first.click()
-    expect(browser.locator("#person input:visible, #person textarea:visible")).to_have_count(0)
+    expect(browser.locator(".how-met :is(input, textarea), .data :is(input, textarea)")).to_have_count(0)
 
 
 def test_start_page_enriches_a_new_person_in_a_sheet(browser, service, anna):

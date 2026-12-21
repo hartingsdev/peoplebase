@@ -1,5 +1,5 @@
 {# One person. The same view in People, as a sheet on the start page and in the network. #}
-{% from "macros.html" import window, ic, avatar, cross, success, entry_form, entry_row, period_fields, place_list, map_button %}
+{% from "macros.html" import window, ic, avatar, cross, success, entry_form, entry_row, period_fields, place_list, map_button, quick_add, remove_button %}
 {% set path = "/contacts/" ~ (k.uid|slug) %}
 {% set short_name = k.first_name or k.name %}
 {% macro add_here(kind, a) %}
@@ -40,6 +40,7 @@
       <h1>{{ k.name }}{{ cross(k) }}{% if k.me %} <span class="you">{{ t("You") }}</span>{% endif %}</h1>
       {% set job = [k.job, k.department, k.company]|select|join(", ") %}
       {% if k.nickname or job %}<p>{% if k.nickname %}{{ t("“{name}”", name=k.nickname) }}{% if job %}, {% endif %}{% endif %}{{ job }}</p>{% endif %}
+      {% if k.last_contact %}<p>{{ k.last_contact|last_contact_line }}</p>{% endif %}
       {% if k.circles %}<p class="tags">{% for name in k.circles %}<a href="/people?{{ {"circle": name}|urlencode }}">{{ name }}</a>{% endfor %}</p>{% endif %}
       {% set message = k|message_link %}
       {% if k.phones or k.emails or k.addresses or message %}
@@ -61,6 +62,27 @@
       {% if k.met_place %}<span>{{ t("Place: {place}", place=k.met_place) }}</span>{% endif %}
       {% if k.met_through_name %}<span>{{ t("Through") }} <a data-person href="/contacts/{{ k.met_through|slug }}">{{ k.met_through_name }}</a></span>{% endif %}
       {% if not (k.how_met or k.met_on or k.met_place or k.met_through_name) %}<a class="add-link" href="{{ path }}/edit#how-met">{{ t("Where did you meet?") }}</a>{% endif %}</p></div></section>
+  {% endif %}
+
+  <div class="columns about">
+    <section class="interests">
+      <h2>{{ t("Interests") }}</h2>
+      {% if k.entries.interest %}<ul class="chips">{% for e in k.entries.interest %}<li><a href="/people?{{ {"interest": e.title}|urlencode }}">{{ e.title }}</a>{{ remove_button(path, "interest", entry_kinds.interest, e) }}</li>{% endfor %}</ul>{% endif %}
+      {{ quick_add(path, "interest", t("Add an interest"), interests) }}
+    </section>
+    <section class="facts">
+      <h2>{{ t("Facts") }}</h2>
+      {% if k.entries.fact %}<ul>{% for e in k.entries.fact %}<li><span>{{ e.title }}</span>{{ remove_button(path, "fact", entry_kinds.fact, e) }}</li>{% endfor %}</ul>{% endif %}
+      {{ quick_add(path, "fact", t("Add a fact")) }}
+    </section>
+  </div>
+
+  {% if k.entries.promise or not k.me %}
+  <section class="promises">
+    <h2>{{ t("Promises") }}</h2>
+    {% if k.entries.promise %}<ul class="entries">{% for e in k.entries.promise %}{{ entry_row(path, "promise", entry_kinds.promise, e) }}{% endfor %}</ul>{% endif %}
+    {{ quick_add(path, "promise", t("Add a promise"), dated=True) }}
+  </section>
   {% endif %}
 
   {% set moments, kind = k.entries.moment, entry_kinds.moment %}
@@ -137,7 +159,7 @@
       {% if k.entries.note %}<ul class="entries">{% for e in k.entries.note %}{{ entry_row(path, "note", entry_kinds.note, e) }}{% endfor %}</ul>{% endif %}
     </section>
     {% endif %}
-    {% for kind, a in entry_kinds.items() if kind not in ("note", "moment") and k.entries[kind] %}
+    {% for kind, a in entry_kinds.items() if kind not in ("note", "moment", "fact", "interest", "promise") and k.entries[kind] %}
     <section class="listed">
       <h2>{{ t(a.plural) }}</h2>
       {{ add_here(kind, a) }}
@@ -147,7 +169,7 @@
   </div>
 
   {# Lists that don't exist yet. The others have their own way to add. #}
-  {% set missing = [] %}{% for kind in entry_kinds if kind != "moment" and not k.entries[kind] %}{% set _ = missing.append(kind) %}{% endfor %}
+  {% set missing = [] %}{% for kind in entry_kinds if kind not in ("moment", "fact", "interest", "promise") and not k.entries[kind] %}{% set _ = missing.append(kind) %}{% endfor %}
   {% if missing %}
   <section class="add">
     <h2>{{ t("Add") }}</h2>
