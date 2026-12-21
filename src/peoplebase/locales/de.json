@@ -749,5 +749,19 @@
   "Add a fact": "Fakt hinzufügen",
   "Remove {entry}: {text}": "{entry} entfernen: {text}",
   "{name} already has the interest “{interest}”.": "{name} hat das Interesse „{interest}“ schon.",
-  "Nobody has the interest “{name}”.": "Niemand hat das Interesse „{name}“."
+  "Nobody has the interest “{name}”.": "Niemand hat das Interesse „{name}“.",
+  "promise": "Versprechen",
+  "Promises": "Versprechen",
+  "What did you promise?": "Was hast du versprochen?",
+  "Due": "Fällig",
+  "Done": "Erledigt",
+  "Due (optional)": "Fällig (optional)",
+  "Ticked off.": "Abgehakt.",
+  "Not done yet: {text}": "Noch nicht erledigt: {text}",
+  "Done: {text}": "Erledigt: {text}",
+  "Overdue since {date}": "Überfällig seit {date}",
+  "Due {date}": "Fällig {date}",
+  "Add a promise": "Versprechen hinzufügen",
+  "You promised": "Versprochen",
+  "Nothing open.": "Nichts offen."
 }

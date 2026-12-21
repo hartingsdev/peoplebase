@@ -238,6 +238,21 @@ a.value { cursor: pointer; }
 .facts li > span { flex: 1; min-width: 0; padding: 7px 0; }
 .quick-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .quick-add input { flex: 1; min-width: 0; }
+.quick-add.promise input[name=title] { flex-basis: 220px; } /* on a phone the date goes below */
+.quick-add .due { flex: 1 0 130px; max-width: 170px; }
+.promises { margin: 26px 0 0; }
+.promises > h2 { font-size: 13px; font-weight: 620; color: var(--text-2); }
+.tick { display: grid; place-items: center; width: 24px; height: 24px; margin-top: 2px; padding: 0; border: 2px solid var(--line-2); border-radius: 50%; color: var(--accent); cursor: pointer; }
+.tick:hover { border-color: var(--accent); background: var(--accent-fill); }
+.tick .ic { width: 14px; height: 14px; }
+.overdue, .entry-row small.overdue, .promise-list small.overdue { color: var(--danger); font-weight: 600; }
+.promise-list li { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.promise-list li:first-child { border-top: 0; }
+.promise-list a { flex: 1; min-width: 0; text-decoration: none; overflow-wrap: anywhere; }
+.promise-list strong, .promise-list small { display: block; }
+.promise-list strong { font-weight: 570; }
+.promise-list small { color: var(--text-2); }
+.all-promises { max-width: 640px; margin-top: 24px; }
 .entries { display: grid; }
 .entry-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .wide .entries { margin-top: 12px; }

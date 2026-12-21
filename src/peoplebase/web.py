@@ -31,7 +31,7 @@ from .changes import GENDERS, display_value
 from .dates import MONTHS, WEEKDAYS, format_date, parse_date
 from .dav import Conflict
 from .entries import KINDS as ENTRY_KINDS
-from .entries import summary
+from .entries import overdue, summary
 from .i18n import DEFAULT, capitalized, current, in_all_languages, names, plural, q, select_language, t
 from .merging import JOINABLE
 from .service import CircleExists, NotFound
@@ -415,6 +415,7 @@ TEMPLATES.filters |= {
     "local_day": local_day,
     "summary": summary,
     "last_contact_line": last_contact_line,
+    "overdue": lambda e: overdue(e, datetime.now(TIMEZONE).date().isoformat()),
     "recent_day": recent_day,
     "period": lambda b: rel.period(b["since"], b["until"]),
     "dialable": dialable,
@@ -433,6 +434,11 @@ def page(name: str, status: int = 200, **values) -> HTMLResponse:
 
 def message_page(text: str, status: int, **values) -> HTMLResponse:
     return page("message.html", status, text=text, **values)
+
+
+def own_path(wanted: str, otherwise: str) -> str:
+    """Where a form wants to go back to, as long as that is on this site."""
+    return wanted if wanted.startswith("/") and not wanted.startswith(("//", "/\\")) else otherwise
 
 
 def redirect(path: str) -> RedirectResponse:
@@ -675,14 +681,25 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         service.remove_entry(uid, request.path_params["number"], ACTOR)
         return redirect(f"/contacts/{slug(uid)}")
 
+    def set_done(request, f):
+        uid = uid_from(request.path_params["uid"])
+        done = f.get("done") == "yes"
+        service.set_done(uid, request.path_params["number"], done, ACTOR)
+        back = own_path(f.get("back", ""), "")
+        if back:  # there the line is gone, on the page of the person it stays
+            flash(request, t("Ticked off."), can_undo=True)
+        return redirect(back or f"/contacts/{slug(uid)}")
+
+    def promises(request, _):
+        return view("promises.html", "home", promises=service.promises(), notice=notice(request))
+
     def complete(request, f):
         uid = uid_from(request.path_params["uid"])
         name = service.contact(uid)["name"]
         if f.get("skip") == "yes":
             service.update(uid, {"skipped": True}, f["version"], ACTOR)
             flash(request, t("You won’t be asked about {name} again.", name=name))
-        back = f.get("back", "")
-        return redirect(back if back.startswith("/") and not back.startswith("//") else "/")
+        return redirect(own_path(f.get("back", ""), "/"))
 
     def network(request, _):
         data = service.network()
@@ -1106,11 +1123,13 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/new", endpoint(new), methods=["GET", "POST"]),
         Route("/people", endpoint(people)),
         Route("/duplicates", endpoint(duplicates)),
+        Route("/promises", endpoint(promises)),
         Route("/network", endpoint(network)),
         Route(contact_url, endpoint(contact)),
         Route(contact_url + "/field", endpoint(set_field), methods=["POST"]),
         Route(contact_url + "/entries", endpoint(set_entry), methods=["POST"]),
         Route(contact_url + "/entries/{number:int}/delete", endpoint(delete_entry), methods=["POST"]),
+        Route(contact_url + "/entries/{number:int}/done", endpoint(set_done), methods=["POST"]),
         Route(contact_url + "/complete", endpoint(complete), methods=["POST"]),
         Route(contact_url + "/edit", endpoint(edit), methods=["GET", "POST"]),
         Route(contact_url + "/merge/{other}", endpoint(merge), methods=["GET", "POST"]),

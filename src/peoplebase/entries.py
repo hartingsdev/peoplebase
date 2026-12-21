@@ -54,6 +54,18 @@ KINDS = {
         "flag",
         {"title": q("What happened?"), "date": q("When"), "text": q("More details")},
     ),
+    "promise": EntryKind(
+        q("promise"),
+        q("Promises"),
+        "check",
+        {
+            "title": q("What did you promise?"),
+            "date": q("Due"),
+            "text": q("More details"),
+            "done": q("Done"),
+        },
+        False,
+    ),
     "gift": EntryKind(
         q("gift idea"),
         q("Gift ideas"),
@@ -114,8 +126,21 @@ def checked(kind: str, details: dict) -> dict:
     return e
 
 
+def due_order(e: dict) -> tuple[bool, str]:
+    """By date, without a date last. A month or year is due at its end, "~" sorts after every digit."""
+    return not e["date"], (e["date"] + "~" * 10)[:10]
+
+
+def overdue(e: dict, today: str) -> bool:
+    """A month or year is over only when all of it is."""
+    return bool(e["date"]) and not e["done"] and e["date"] < today[: len(e["date"])]
+
+
 def ordered(kind: str, items: list[dict]) -> list[dict]:
-    items = sorted(items, key=lambda e: (e["date"], e["id"]), reverse=KINDS[kind].newest_first)
+    if KINDS[kind].newest_first:
+        items = sorted(items, key=lambda e: (e["date"], e["id"]), reverse=True)
+    else:
+        items = sorted(items, key=lambda e: (due_order(e), e["id"]))
     return sorted(items, key=lambda e: e["done"])
 
 

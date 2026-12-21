@@ -241,6 +241,26 @@ class ContactService:
         places = Counter(e["place"] for e in reversed(self.store.entries()) if e["place"])
         return [place for place, _ in places.most_common()]
 
+    def promises(self, today: date | None = None) -> list[dict]:
+        """Everything promised and not ticked off yet, to contacts that exist. Those due first come first,
+        those without a date last."""
+        return self._promises(self._everyone(), today or _today())
+
+    @staticmethod
+    def _promises(everyone: dict, today: date) -> list[dict]:
+        found = [
+            {
+                **{f: e[f] for f in ("id", "title", "date", "text", "version")},
+                "uid": uid,
+                "name": k["name"],
+                "overdue": entry_types.overdue(e, today.isoformat()),
+            }
+            for uid, k in everyone.items()
+            for e in k["entries"]["promise"]
+            if not e["done"]
+        ]
+        return sorted(found, key=lambda p: (entry_types.due_order(p), searchable(p["name"]), p["id"]))
+
     def network(self) -> dict:
         everyone = self._everyone()
         edges = [
@@ -292,7 +312,8 @@ class ContactService:
         return sorted(result, key=lambda g: (g["in_days"], searchable(g["name"])))
 
     def home(self, today: date | None = None) -> dict:
-        """The time around today: what was, what is coming, who hasn't been around, this day in other years."""
+        """The time around today: what was, what is coming, who hasn't been around, this day in other years,
+        and what is still promised."""
         today = today or _today()
         with_me = self._everyone()
         everyone = {uid: k for uid, k in with_me.items() if not k["me"]}
@@ -332,6 +353,7 @@ class ContactService:
             "look_back": look_back,
             "quiet": quiet[:3],
             "coming": self._coming(with_me, today, person),
+            "promises": self._promises(with_me, today),
         }
 
     def _coming(self, everyone: dict, today: date, person) -> list[dict]:
@@ -619,6 +641,15 @@ class ContactService:
         if not any(e["id"] == number and uid in entry_types.participants(e) for e in self.store.entries()):
             raise NotFound(t("That entry doesn’t exist."))
         self.store.remove_entry(number, actor)
+
+    def set_done(self, uid: str, number: int, done: bool, actor: str) -> None:
+        """Ticks a promise off, or takes the tick away."""
+        with self.dav.lock:
+            e = next((e for e in self._existing(uid)["entries"]["promise"] if e["id"] == number), None)
+            if e is None:
+                raise NotFound(t("That entry doesn’t exist."))
+            details = {f: e[f] for f in entry_types.KINDS["promise"].fields}
+            self.set_entry(uid, "promise", {**details, "done": done}, actor, number)
 
     def delete(self, uid: str, actor: str) -> None:
         """Extras and relationships stay, hidden, so that restoring brings back everything."""
