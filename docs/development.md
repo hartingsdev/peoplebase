@@ -13,6 +13,8 @@ uv run ruff check . && uv run ruff format --check .
 
 The tests start the whole app including an identity provider on this computer and use only made-up contacts. `uv run pytest` runs all of them, which takes a while because most drive a real browser.
 
+`uv run pytest -n 4` runs them on four cores at the same time. GitHub spreads them over five machines with four cores each, by how long each test took: `tests/durations.json`. A test missing there counts as a quick one, so new tests need no entry. When slow tests were added or got faster, `uv run pytest -n 4 --store-durations` writes the file again.
+
 ## Preview
 
 ```sh

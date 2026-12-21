@@ -3,6 +3,7 @@
 import asyncio
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
 import httpx
@@ -11,6 +12,12 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+
+
+def run_async(coroutine):
+    """asyncio.run() in a thread of its own: the shared browser keeps an event loop running in this one."""
+    with ThreadPoolExecutor(1) as thread:
+        return thread.submit(asyncio.run, coroutine).result()
 
 
 @asynccontextmanager
@@ -36,7 +43,7 @@ def call_tools(server, token, *calls):
                 results.append(f"ERROR {text}" if r.is_error else data.get("result", data))
             return results
 
-    return asyncio.run(run())
+    return run_async(run())
 
 
 def status(server, token):
@@ -72,7 +79,7 @@ def test_the_server_tells_its_version(server, key):
         async with connected(server, key) as client:
             return client.server_info
 
-    info = asyncio.run(run())
+    info = run_async(run())
     assert (info.name, info.version) == ("Peoplebase", "1.2.3")
 
 
@@ -170,7 +177,7 @@ def test_tools_are_marked_as_reading_or_changing(server, key):
         async with connected(server, key) as client:
             return {t.name: t.annotations.read_only_hint for t in (await client.list_tools()).tools}
 
-    tools = asyncio.run(run())
+    tools = run_async(run())
     assert not any("erase" in name for name in tools)  # Only a person deletes for good.
     read_only = {name for name, read_only in tools.items() if read_only}
     assert read_only == {
