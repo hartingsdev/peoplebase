@@ -26,6 +26,9 @@
 <label>{{ t("Until") }} <input name="until" value="{{ (b.until|format_date) if b else "" }}" placeholder="{{ t("only if it’s over") }}" autocomplete="off"></label>
 {% endmacro %}
 
+{# Only shown while "other" is chosen. #}
+{% macro label_field(b=None) %}<label class="custom-label full">{{ t("What are they to each other?") }} <input name="custom_label" value="{{ b.custom_label if b else "" }}" maxlength="40" placeholder="{{ t("For example doctor or piano teacher") }}" autocomplete="off"></label>{% endmacro %}
+
 {# Places that were used before, as suggestions while typing. Once per page or person view. #}
 {% macro place_list(id, places) %}<datalist id="{{ id }}">{% for place in places %}<option value="{{ place }}">{% endfor %}</datalist>{% endmacro %}
 

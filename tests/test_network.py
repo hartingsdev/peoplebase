@@ -473,7 +473,7 @@ def test_nothing_yet_and_nobody_connected_yet(browser, service):  # noqa: F811
     service.create({"first_name": "Lena"}, "Test")
     browser.goto("/network")
     expect(browser.locator("#network-empty")).to_be_visible()
-    browser.locator("#network-alone a").click()
+    browser.locator("#network-alone a:not([data-connect])").click()
     browser.locator("#network-content h1", has_text="Lena").wait_for()
     expect(browser.locator("#network .plus")).to_be_visible()
 
@@ -535,7 +535,10 @@ def test_the_family_name_says_what_it_means(browser, family):  # noqa: F811
 def test_people_without_a_connection_are_behind_a_button(browser, family):  # noqa: F811
     browser.goto("/network")
     wait_until_still(browser)
-    button, people = browser.locator("#network-alone > summary"), browser.locator("#network-alone a")
+    button, people = (
+        browser.locator("#network-alone > summary"),
+        browser.locator("#network-alone a:not([data-connect])"),
+    )
     expect(button).to_have_text("12 not connected yet")
     assert button.bounding_box()["height"] <= 46
     expect(people.first).to_be_hidden()

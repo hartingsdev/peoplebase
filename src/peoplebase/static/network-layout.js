@@ -20,9 +20,10 @@ const FAMILY = {
 export const COUPLES = ["spouse", "engaged", "partner"];
 const WORK = ["colleague", "manager", "report", "mentor", "mentee"];
 const LOVE = ["date", "lover", "in_love_with", "loved_by", "ex"];
+const EVERYDAY = ["landlord", "tenant", "neighbour", "acquaintance", "other"];
 const GODPARENTS = { godparent: 1, godchild: -1 };
 export const groupOf = (kind) =>
-  kind in FAMILY || kind in GODPARENTS ? 0 : WORK.includes(kind) ? 3 : LOVE.includes(kind) ? 2 : 1;
+  kind in FAMILY || kind in GODPARENTS ? 0 : EVERYDAY.includes(kind) ? 4 : WORK.includes(kind) ? 3 : LOVE.includes(kind) ? 2 : 1;
 
 const mean = (numbers) => numbers.reduce((a, b) => a + b, 0) / numbers.length;
 const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
@@ -483,7 +484,7 @@ export function arrange(nodes, edges, { tall = false, previous = {}, center = -1
   for (const people of clans.values()) {
     const first = people[0];
     if (people.length === 1) {
-      const count = [0, 0, 0, 0];
+      const count = [0, 0, 0, 0, 0];
       for (const k of ks) if (k.a === first || k.b === first) count[groupOf(k.kind)]++;
       blocks.push({ positions: new Map([[first, { x: 0, y: 0 }]]), family: false, group: count.indexOf(Math.max(...count)), first });
       continue;
@@ -562,7 +563,7 @@ export function surroundings(center, edges, positions, aspect = 1) {
   const above = frame(family(1), family(2)), below = frame(family(-1), family(-2)).reverse();
   const isPair = (p) => COUPLES.includes(p.kind);
   const right = family(0).filter(isPair), left = family(0).filter((p) => !isPair(p));
-  const rest = [1, 2, 3].flatMap((g) => all.filter((p) => p.group === g));
+  const rest = [1, 2, 3, 4].flatMap((g) => all.filter((p) => p.group === g));
   // Make both sides equally long: friends go to the right first, work to the left.
   const total = right.length + left.length + rest.length + 1;
   let rightCount = Math.max(0, Math.min(rest.length, Math.ceil(total / 2) - right.length));

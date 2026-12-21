@@ -180,7 +180,8 @@ class ContactService:
                         "uid": other,
                         "name": k["name"],
                         "kind": kind,
-                        "label": rel.label(kind, k["gender"]),
+                        "label": b.get("custom_label") or rel.label(kind, k["gender"]),
+                        "custom_label": b.get("custom_label", ""),
                         "since": b["since"],
                         "until": b["until"],
                         "ended": _has_ended(b),
@@ -295,8 +296,10 @@ class ContactService:
                 "a": b["a"],
                 "b": b["b"],
                 "kind": b["kind"],
-                "a_is": rel.label(b["kind"], everyone[b["a"]]["gender"]),
-                "b_is": rel.label(rel.inverse(b["kind"]), everyone[b["b"]]["gender"]),
+                "a_is": b.get("custom_label") or rel.label(b["kind"], everyone[b["a"]]["gender"]),
+                "b_is": b.get("custom_label")
+                or rel.label(rel.inverse(b["kind"]), everyone[b["b"]]["gender"]),
+                **({"custom_label": b["custom_label"]} if "custom_label" in b else {}),
                 "period": rel.period(b["since"], b["until"]),
                 "ended": _has_ended(b),
             }
@@ -306,9 +309,12 @@ class ContactService:
             u for u in everyone if everyone[u]["me"]
         }
         ordered = sorted(everyone.values(), key=lambda k: searchable(k["name"]))
+        unconnected = [k for k in ordered if k["uid"] not in connected]
         return {
             "people": [self._public(k) for k in ordered if k["uid"] in connected],
-            "alone": [self._public(k) for k in ordered if k["uid"] not in connected],
+            "alone": [self._public(k) for k in unconnected if not k["no_relationship"]],
+            # Without a relationship on purpose.
+            "apart": [self._public(k) for k in unconnected if k["no_relationship"]],
             "edges": edges,
         }
 
@@ -628,7 +634,7 @@ class ContactService:
             extras["death_date"], extras["death_yearly"] = "", False
         if extras.get("gender", "") not in ("", "m", "f", "x"):
             raise InvalidInput(t("Gender: only m, f, x or nothing is allowed."))
-        for f in {"deceased", "skipped", "death_yearly"} & extras.keys():
+        for f in {"deceased", "skipped", "death_yearly", "no_relationship"} & extras.keys():
             extras[f] = bool(extras[f])
         return rest, extras
 
@@ -802,10 +808,13 @@ class ContactService:
         actor: str,
         since: str | None = None,
         until: str | None = None,
+        custom_label: str | None = None,
+        replaces: int | None = None,
     ) -> None:
         """`person` is the `kind` of `of`, for example: Ben is the child of Anna.
 
-        Without `since` or `until`, an existing relationship keeps what it has."""
+        Without `since`, `until` or `custom_label`, an existing relationship keeps what it has.
+        `replaces` is the number of a relationship of these two whose kind this changes."""
         if kind not in rel.KINDS:
             raise InvalidInput(t("Unknown relationship. Choose one of: {types}.", types=", ".join(rel.KINDS)))
         if person == of:
@@ -816,7 +825,17 @@ class ContactService:
                 raise NotFound(t("At least one of the two people doesn’t exist."))
             key = rel.normalized(person, kind, of)
             others = self._connected(everyone)
-            old = next((b for b in others if (b["a"], b["kind"], b["b"]) == key), None)
+            same = next((b for b in others if (b["a"], b["kind"], b["b"]) == key), None)
+            old = same
+            if replaces is not None:
+                old = self._relationship(replaces)
+                if {old["a"], old["b"]} != {person, of}:
+                    raise NotFound(t("That relationship doesn’t exist."))
+                if same and same["id"] != replaces:
+                    names = {uid: k["name"] for uid, k in everyone.items()}
+                    text = rel.full_sentence(same, names)
+                    raise InvalidInput(t("“{text}” is already there.", text=text))
+            changed_kind = old is not None and (old["a"], old["kind"], old["b"]) != key
             before = {f: old[f] if old else "" for f in ("since", "until")}
             period = {
                 f: before[f] if given is None else parse_date(given)
@@ -824,13 +843,32 @@ class ContactService:
             }
             if rel.is_before(period["until"], period["since"]):
                 raise InvalidInput(t("A relationship can’t end before it starts."))
-            new = {**dict(zip(("a", "kind", "b"), key, strict=True)), **period}
-            others = [b for b in others if b is not old]
+            label = custom_label
+            if label is None:
+                label = old.get("custom_label", "") if old and kind == rel.OWN_WORDS else ""
+            details = {**period, "custom_label": self._check_label(kind, label)}
+            new = {**dict(zip(("a", "kind", "b"), key, strict=True)), **details}
+            others = [b for b in others if not (old and b["id"] == old["id"])]
             problem = rel.contradiction(new, others, everyone)
-            # What already was contradictory can still be changed, step by step.
-            if problem and not (old and rel.contradiction(old, others, everyone)):
+            # What already was contradictory can still be changed, step by step. A new kind has to fit.
+            if problem and not (old and not changed_kind and rel.contradiction(old, others, everyone)):
                 raise InvalidInput(problem)
-            self.store.set_relationship(*key, actor, **period)
+            if changed_kind:
+                self.store.replace_relationship(old, new, actor)
+            else:
+                self.store.set_relationship(*key, actor, **details)
+
+    @staticmethod
+    def _check_label(kind: str, custom_label: str | None) -> str:
+        label = vcard.check(q("Description"), custom_label)
+        if kind != rel.OWN_WORDS:
+            if label:
+                raise InvalidInput(t("A description only goes with “{kind}”.", kind=rel.word(rel.OWN_WORDS)))
+        elif not label:
+            raise InvalidInput(t("Say in a few words what they are, for example doctor or piano teacher."))
+        elif len(label) > rel.LONGEST_LABEL:
+            raise InvalidInput(t("The description can be at most {n} characters long.", n=rel.LONGEST_LABEL))
+        return label
 
     def set_period(self, number: int, since: str, until: str, actor: str) -> None:
         b = self._relationship(number)
@@ -1142,7 +1180,13 @@ class ContactService:
                     self.store.remove_entry(json.loads(e["after"])["id"], actor)
             elif e["kind"] == "relationship":
                 b = json.loads(e["before"] or e["after"])
-                if e["before"]:
+                now = json.loads(e["after"] or e["before"])
+                if any(b[f] != now[f] for f in ("a", "kind", "b")):  # the kind was changed
+                    if not self.store.replace_relationship(now, b, actor):
+                        raise InvalidInput(
+                            t("This relationship has been changed since. Undo the later change first.")
+                        )
+                elif e["before"]:
                     self.store.set_relationship(**b, actor=actor)
                 else:
                     self.store.remove_relationship(b["a"], b["kind"], b["b"], actor)
@@ -1185,7 +1229,14 @@ class ContactService:
                 for k in contacts
             ],
             "relationships": [
-                {"person": b["a"], "is": b["kind"], "of": b["b"], "since": b["since"], "until": b["until"]}
+                {
+                    "person": b["a"],
+                    "is": b["kind"],
+                    "of": b["b"],
+                    "since": b["since"],
+                    "until": b["until"],
+                    **({"custom_label": b["custom_label"]} if "custom_label" in b else {}),
+                }
                 for b in self._connected(everyone)
             ],
         }
@@ -1303,6 +1354,9 @@ def _description(e: dict, names: dict) -> str:
     if e["kind"] == "relationship":
         sentence = rel.full_sentence(json.loads(e["after"] or e["before"]), names)
         if e["before"] and e["after"]:
+            old, new = (json.loads(e[side]) for side in ("before", "after"))
+            if any(old[f] != new[f] for f in ("a", "kind", "b")):
+                sentence = f"{rel.full_sentence(old, names)} → {sentence}"
             return t("Relationship changed: {text}", text=sentence)
         if e["after"]:
             return t("Relationship added: {text}", text=sentence)
