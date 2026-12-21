@@ -32,3 +32,9 @@ Everyone who signs in has an account of their own, and nobody sees anything of t
 To add a language, copy `de.json`, for example to `fr.json`, and translate the right-hand sides. The entry `English` says what the language calls itself. That is all, the switch then offers it. `uv run pytest tests/test_i18n.py` reports missing and unused texts and wrong placeholders.
 
 Everything else in the repository is in English. `tests/test_english_only.py` checks that and lists the exceptions.
+
+## License
+
+Copyright (C) 2026 Peoplebase contributors. Peoplebase is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only): you may use, change and share it, and everything you pass on, or offer to others over a network, has to stay under the same licence with its source available. If you run a changed version, point `SOURCE_URL` in `src/peoplebase/about.py` at its source; the page "About and licences" links there.
+
+The packages it uses and their licences are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (`uv run python scripts/notices.py` updates it). The font Inter comes with its own licence in [`OFL.txt`](src/peoplebase/static/fonts/OFL.txt). To report a security problem, see [SECURITY.md](SECURITY.md).

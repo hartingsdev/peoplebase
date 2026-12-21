@@ -8,7 +8,7 @@ WORKDIR /app
 FROM base AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_NO_DEV=1 UV_PYTHON_DOWNLOADS=never
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock LICENSE ./
 RUN uv sync --locked --no-install-project
 COPY src src
 # Everyone could write to the lock that uv leaves behind.

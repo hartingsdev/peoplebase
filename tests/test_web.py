@@ -27,6 +27,7 @@ PNG = base64.b64decode(
         "/contacts/a1/photo",
         "/history",
         "/settings",
+        "/about",
         "/export",
     ],
 )

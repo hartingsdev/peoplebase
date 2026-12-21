@@ -712,5 +712,16 @@
   "Open conflict": "Offener Konflikt",
   "Some changes from your devices need your decision.": "Einige Änderungen von deinen Geräten brauchen deine Entscheidung.",
   "Show conflicts": "Konflikte ansehen",
-  "A device sent a different version of this contact.": "Ein Gerät hat eine andere Fassung dieses Kontakts geschickt."
+  "A device sent a different version of this contact.": "Ein Gerät hat eine andere Fassung dieses Kontakts geschickt.",
+  "About Peoplebase": "Über Peoplebase",
+  "Version, licence and the software it is built with.": "Version, Lizenz und die Software, mit der es gebaut ist.",
+  "About and licences": "Über und Lizenzen",
+  "Licence": "Lizenz",
+  "Peoplebase is free software under the GNU Affero General Public License, version 3. Anybody may use and change it. Whoever passes it on, or lets others use it over a network, has to offer the source of their version under the same licence.": "Peoplebase ist freie Software unter der GNU Affero General Public License, Version 3. Alle dürfen es nutzen und verändern. Wer es weitergibt oder andere es über ein Netzwerk nutzen lässt, muss ihnen den Quellcode der eigenen Fassung unter derselben Lizenz anbieten.",
+  "Source": "Quellcode",
+  "Licence text": "Lizenztext",
+  "Software it uses": "Verwendete Software",
+  "Peoplebase is built with the open source software below. Each keeps its own licence and copyright notice.": "Peoplebase ist mit der folgenden Open-Source-Software gebaut. Jede behält ihre eigene Lizenz und ihren Urheberrechtshinweis.",
+  "{n} package": "{n} Paket",
+  "{n} packages": "{n} Pakete"
 }

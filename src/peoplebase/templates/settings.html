@@ -186,6 +186,12 @@
   <div class="card padded"><a class="secondary" href="/export">{{ t("Export") }}</a></div>
 </section>
 
+<section aria-labelledby="about">
+  <div><h2 id="about">{{ t("About Peoplebase") }}</h2>
+    <p>{{ t("Version, licence and the software it is built with.") }}</p></div>
+  <div class="card padded"><a class="secondary" href="/about">{{ t("About and licences") }}</a></div>
+</section>
+
 <section aria-labelledby="account">
   <div><h2 id="account">{{ t("Account") }}</h2>
     {% if account_name %}<p>{{ t("Signed in as {name}", name=account_name) }}</p>{% endif %}

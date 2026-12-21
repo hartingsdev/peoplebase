@@ -3,6 +3,8 @@ name = "peoplebase"
 version = "0.1.0"
 description = "Small personal contact manager with CardDAV, a birthday calendar and AI access"
 requires-python = ">=3.12"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 dependencies = [
     "a2wsgi",
     "httpx",
@@ -16,6 +18,10 @@ dependencies = [
     "starlette",
     "uvicorn",
 ]
+
+[project.urls]
+Repository = "https://github.com/hartingsdev/peoplebase"
+Issues = "https://github.com/hartingsdev/peoplebase/issues"
 
 [project.scripts]
 peoplebase = "peoplebase.cli:main"

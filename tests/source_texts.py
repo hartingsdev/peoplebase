@@ -47,7 +47,8 @@ class _Visible(HTMLParser):
         self.texts, self.quiet = [], None
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style", "code"):  # <code> only contains addresses and passwords
+        # <code> only contains addresses and passwords, translate="no" names such as those of packages.
+        if tag in ("script", "style", "code") or ("translate", "no") in attrs:
             self.quiet = tag
         self.texts += [w for name, w in attrs if name in ANNOUNCED and w]
 

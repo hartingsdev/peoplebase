@@ -62,6 +62,12 @@ That is why GitHub refuses a fix in which `schema.py` differs from `x.y.0` in an
 
 The repository uses the SHA-256 object format. If your Git or editor can't read it, update it first.
 
+## License of contributions
+
+Peoplebase is licensed under the [GNU Affero General Public License, version 3](LICENSE). By opening a pull request you agree that your contribution is offered under the same terms, and that you have the right to do so. Nothing else is signed. A new dependency the app needs at run time must have a licence that works with the AGPL (MIT, ISC, BSD, Apache-2.0, MPL-2.0 and the GPL-3.0 do); run `uv run python scripts/notices.py` afterwards, otherwise `tests/test_about.py` fails.
+
 ## Security
 
-Don't put secrets or real contacts into issues, pull requests or logs, not even in this private repository. If a secret ends up in a commit, deleting it is not enough: replace it.
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+Don't put secrets or real contacts into issues, pull requests or logs, not even in a draft or a closed one. If a secret ends up in a commit, deleting it is not enough: replace it.
