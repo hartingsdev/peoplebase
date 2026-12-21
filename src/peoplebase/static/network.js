@@ -152,7 +152,7 @@ function buildNodes() {
   nodes = data.nodes.map((k, i) => {
     const caption = el("g", { class: "caption" }, el("text", { class: "name" }), el("text", { class: "role" }));
     const e = el("a", { href: k.path, class: `node ${k.color}${k.me ? " me" : ""}${k.archived ? " archived" : ""}`, tabindex: -1, draggable: "false" },
-      el("title"), el("circle", { r: R + 12, class: "hit-area" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "disc" }),
+      el("circle", { r: R + 12, class: "hit-area" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "disc" }),
       el("text", { class: "initials", y: 1 }, k.initials));
     if (k.photo) e.append(el("image", { href: `${k.path}/photo`, x: -R, y: -R, width: 2 * R, height: 2 * R, preserveAspectRatio: "xMidYMid slice" }));
     e.append(caption);
@@ -165,11 +165,15 @@ function buildNodes() {
     e.addEventListener("pointermove", (ev) => {
       const position = `${ev.clientX},${ev.clientY}`, moved = mouse !== null && mouse !== position;
       mouse = position;
-      if (ev.pointerType === "mouse" && moved && hovered?.i !== i) hover(i);
+      if (ev.pointerType !== "mouse" || !moved) return;
+      if (hovered?.i !== i) hover(i);
+      if (carded !== i && !pointers.size) showCard(i);
     });
-    e.addEventListener("pointerleave", () => hover(null));
-    e.addEventListener("focus", () => { if (e.matches(":focus-visible")) hover(i); });
-    e.addEventListener("blur", () => hover(null));
+    const leave = () => { hover(null); hideCard(); };
+    e.addEventListener("pointerleave", leave);
+    e.addEventListener("pointerdown", hideCard);
+    e.addEventListener("focus", () => { if (e.matches(":focus-visible")) { hover(i); showCard(i); } });
+    e.addEventListener("blur", leave);
     return { ...k, i, e, caption, now: earlier.get(k.slug) ?? { ...layout.positions[i], k: 0.4, o: 0 }, role: "", width: 84 };
   });
   people.replaceChildren(...nodes.map((k) => k.e), plus);
@@ -219,11 +223,12 @@ function paint() {
     k.e.setAttribute("transform", `translate(${x} ${y}) scale(${g})`);
     k.e.setAttribute("opacity", o);
     // Only the circle grows too, the text has its own scale.
-    if (k.paintedScale !== k.factor) for (const part of k.e.querySelectorAll(":scope > :not(.caption, title)")) part.setAttribute("transform", `scale(${k.factor})`);
+    if (k.paintedScale !== k.factor) for (const part of k.e.querySelectorAll(":scope > :not(.caption)")) part.setAttribute("transform", `scale(${k.factor})`);
     k.paintedScale = k.factor;
   }
   const p = plusState.now;
   plus.setAttribute("transform", `translate(${p.x} ${p.y}) scale(${p.k})`);
+  placeCard();
   plus.setAttribute("opacity", p.o);
   plus.classList.toggle("gone", p.o < 0.02);
   for (const s of spokes) if (s.a !== undefined) s.el.setAttribute("d", arc(nodes[s.a].now, s.b === null ? p : nodes[s.b].now, s.bend));
@@ -371,7 +376,7 @@ function render(instant = false) {
   background.classList.toggle("away", !whole);
   spokeLayer.classList.toggle("faint", whole);
   for (const k of nodes) k.e.setAttribute("aria-label", [k.name, k.role].filter(Boolean).join(", "));
-  for (const k of nodes) k.e.firstChild.textContent = k.name;
+  hideCard();
   highlight();
   updateLabels(true);
   moveTo(fitToView(inView, kind === "person" ? 1.3 : 1.2), instant);
@@ -431,6 +436,60 @@ function showHovered() {
   paint();
 }
 
+// --- The card of a person ---
+
+const card = $("#network-card");
+let carded = null; // whose card is open
+
+const html = (tag, className, ...children) => {
+  const e = Object.assign(document.createElement(tag), { className });
+  e.append(...children);
+  return e;
+};
+function showCard(i) {
+  const k = nodes[i], owner = me();
+  const mine = owner < 0 || owner === i ? [] : data.edges.filter((q) => (q.a === owner && q.b === i) || (q.b === owner && q.a === i));
+  const relation = k.me ? data.texts.you : mine.length ? roleOf(mine, owner) : "";
+  const face = html("span", `avatar l ${k.color}`, k.initials);
+  face.setAttribute("aria-hidden", "true");
+  if (k.photo) face.append(Object.assign(document.createElement("img"), { src: `${k.path}/photo`, alt: "" }));
+  const about = html("div", "", html("strong", "", k.name));
+  if (relation) about.append(html("p", "relation", relation));
+  if (k.circles.length) about.append(html("ul", "", ...k.circles.map((c) => html("li", "", c))));
+  card.replaceChildren(face, about);
+  nodes[carded]?.e.removeAttribute("aria-describedby");
+  carded = i;
+  k.e.setAttribute("aria-describedby", card.id);
+  card.hidden = false;
+  placeCard();
+}
+function hideCard() {
+  if (carded === null) return;
+  nodes[carded]?.e.removeAttribute("aria-describedby");
+  carded = null;
+  card.hidden = true;
+}
+/** Beside the person, so that neither circle nor name is covered. Without room there, above or below. */
+function placeCard() {
+  if (carded === null) return;
+  const frame = stage.getBoundingClientRect(), r = nodes[carded].e.getBoundingClientRect();
+  // The person view covers a side of the picture, on a phone the bottom.
+  const sheet = panel.hidden ? null : panel.getBoundingClientRect();
+  const width = sheet && !narrow.matches ? sheet.left - frame.left : frame.width;
+  const height = sheet && narrow.matches ? sheet.top - frame.top : frame.height;
+  const w = card.offsetWidth, h = card.offsetHeight, gap = 10;
+  const left = r.left - frame.left, right = r.right - frame.left, top = r.top - frame.top, bottom = r.bottom - frame.top;
+  const within = (value, size, room) => clamp(value, 8, Math.max(8, room - size - 8));
+  let x = right + gap, y = within((top + bottom - h) / 2, h, height);
+  if (x + w > width - 8) x = left - gap - w;
+  if (x < 8) {
+    x = within((left + right - w) / 2, w, width);
+    y = top - gap - h >= 8 ? top - gap - h : bottom + gap;
+  }
+  card.style.left = `${x}px`;
+  card.style.top = `${y}px`;
+}
+
 // --- Selecting ---
 
 function pick(i) {
@@ -458,6 +517,8 @@ async function go(next, { instant = false, pushHistory = true } = {}) {
   $("#network-all").hidden = kind === "all" || kind === "choose";
   $("#network-question").hidden = kind !== "choose";
   $("#network-filter").hidden = kind !== "all";
+  openSwitches(false);
+  fitSwitches();
   $("#network-empty")?.toggleAttribute("hidden", kind !== "all");
   if (kind === "choose") $("#network-question span").textContent = text(data.texts.choose, { name: nodes[i].short });
   pairCard.hidden = kind !== "pair";
@@ -540,6 +601,7 @@ function setFilter(next) {
   const chip = $("#network-filter [data-circle]");
   chip.hidden = !next;
   chip.firstElementChild.textContent = next?.circle ?? "";
+  fitSwitches();
   highlight();
 }
 function showSwitches() {
@@ -550,7 +612,47 @@ function showSwitches() {
   const none = kinds.length > 0 && kinds.every((b) => hidden.has(b.dataset.hide));
   for (const button of buttons) button.disabled = none && !kinds.includes(button);
   $("#network-filter [data-show-all]").hidden = !none;
+  const off = buttons.filter((b) => hidden.has(b.dataset.hide)).length;
+  const [count, spoken] = $("#network-filter-toggle").querySelectorAll("span");
+  count.textContent = off;
+  count.hidden = !off;
+  count.setAttribute("aria-hidden", "true");
+  spoken.textContent = off ? ` ${text(data.texts.hidden, { n: off })}` : "";
 }
+
+/** The switches stand beside the search if they fit there, otherwise they are behind the button "Filter". */
+function fitSwitches() {
+  const filterBox = $("#network-filter"), list = $("#network-switches"), toggle = $("#network-filter-toggle");
+  if (filterBox.hidden) return;
+  const showAll = $("[data-show-all]", list), chip = $("[data-circle]", filterBox), wasHidden = showAll.hidden;
+  filterBox.classList.remove("collapsed");
+  showAll.hidden = false; // Room for it from the start, so that switching off doesn't fold the row away.
+  const beside = stage.clientWidth - (narrow.matches ? 24 + 220 : 36 + $("#network-search").offsetWidth) - 10;
+  const needed = list.scrollWidth + (chip.hidden ? 0 : chip.offsetWidth + 6);
+  showAll.hidden = wasHidden;
+  const collapsed = !!$("[data-hide]", list) && needed > beside;
+  filterBox.classList.toggle("collapsed", collapsed);
+  toggle.hidden = !collapsed;
+  if (!collapsed) openSwitches(false);
+}
+function openSwitches(open) {
+  $("#network-filter").classList.toggle("open", open);
+  $("#network-filter-toggle").setAttribute("aria-expanded", open);
+}
+const switchesOpen = () => $("#network-filter").classList.contains("open");
+document.addEventListener("pointerdown", (e) => {
+  if (!$("#network-filter").contains(e.target)) openSwitches(false);
+}, true);
+$("#network-filter").addEventListener("focusout", (e) => {
+  if (e.relatedTarget && !$("#network-filter").contains(e.relatedTarget)) openSwitches(false);
+});
+$("#network-filter").addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !switchesOpen()) return;
+  e.preventDefault();
+  openSwitches(false);
+  $("#network-filter-toggle").focus();
+});
+new ResizeObserver(() => fitSwitches()).observe(stage);
 function redraw() {
   showSwitches();
   hover(null);
@@ -561,6 +663,7 @@ function redraw() {
 $("#network-filter").addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
+  if (button.id === "network-filter-toggle") return openSwitches(!switchesOpen());
   const { hide, showAll } = button.dataset;
   if (showAll !== undefined) {
     hidden.clear();
@@ -788,6 +891,7 @@ canvas.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (!layout || e.defaultPrevented || e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Escape") hideCard();
   const alone = $("#network-alone[open]");
   if (e.key === "Escape" && alone) {
     alone.open = false;
@@ -817,6 +921,7 @@ const otherIndex = data.nodes.findIndex((k) => k.slug === new URLSearchParams(lo
 const initial = data.selected === null ? { kind: "all" } : otherIndex >= 0 && otherIndex !== data.selected ? { kind: "pair", i: data.selected, j: otherIndex } : { kind: "person", i: data.selected };
 go(initial, { instant: true, pushHistory: false });
 stage.classList.add("ready");
+fitSwitches();
 document.fonts?.ready.then(() => updateLabels(true));
 
 let previousWidth = innerWidth;

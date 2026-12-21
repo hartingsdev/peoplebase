@@ -20,12 +20,17 @@
     </form>
     <button type="button" class="network-button" id="network-all" hidden>{{ ic("back") }}{{ t("Whole network") }}</button>
     <p class="network-question" id="network-question" hidden><span></span><button type="button">{{ t("Cancel") }}</button></p>
-    <div class="network-filter" id="network-filter" role="group" aria-label="{{ t("Show") }}">
-      <button type="button" data-show-all hidden>{{ t("Show all") }}</button>
-      {% for key, title in switches %}{% if key == extras %}<span class="divider" aria-hidden="true"></span>{% endif %}<button type="button" aria-pressed="true" data-hide="{{ key }}">{% if key is number %}<i class="swatch g{{ key }}"></i>{% endif %}{{ title }}</button>{% endfor %}
+    <div class="network-filter" id="network-filter">
+      <button type="button" class="network-button" id="network-filter-toggle" aria-expanded="false" aria-controls="network-switches" hidden>{{ t("Filter") }}<span class="count" hidden></span><span class="visually-hidden"></span></button>
+      <div class="switches" id="network-switches" role="group" aria-label="{{ t("Show") }}">
+        <button type="button" data-show-all hidden>{{ t("Show all") }}</button>
+        {% for key, title in switches %}{% if key == extras %}<span class="divider" aria-hidden="true"></span>{% endif %}<button type="button" aria-pressed="true" data-hide="{{ key }}">{% if key is number %}<i class="swatch g{{ key }}"></i>{% endif %}{{ title }}</button>{% endfor %}
+      </div>
       <button type="button" aria-pressed="true" data-circle hidden><span></span>{{ ic("x") }}</button>
     </div>
   </div>
+
+  <div class="network-card glass" id="network-card" role="tooltip" hidden></div>
 
   {% if not network.edges and not network.nodes|selectattr("me")|list %}<div class="empty-state network-empty" id="network-empty">{{ ic("network") }}<p>{{ t("Nobody is connected yet. Pick a person and say who belongs to them.") }}</p></div>{% endif %}
 

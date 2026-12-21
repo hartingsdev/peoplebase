@@ -1124,5 +1124,7 @@
   "Ended": "Beendete",
   "Drawing the network…": "Das Netz wird gezeichnet …",
   "The network couldn’t be drawn. Here it is as a list.": "Das Netz konnte nicht gezeichnet werden. Hier ist es als Liste.",
-  "Show all": "Alle anzeigen"
+  "Show all": "Alle anzeigen",
+  "Filter": "Filter",
+  "{n} hidden": "{n} ausgeblendet"
 }

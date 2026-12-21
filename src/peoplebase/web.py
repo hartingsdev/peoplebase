@@ -80,6 +80,7 @@ SENTENCES = {
 }
 # All texts that network.js fills in itself. The others are in network.html.
 NETWORK_TEXTS = {
+    "hidden": q("{n} hidden"),
     "connect": q("Connect"),
     "choose": q("Who belongs to {name}?"),
     "not_connected": q("Not connected yet."),
