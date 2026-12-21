@@ -1,37 +1,103 @@
+<div align="center">
+
+<img src="src/peoplebase/static/logo.svg" alt="" width="96">
+
 # Peoplebase
 
-A small private contact manager: contacts, birthdays, relationships and how you know each other. You maintain contacts on your phone (DAVx5), in eM Client or in the browser, relationships in the browser, and an AI can do all of it.
+**Your people, and how you know them.**
 
-What it should do and how it is built is described in [docs/requirements-and-design.md](docs/requirements-and-design.md). The trial with the real apps is in [docs/device-trial.md](docs/device-trial.md).
+Keep contacts and birthdays on all your devices, see who belongs to whom, and remember what you did together.
 
-Running it, backups and updates: [docs/operations.md](docs/operations.md). Changing it and releasing versions: [CONTRIBUTING.md](CONTRIBUTING.md), for AI agents [AGENTS.md](AGENTS.md).
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![Tests](https://github.com/hartingsdev/peoplebase/actions/workflows/image.yml/badge.svg?branch=main)](https://github.com/hartingsdev/peoplebase/actions/workflows/image.yml)
 
-## Development
+<p>
+<img src="docs/screenshots/home.png" alt="The start page: the days around today with the faces of the people you met, and the birthdays and anniversaries coming up" width="200">
+<img src="docs/screenshots/people.png" alt="All contacts from A to Z, each with a line on how you know them" width="200">
+<img src="docs/screenshots/person.png" alt="One person with buttons to call or write, how you know each other and what you did together" width="200">
+<img src="docs/screenshots/network.png" alt="The network: a family tree across three generations, with friends and colleagues around it" width="200">
+</p>
+
+</div>
+
+Peoplebase is a small contact manager you host yourself. It works in the browser on phone and desktop, syncs with your devices over CardDAV and lets an AI help. Everyone who signs in has an account of their own, and nobody sees anything of the others.
+
+## What you can do
+
+| | |
+|---|---|
+| 👤 **Contacts** | Numbers, emails and addresses, photos, circles such as family or work, notes, gift ideas, pets and links. |
+| 🤝 **How you know each other** | Where and when you met and who introduced you, so that you still know in ten years. |
+| 🕸️ **Who belongs to whom** | Relationships read correctly from both sides, and families appear as family trees in the network. |
+| 🎂 **Birthdays** | A calendar on your devices, also without a year or on 29 February. Anniversaries show up too. |
+| 📅 **Moments** | What you did together: met up, called or wrote, with date, place and everyone who was there. |
+| 📱 **On your devices** | Two-way sync, tried with DAVx5 on Android and with eM Client. |
+| 🤖 **An AI can help** | Ask Claude or another AI who has a birthday soon, or let it enter what you tell it. |
+| ↩️ **Nothing gets lost** | Every change is in the history and can be undone. Duplicates are found and can be merged. |
+| 🔒 **Yours** | Runs on your server, no tracking, no ads. Export everything in an open format. |
+
+It speaks English and German, follows your device into light and dark, and works with the keyboard.
+
+## Run it yourself
+
+You need a server with Docker, a domain with HTTPS through a reverse proxy, and an OpenID Connect provider for signing in (for example authentik). **Everyone your provider lets through to Peoplebase gets an account**, so restrict it there to the people who should have one.
+
+**1. Create `peoplebase.env`** with your values:
 
 ```sh
-uv sync
-uv run playwright install chromium   # once, for the tests in the browser
-uv run pytest tests/test_merging.py   # the tests a change needs, GitHub runs all of them
-uv run ruff check . && uv run ruff format --check .
+ORIGIN=https://people.example.org
+OIDC_ISSUER=https://id.example.org/application/o/peoplebase/
+OIDC_CLIENT_ID=<client ID from your provider>
+OIDC_CLIENT_SECRET=<client secret from your provider>
+TRUSTED_PROXIES=1
 ```
 
-The tests start the whole app including an identity provider on this computer and use only made-up contacts. `uv run pytest` runs all of them, which takes a while because most drive a real browser.
+At your provider, the redirect address of the client is `https://people.example.org/login/callback`. It also needs an RSA key for signing and the scopes `openid`, `profile` and `offline_access`.
 
-### Preview
+**2. Build and start it:**
+
+```sh
+git clone https://github.com/hartingsdev/peoplebase.git
+docker build -t peoplebase peoplebase
+docker run -d --name peoplebase --restart unless-stopped \
+  --env-file peoplebase.env \
+  -p 127.0.0.1:8000:8000 \
+  -v peoplebase-data:/data \
+  peoplebase
+```
+
+The repository uses Git's SHA-256 object format, so an old Git can't clone it.
+
+**3. Point your reverse proxy** at port 8000 and open your address. Don't put another sign-in in front of it, that would lock out sync and AI.
+
+Everything is in the volume `peoplebase-data`. There are no automatic backups, so back it up yourself. The [operations guide](docs/operations.md) has the details: [variables](docs/operations.md), [backups](docs/operations.md#backup), [the admin page](docs/operations.md#admin-page) and [updating](docs/operations.md#updating).
+
+### Just want to look around?
+
+With [uv](https://docs.astral.sh/uv/), this starts the app on http://localhost:8000 with made-up people and a test sign-in:
 
 ```sh
 uv run python scripts/preview.py
 ```
 
-Starts <http://localhost:8000> with made-up contacts and a test identity provider that lets everyone in. It can only be reached from this computer. `--samples` adds missing sample people. `--lang de` switches the preview to German, `--lang en` to English.
+## Connecting your devices
 
-### Languages
+Create an app password under "Settings" and use the address `<ORIGIN>/dav/`, where `<ORIGIN>` is the public address of the app. The user name is the one from your provider.
 
-Everyone who signs in has an account of their own, and nobody sees anything of the others. Every account has its own language. The default is English, and you switch it on the page "Settings". The English texts are in the code and in the templates as `t("…")` or `q("…")`, every other language is a file in `src/peoplebase/locales`.
+In DAVx5, set "Contact group method" to "Groups are per-contact categories" before the first sync. With the default, the phone doesn't show the circles and editing a contact there removes them.
 
-To add a language, copy `de.json`, for example to `fr.json`, and translate the right-hand sides. The entry `English` says what the language calls itself. That is all, the switch then offers it. `uv run pytest tests/test_i18n.py` reports missing and unused texts and wrong placeholders.
+## Connecting an AI
 
-Everything else in the repository is in English. `tests/test_english_only.py` checks that and lists the exceptions.
+- **Claude:** add a custom connector with the address `<ORIGIN>/mcp` and enter the client ID that "Settings" shows. We recommend [a client of its own for agents](docs/operations.md#a-client-of-their-own-for-ai-agents).
+- **Other AI programs and scripts:** create an API key under "Settings" and send it as a bearer token to `<ORIGIN>/mcp`, or to `<ORIGIN>/export` to download everything.
+
+An AI can search, add and change contacts, relationships and moments. It can't erase anyone for good.
+
+## Help and contributing
+
+- Something broken or missing? [Open an issue](https://github.com/hartingsdev/peoplebase/issues/new).
+- A security problem? Please report it privately, see [SECURITY.md](SECURITY.md).
+- Want to change the code? Start with [development](docs/development.md) and [CONTRIBUTING.md](CONTRIBUTING.md). More documents are listed in [docs](docs/README.md).
 
 ## License
 

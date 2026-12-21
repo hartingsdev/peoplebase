@@ -1,6 +1,6 @@
 # Working on Peoplebase
 
-The local setup is in the [README](README.md#development). The rules for code, interface and data are in [AGENTS.md](AGENTS.md), they apply to people and AI agents alike.
+The local setup is in [docs/development.md](docs/development.md). The rules for code, interface and data are in [AGENTS.md](AGENTS.md), they apply to people and AI agents alike.
 
 > **Not proven yet:** the release workflow has only been tried out locally, it has not run on GitHub. Remove this note after the first release.
 

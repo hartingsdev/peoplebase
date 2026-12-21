@@ -2,7 +2,7 @@
 
 Peoplebase is a private contact manager: contacts, birthdays, relationships and moments, in the browser, on the devices over CardDAV and for an AI over MCP. Everyone who signs in has an account of their own. Python 3.12, Starlette, SQLite, embedded Radicale, one container.
 
-Read [docs/requirements-and-design.md](docs/requirements-and-design.md) before you change behaviour: it says what was decided and why. Keep it up to date. Setup is in [README.md](README.md), working and releasing in [CONTRIBUTING.md](CONTRIBUTING.md), running it in [docs/operations.md](docs/operations.md).
+Read [docs/requirements-and-design.md](docs/requirements-and-design.md) before you change behaviour: it says what was decided and why. Keep it up to date. Setup is in [docs/development.md](docs/development.md), working and releasing in [CONTRIBUTING.md](CONTRIBUTING.md), running it in [docs/operations.md](docs/operations.md), the index of all documents in [docs/README.md](docs/README.md).
 
 ## Commands
 
@@ -38,7 +38,7 @@ The tests in the browser need `uv run playwright install chromium` once.
 | `src/peoplebase/i18n.py`, `locales/` | Languages |
 | `src/peoplebase/about.py`, `licenses.json` | The page "About and licences": where the source is (`SOURCE_URL`), the packages it ships with |
 | `tests/` | Tests; `helpers.py`, `identity_provider.py` and `walkthrough.py` are shared by them |
-| `scripts/preview.py` | The app with made-up people, see the [README](README.md#preview) |
+| `scripts/preview.py` | The app with made-up people, see [development](docs/development.md#preview) |
 | `scripts/notices.py` | Writes `THIRD-PARTY-NOTICES.md` and `licenses.json`; run it after changing dependencies |
 | `scripts/release.py`, `.github/` | Releases and the workflows, see [CONTRIBUTING.md](CONTRIBUTING.md#releases) |
 
