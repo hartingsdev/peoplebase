@@ -146,28 +146,11 @@ def test_person_opens_without_a_page_change(browser, service, anna):
     browser.locator("#person h1", has_text="Anna").wait_for()
 
 
-def test_clicking_and_changing_a_value(browser, service, anna):
+def test_clicking_a_value_opens_no_field(browser, service, anna):
     browser.goto(f"/contacts/{anna}")
-    browser.locator("[data-field=phones]").first.click()
-    browser.keyboard.press("Control+A")
-    browser.keyboard.type("+49 222")
-    browser.keyboard.press("Enter")
-    browser.locator("[data-field=phones]", has_text="+49 222").wait_for()
-    assert service.contact(anna)["phones"] == [{"value": "+49 222", "label": "Mobile"}]
-
-    browser.locator("[data-field=how_met]").click()
-    browser.keyboard.type("XX")
-    browser.keyboard.press("Escape")
-    assert browser.locator("[data-field=how_met]").inner_text() == "Choir"
-
-    browser.locator("[data-field=note]").click()
-    browser.keyboard.type("one")
-    browser.keyboard.press("Enter")
-    browser.keyboard.type("two")
-    browser.locator("#person h1").click()  # leaving the field saves
-    browser.locator("[data-field=note]", has_text="two").wait_for()
-    k = service.contact(anna)
-    assert (k["how_met"], k["note"]) == ("Choir", "one\ntwo")
+    browser.locator(".how-met p", has_text="Choir").click()
+    browser.locator(".data dt").first.click()
+    expect(browser.locator("#person input:visible, #person textarea:visible")).to_have_count(0)
 
 
 def test_start_page_enriches_a_new_person_in_a_sheet(browser, service, anna):
@@ -175,11 +158,12 @@ def test_start_page_enriches_a_new_person_in_a_sheet(browser, service, anna):
     browser.goto("/")
     browser.locator(".question a", has_text="Enrich").click()
     browser.locator("#sheet #person h1", has_text="Lena").wait_for()
-    browser.locator("#sheet [data-field=how_met]").click()
-    browser.keyboard.type("Choir")
-    browser.locator("#sheet #person h1").click()  # leaving the field saves
-    browser.locator("#sheet [data-field=how_met]", has_text="Choir").wait_for()
-    assert service.contact(lena)["how_met"] == "Choir"
+    browser.locator("#sheet summary", has_text="Add a relationship").click()
+    browser.locator("#sheet select[name=person]").select_option(anna)
+    browser.locator("#sheet select[name=kind]").select_option("friend")
+    browser.locator("#sheet .add-relationship .button").click()
+    browser.locator("#sheet .surroundings li", has_text="Anna").wait_for()
+    assert service.contact(lena)["relationships"]
     with browser.expect_navigation():  # closing after a change shows the start page anew
         browser.locator("#sheet .close").click()
     expect(browser.locator(".question")).to_have_count(0)
@@ -261,7 +245,7 @@ def test_what_changed_unfolds_with_the_keyboard(browser, service, anna):
 
 
 def test_the_hint_on_notes_is_behind_an_info_icon(browser, service):
-    uid = service.create({"first_name": "Ben"}, "Test")
+    uid = service.create({"first_name": "Ben", "note": "Likes tea"}, "Test")
     browser.goto(f"/contacts/{uid}")
     info = browser.get_by_role("note", name="You’ll also see this note on your devices.")
     expect(info).to_be_visible()
@@ -300,18 +284,13 @@ def test_coming_back_shows_what_changed_elsewhere(browser, service, anna):
     service.create({"first_name": "Carla"}, "Phone")
     come_back(browser, after_seconds=5)  # only a moment away: nothing is fetched
     browser.wait_for_timeout(300)
-    expect(browser.locator("[data-field=phones]").first).to_have_text("+49 111")
+    expect(browser.locator(".data a.value").first).to_have_text("+49 111")
 
     come_back(browser)
-    expect(browser.locator("[data-field=phones]").first).to_have_text("+49 999")
+    expect(browser.locator(".data a.value").first).to_have_text("+49 999")
     expect(browser.locator(".list-item", has_text="Carla")).to_have_count(1)
     expect(browser.locator(".list-item[aria-current] strong")).to_have_text("Anna")
     assert browser.evaluate("window.samePage")
-    # The pane knows the new version, so changing a value right after doesn't conflict.
-    browser.locator("[data-field=how_met]").click()
-    browser.keyboard.type(" and sports")
-    browser.locator("#person h1").click()  # leaving the field saves
-    expect(browser.locator("[data-field=how_met]")).to_have_text("Choir and sports")
 
 
 def test_coming_back_keeps_search_and_scroll(browser, service):
@@ -337,14 +316,7 @@ def test_coming_back_leaves_unfinished_work_alone(browser, service, anna):
         service.update(anna, {"phones": [{"value": number, "label": "Mobile"}]}, None, "Phone")
         come_back(browser)
         browser.wait_for_timeout(400)
-        expect(browser.locator("[data-field=phones]").first).to_have_text("+49 111")
-
-    # A value being changed in place
-    browser.locator("[data-field=how_met]").click()
-    browser.keyboard.type(" XX")
-    changed_elsewhere_meanwhile("+49 201")
-    expect(browser.locator("#person [data-editing]")).to_have_value("Choir XX")
-    browser.keyboard.press("Escape")
+        expect(browser.locator(".data a.value").first).to_have_text("+49 111")
 
     # An open menu
     browser.locator("#person .menu > summary").click()

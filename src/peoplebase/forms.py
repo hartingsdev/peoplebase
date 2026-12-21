@@ -172,17 +172,6 @@ def entry(f) -> tuple[str, dict, int | None]:
     return kind, details, int(number) if number else None
 
 
-def single_value(k: dict, field: str, index: str, value: str) -> dict:
-    """A single value that was changed right on the page, as a field for the service."""
-    if field in ("how_met", "note", "food", "job", "company", "department", "nickname"):
-        return {field: value}
-    if field not in ("phones", "emails") or not index.isdecimal() or int(index) > len(k[field]):
-        raise InvalidInput(t("That field can’t be changed here."))
-    items = [dict(e) for e in k[field]] + [{"value": "", "label": ""}]
-    items[int(index)]["value"] = value.strip()
-    return {field: [e for e in items if e["value"]]}
-
-
 def _birthday(day: str, month: str, year: str, estimated: bool) -> str:
     """As precise as entered. `estimated` only counts for a year alone."""
     if not (day or month or year):

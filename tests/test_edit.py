@@ -266,17 +266,6 @@ def test_often_used_fields_come_first_and_rare_ones_are_folded(server, service, 
     assert page.locator("[name=job]").is_visible()
 
 
-def test_links_from_the_contact_page_lead_to_a_part_of_the_form(me, anna, service):
-    service.update(
-        "a1", {"death_date": "2020", "contact_methods": [{"value": "@a", "label": "Signal"}]}, None, "Test"
-    )
-    page = me.get(anna).text
-    parts = set(re.findall(r'href="/contacts/a1/edit#([\w-]+)"', page))
-    assert {"how-met", "birthday", "address", "contact-methods", "deceased", "food"} <= parts
-    form = me.get(anna + "/edit").text
-    assert all(f'id="{part}"' in form for part in parts)
-
-
 def test_website_of_the_company(me, anna, service):
     others = [{"value": "https://a.example", "label": ""}, {"value": "@a", "label": "Signal"}]
     service.update("a1", {"contact_methods": others}, None, "Test")
@@ -450,22 +439,6 @@ def test_a_conflict_lists_only_what_differs(me, pc, service):
     service.update("a1", {"job": "From Phone"}, None, "Phone")
     page = me.post("/contacts/a1/edit", data=f | {"last_name": "New"}).text
     assert re.findall(r"<dt>(.*?)</dt>", page) == ["Last name", "Job"]
-
-
-def test_editing_an_email_right_on_the_page_leaves_it_alone(browser, pc, service):  # noqa: F811
-    pc.put("a1.vcf", vcard("a1", "Anna", "Muster", "EMAIL:anna@café.example"), new=True)
-    before = len(service.history())
-    browser.goto("/contacts/a1")
-    button = browser.locator("[data-field=emails]").first
-    button.click()
-    browser.keyboard.press("Enter")
-    expect(button).to_be_focused()
-    assert len(service.history()) == before
-    button.click()
-    browser.keyboard.press("End")
-    browser.keyboard.type("x")
-    browser.keyboard.press("Enter")
-    expect(browser.locator("[data-field=emails]").first).to_have_text("anna@café.examplex")
 
 
 @pytest.mark.parametrize(
