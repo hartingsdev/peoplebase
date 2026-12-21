@@ -36,6 +36,7 @@ FIELD_LABELS = {
     "met_place": q("Met in"),
     "met_through": q("Met through"),
     "food": q("Food"),
+    "photos_link": q("Link to photos"),
     "note": q("Note"),
     "gender": q("Gender"),
     "deceased": q("Deceased"),
