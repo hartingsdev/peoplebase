@@ -22,7 +22,7 @@ from starlette.responses import HTMLResponse, PlainTextResponse, RedirectRespons
 from starlette.routing import Mount, Route, Router
 from starlette.staticfiles import StaticFiles
 
-from . import forms
+from . import forms, presence
 from . import relationships as rel
 from .about import LICENSE_URL, SOURCE_URL, packages
 from .accounts import Account, Accounts
@@ -425,13 +425,24 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
     """All pages of one account. They only have the objects of this account, so there is nothing to mix up."""
     service, store = account.service, account.store
 
+    def off_devices(contacts: list[dict]) -> list[dict]:
+        """Archived ones have a view of their own."""
+        return [k for k in contacts if k["off_devices"] in ("never", "rules")]
+
+    def no_calendar(contacts: list[dict]) -> list[dict]:
+        return [k for k in contacts if k["no_birthday_event"]]
+
     def view(name: str, section: str, status: int = 200, **values) -> HTMLResponse:
         """A page with navigation and the numbers in it."""
+        current = service.contacts()
         sidebar = {
-            "everyone": len(service.contacts()),
+            "everyone": len(current),
+            "off_devices": len(off_devices(current)),
+            "no_calendar": len(no_calendar(current)),
+            "archive": len(service.contacts(archived=True)),
             "incomplete": len(service.contacts_to_complete()),
             "birthdays": len(service.upcoming_birthdays(30)),
-            "circles": service.circles(),
+            "circles": service.circles(current_only=True),
             "expiring": sum(k["days_left"] is not None and k["days_left"] < 14 for k in access()),
             # Contact -> the number of its oldest open conflict
             "conflicts": {c["uid"]: c["number"] for c in reversed(service.open_conflicts())},
@@ -478,15 +489,25 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             title, contacts = t("Birthdays"), with_contact(service.upcoming_birthdays(366))
         elif view == "conflicts":
             open_ones = {c["uid"] for c in service.open_conflicts()}
-            title, contacts = t("Conflicts"), [k for k in service.contacts() if k["uid"] in open_ones]
+            title, contacts = t("Conflicts"), [k for k in service.everyone() if k["uid"] in open_ones]
+        elif view == "archive":
+            title, contacts = t("Archive|view"), service.contacts(archived=True)
+        elif view == "off-devices":
+            title, contacts = t("Not on devices"), off_devices(service.contacts())
+        elif view == "no-calendar":
+            title, contacts = t("Not in the calendar"), no_calendar(service.contacts())
         else:
             view, title, contacts = "", circle or t("Everyone"), service.contacts(search)
         if circle:
             contacts = [k for k in contacts if circle in k["circles"]]
         if search and view:
-            found = {k["uid"] for k in service.contacts(search)}
+            found = {k["uid"] for k in service.contacts(search, archived=view == "archive")}
             contacts = [k for k in contacts if k["uid"] in found]
-        groups = [("", contacts)] if view else by_letter([k for k in contacts if not k["me"]])
+        groups = (
+            [("", contacts)] if view else by_letter([k for k in contacts if not (k["me"] or k["archived"])])
+        )
+        if not view and (archived := [k for k in contacts if k["archived"]]):
+            groups.append((t("Archived"), archived))
         if not view and (me := [k for k in contacts if k["me"]]):
             groups.insert(0, (t("You"), me))
         query_string = urlencode(
@@ -505,7 +526,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         }
 
     def with_contact(birthdays: list[dict]) -> list[dict]:
-        everyone = {k["uid"]: k for k in service.contacts()}
+        everyone = {k["uid"]: k for k in service.everyone()}
         return [{**everyone[g["uid"]], **g} for g in birthdays]
 
     def band(home: dict, everyone: dict, today: date) -> list[dict]:
@@ -535,7 +556,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
 
     def home_page(request, status: int = 200, entered: dict | None = None, error: str = ""):
         today = datetime.now(TIMEZONE).date()
-        data, everyone = service.home(today), {k["uid"]: k for k in service.contacts()}
+        data, everyone = service.home(today), {k["uid"]: k for k in service.everyone()}
         days = band(data, everyone, today)
         day = request.query_params.get("day", "")
         if entered is None and re.fullmatch(r"\d{4}-\d\d-\d\d", day):
@@ -553,7 +574,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             entered=entered,
             error=error,
             moment_kind=ENTRY_KINDS["moment"],
-            companions=[k for k in everyone.values() if not k["me"]],
+            companions=[k for k in everyone.values() if not (k["me"] or k["archived"])],
             incomplete=service.contacts_to_complete()[:3],
             conflicts=service.open_conflicts(),
             places=service.place_suggestions(),
@@ -579,14 +600,16 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
 
     def person_data(uid: str) -> dict:
         k = service.contact(uid)
-        everyone = {a["uid"]: a for a in service.contacts()}
+        everyone = {a["uid"]: a for a in service.everyone()}
         others = [a for a in everyone.values() if a["uid"] != uid]
         others.sort(key=lambda a: not a["me"])
         connected = {b["uid"] for b in k["relationships"]}
         return {
             "k": k,
             "others": others,
-            "companions": sorted((a for a in others if not a["me"]), key=lambda a: searchable(a["name"])),
+            "companions": sorted(
+                (a for a in others if not a["me"]), key=lambda a: (a["archived"], searchable(a["name"]))
+            ),
             "connected": connected,
             "similar": [
                 {**p, "reasons": pair["reasons"]}
@@ -664,6 +687,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
                 "slug": slug(p["uid"]),
                 "uid": p["uid"],
                 "me": p["me"],
+                "archived": p["archived"],
             }
             for p in people
         ]
@@ -726,7 +750,8 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             genders=[(value, t(name)) for value, name in GENDERS.items()],
             labels=[t(TYPE_TO_LABEL[vcard_type]) for vcard_type in ("cell", "home", "work", "fax")],
             services=[t("Website"), "Signal", "Telegram", "Threema", "WhatsApp", "Matrix", "Instagram"],
-            people=[p for p in service.contacts() if not k or p["uid"] != k["uid"]],
+            people=[p for p in service.everyone() if not k or p["uid"] != k["uid"]],
+            device_choices=[(value, t(name)) for value, name in presence.CHOICES.items()],
         )
 
     def new(request, f):
@@ -872,6 +897,14 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         flash(request, t("These two won’t be suggested again."), undo=number)
         return redirect("/duplicates" if service.duplicates() else f"/contacts/{slug(uid)}")
 
+    def archive(request, f):
+        uid = uid_from(request.path_params["uid"])
+        name, archived = service.contact(uid)["name"], f.get("archived") == "yes"
+        service.archive(uid, ACTOR, archived)
+        text = t("{name} has been archived.", name=name) if archived else t("{name} is back.", name=name)
+        flash(request, text, can_undo=True)
+        return redirect(f"/contacts/{slug(uid)}")
+
     def delete(request, _):
         uid = uid_from(request.path_params["uid"])
         name = service.contact(uid)["name"]
@@ -919,7 +952,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "history",
             days=by_day(entries),
             older=entries[-1]["id"] if len(entries) == 100 else None,
-            existing={k["uid"] for k in service.contacts()},
+            existing={k["uid"] for k in service.everyone()},
             deleted=service.deleted_contacts(),
             notice=notice(request),
         )
@@ -977,7 +1010,8 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         until, new = fresh_secrets.pop(request.session.pop("new_access", ""), (0, None))
         return new if until > time.monotonic() else None
 
-    def settings_page(request, status: int = 200, ask: dict | None = None):
+    def settings_page(request, status: int = 200, ask: dict | None = None, preview: list | None = None):
+        chosen = store.device_rules() if preview is None else preview
         return view(
             "settings.html",
             "settings",
@@ -987,7 +1021,11 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             devices=access(),
             periods=PERIODS,
             tomorrow=datetime.now(TIMEZONE).date() + timedelta(days=1),
-            contacts=service.contacts(),
+            contacts=service.everyone(),
+            rules=[(rule, t(name)) for rule, name in presence.RULES.items()],
+            chosen_rules=chosen,
+            preview=preview is not None,
+            counts=service.on_device_count(chosen),
             new=fresh_secret(request),
             origin=origin,
             version=version,
@@ -1008,6 +1046,14 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         kind = "api-read" if f["kind"] == "api" and f.get("may") != "edit" else f["kind"]
         secret = store.create_key(name, kind, valid_days(f))
         return show_secret(request, {"id": store.list_keys()[-1]["id"], "secret": secret})
+
+    def set_device_rules(request, f):
+        chosen = f.getlist("rule")
+        if f.get("preview") == "yes":
+            return settings_page(request, preview=chosen)
+        service.set_device_rules(chosen)
+        flash(request, t("Saved."))
+        return redirect("/settings#device-rules")
 
     def set_circle(request, f):
         old, new = f["circle"], f.get("name", "")
@@ -1075,6 +1121,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route(contact_url + "/merge/{other}", endpoint(merge), methods=["GET", "POST"]),
         Route(contact_url + "/distinct/{other}", endpoint(set_distinct), methods=["POST"]),
         Route(contact_url + "/conflicts/{number:int}", endpoint(settle), methods=["GET", "POST"]),
+        Route(contact_url + "/archive", endpoint(archive), methods=["POST"]),
         Route(contact_url + "/delete", endpoint(delete), methods=["POST"]),
         Route(contact_url + "/erase", endpoint(erase), methods=["POST"]),
         Route(contact_url + "/photo", endpoint(photo)),
@@ -1090,6 +1137,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/history/{number:int}/restore", endpoint(restore), methods=["POST"]),
         Route("/settings", endpoint(settings), methods=["GET", "POST"]),
         Route("/settings/circles", endpoint(set_circle), methods=["POST"]),
+        Route("/settings/devices", endpoint(set_device_rules), methods=["POST"]),
         Route("/settings/you", endpoint(set_me), methods=["POST"]),
         Route("/settings/map", endpoint(set_map_service), methods=["POST"]),
         Route("/settings/access/{number:int}/renew", endpoint(renew), methods=["POST"]),

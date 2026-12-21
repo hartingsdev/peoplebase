@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
 from . import changes as what_changed
-from . import conflicts, duplicates, merging, schema, vcard
+from . import conflicts, duplicates, merging, presence, schema, vcard
 from . import entries as entry_types
 from . import relationships as rel
 from .dates import format_date, parse_date
@@ -66,7 +66,7 @@ class ContactService:
     def _everyone(self) -> dict[str, dict]:
         """All contacts with their extras, plus ETag and vCard for internal use."""
         extras, cards, language = self.store.extras(), self.dav.cards(), current()
-        me = self.store.me()
+        me, rules = self.store.me(), self.store.device_rules()
         parsed = {
             (uid, etag, language): self._parsed.get((uid, etag, language)) or vcard.as_dict_safe(text, uid)
             for uid, (_, etag, text) in cards.items()
@@ -88,16 +88,30 @@ class ContactService:
                 "birthday": parsed[uid, etag, language]["birthday"] or extra["born"],
                 "entries": {kind: entry_types.ordered(kind, e) for kind, e in entries[uid].items()},
                 "me": uid == me,
+                "off_devices": presence.off_devices(
+                    lambda uid=uid, etag=etag: parsed[uid, etag, language], extra, rules
+                ),
                 "version": version,
                 "_etag": etag,
                 "_text": text,
             }
         return result
 
-    def contacts(self, search: str = "") -> list[dict]:
-        """Contacts by name. Every word of the search has to appear somewhere."""
+    def everyone(self) -> list[dict]:
+        """All contacts, also archived ones, which come last. For choosing and looking up."""
+        return sorted(
+            map(self._public, self._everyone().values()),
+            key=lambda k: (k["archived"], searchable(k["name"])),
+        )
+
+    def contacts(self, search: str = "", archived: bool = False) -> list[dict]:
+        """Contacts by name. Every word of the search has to appear somewhere.
+
+        Archived ones are only found by searching, after all others, or with `archived` alone."""
         matches = []
         for k in self._everyone().values():
+            if k["archived"] != archived and not (search and k["archived"]):
+                continue
             texts = (
                 *vcard.NAME_PARTS,
                 *vcard.SIMPLE,
@@ -126,7 +140,7 @@ class ContactService:
             words = searchable(search).split()
             if all(w in haystack or (w.isdigit() and w in numbers) for w in words):
                 matches.append(self._public(k))
-        return sorted(matches, key=lambda k: searchable(k["name"]))
+        return sorted(matches, key=lambda k: (k["archived"], searchable(k["name"])))
 
     def contact(self, uid: str) -> dict:
         everyone = self._everyone()
@@ -171,18 +185,21 @@ class ContactService:
             "conflicts": [_conflict_summary(c) for c in self.store.conflicts(uid)],
         }
 
-    def circles(self) -> list[tuple[str, int]]:
+    def circles(self, current_only: bool = False) -> list[tuple[str, int]]:
         """All circles with the number of their contacts, the common ones first.
 
         A common one is called whatever it is already called in use, in any language. Otherwise it
         would appear twice after switching the language."""
-        counts = Counter(name for k in self._everyone().values() for name in k["circles"])
+        everyone = self._everyone().values()
+        counts = Counter(name for k in everyone for name in k["circles"])
         common = [
             name
             for circle in COMMON_CIRCLES
             for name in ([n for n in in_all_languages(circle) if counts[n]] or [t(circle)])
         ]
         custom = sorted(counts.keys() - set(common), key=searchable)
+        if current_only:
+            counts = Counter(name for k in everyone if not k["archived"] for name in k["circles"])
         return [(name, counts[name]) for name in (*common, *custom)]
 
     def circle_suggestions(self) -> list[str]:
@@ -209,7 +226,7 @@ class ContactService:
         incomplete = [
             {**self._public(k), **since, "by": _actor_name(since["by"])}
             for uid, k in everyone.items()
-            if not (any(k[f] for f in COMPLETE_IF_ANY) or uid in connected or k["me"])
+            if not (any(k[f] for f in COMPLETE_IF_ANY) or uid in connected or k["me"] or k["archived"])
             for since in [created.get(uid, unknown)]
         ]
         return sorted(incomplete, key=lambda k: -k["number"])
@@ -221,6 +238,7 @@ class ContactService:
 
     def network(self) -> dict:
         everyone = self._everyone()
+        shown = self._in_network(everyone)
         edges = [
             {
                 "a": b["a"],
@@ -231,17 +249,31 @@ class ContactService:
                 "period": rel.period(b["since"], b["until"]),
                 "ended": _has_ended(b),
             }
-            for b in self._connected(everyone)
+            for b in self._connected(shown)
         ]
         connected = {uid for k in edges for uid in (k["a"], k["b"])} | {
             u for u in everyone if everyone[u]["me"]
         }
-        ordered = sorted(everyone.values(), key=lambda k: searchable(k["name"]))
+        ordered = sorted(shown.values(), key=lambda k: searchable(k["name"]))
         return {
             "people": [self._public(k) for k in ordered if k["uid"] in connected],
             "alone": [self._public(k) for k in ordered if k["uid"] not in connected],
             "edges": edges,
         }
+
+    def _in_network(self, everyone: dict) -> dict:
+        """Archived people stay only where they connect others."""
+        shown = dict(everyone)
+        while True:
+            neighbours = {uid: set() for uid in shown}
+            for b in self._connected(shown):
+                neighbours[b["a"]].add(b["b"])
+                neighbours[b["b"]].add(b["a"])
+            ends = [uid for uid, k in shown.items() if k["archived"] and len(neighbours[uid]) < 2]
+            if not ends:
+                return shown
+            for uid in ends:
+                del shown[uid]
 
     def photo(self, uid: str) -> bytes | None:
         card = self.dav.cards().get(uid)
@@ -251,7 +283,7 @@ class ContactService:
         today = today or _today()
         result = []
         for k in self._everyone().values():
-            if not vcard.has_day(k["birthday"]) or k["deceased"]:
+            if not vcard.has_day(k["birthday"]) or k["deceased"] or k["archived"]:
                 continue
             month, day = int(k["birthday"][-5:-3]), int(k["birthday"][-2:])
             when = _next_date(today, month, day)
@@ -273,7 +305,7 @@ class ContactService:
         """The time around today: what was, what is coming, who hasn't been around, this day in other years."""
         today = today or _today()
         with_me = self._everyone()
-        everyone = {uid: k for uid, k in with_me.items() if not k["me"]}
+        everyone = {uid: k for uid, k in with_me.items() if not (k["me"] or k["archived"])}
 
         def person(uid: str) -> dict:
             return {f: with_me[uid][f] for f in ("uid", "name", "first_name")}
@@ -332,6 +364,7 @@ class ContactService:
                     }
                 )
 
+        everyone = {uid: k for uid, k in everyone.items() if not k["archived"]}
         for uid, k in everyone.items():
             if k["deceased"] or k["me"]:
                 continue
@@ -415,9 +448,11 @@ class ContactService:
         text, extras = self._new_card(uid, fields, today)
         with self.dav.lock:
             self._check_met_through(uid, extras, {}, self.dav.cards())
-            self.dav.save(uid, text, None, actor)
+            stored = {**NO_EXTRAS, **extras}
+            self.dav.save(uid, text, None, actor, stored)
             try:
-                self.store.set_extras(uid, {**NO_EXTRAS, **extras}, actor)
+                self.store.set_extras(uid, stored, actor)
+                self.dav.refresh()
             except Exception:
                 self.dav.delete(uid, self.dav.cards()[uid][1], actor)
                 raise
@@ -447,8 +482,9 @@ class ContactService:
             if "birthday" in fields:
                 self._check_ages(uid, str(fields["birthday"] or "").strip(), everyone)
             if text != k["_text"]:
-                self.dav.save(uid, text, k["_etag"], actor)
+                self.dav.save(uid, text, k["_etag"], actor, extras)
             self.store.set_extras(uid, extras, actor)
+            self.dav.refresh()
             return self.contact(uid)
 
     def _changed(self, k: dict, fields: dict, today: date | None = None) -> tuple[str, dict]:
@@ -497,7 +533,9 @@ class ContactService:
             extras["death_date"] = ""
         if extras.get("gender", "") not in ("", "m", "f", "x"):
             raise InvalidInput(t("Gender: only m, f, x or nothing is allowed."))
-        for f in {"deceased", "skipped"} & extras.keys():
+        if extras.get("on_devices", "") not in presence.CHOICES:
+            raise InvalidInput(t("On your devices: only always, never or nothing is allowed."))
+        for f in {"deceased", "skipped", "no_birthday_event", "archived"} & extras.keys():
             extras[f] = bool(extras[f])
         return rest, extras
 
@@ -586,6 +624,35 @@ class ContactService:
         if not any(e["id"] == number and uid in entry_types.participants(e) for e in self.store.entries()):
             raise NotFound(t("That entry doesn’t exist."))
         self.store.remove_entry(number, actor)
+
+    def archive(self, uid: str, actor: str, archived: bool = True) -> None:
+        """Out of the lists and off the devices, with everything kept. `archived=False` brings it back."""
+        if archived and uid == self.store.me():
+            raise InvalidInput(t("You can’t archive yourself."))
+        self.update(uid, {"archived": archived}, None, actor)
+
+    # --- What goes to the devices ---
+
+    def set_device_rules(self, rules: Iterable[str]) -> None:
+        rules = self._checked_rules(rules)
+        with self.dav.lock:
+            self.store.set_device_rules(rules)
+            self.dav.refresh()
+
+    def on_device_count(self, rules: Iterable[str] | None = None) -> tuple[int, int]:
+        """How many contacts go to the devices with these rules, or the current ones, and how many there are."""
+        rules = self.store.device_rules() if rules is None else self._checked_rules(rules)
+        everyone = self._everyone().values()
+        there = sum(not presence.off_devices(lambda k=k: k, k, rules) for k in everyone)
+        return there, len(everyone)
+
+    @staticmethod
+    def _checked_rules(rules: Iterable[str]) -> tuple[str, ...]:
+        chosen = set(rules)
+        if not chosen <= presence.RULES.keys():
+            names = ", ".join(presence.RULES)
+            raise InvalidInput(t("Unknown rule. Choose from: {rules}.", rules=names))
+        return tuple(r for r in presence.RULES if r in chosen)
 
     def delete(self, uid: str, actor: str) -> None:
         """Extras and relationships stay, hidden, so that restoring brings back everything."""
@@ -717,6 +784,7 @@ class ContactService:
                     elif untouched:  # otherwise what it had might be nowhere
                         self.dav.delete(c.uid, etag, None)
                 self.store.finish(action["id"])
+                self.dav.refresh()
 
     def _undo(self, number: int, actor: str) -> int:
         self._finish()
@@ -905,6 +973,8 @@ class ContactService:
         """Says which contact is the owner. Only one can be."""
         if uid and uid not in self.dav.cards():
             raise NotFound(t("That contact doesn’t exist."))
+        if uid and self.store.extras().get(uid, NO_EXTRAS)["archived"]:
+            raise InvalidInput(t("This contact is archived. Bring it back first."))
         self.store.set_me(uid or "")
 
     # --- Map service ---
@@ -960,6 +1030,7 @@ class ContactService:
             uid = e["uid"]
             if e["kind"] == "extras":
                 self.store.set_extras(uid, {**NO_EXTRAS, **json.loads(e["before"])}, actor)
+                self.dav.refresh()
             elif e["kind"] == "entry":
                 if e["before"]:
                     self.store.set_entry(json.loads(e["before"]), actor)

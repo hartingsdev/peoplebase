@@ -155,6 +155,14 @@ def _sync_conflicts(db: sqlite3.Connection) -> None:
     db.execute("CREATE INDEX IF NOT EXISTS sync_conflict_uid ON sync_conflict (uid)")
 
 
+def _presence(db: sqlite3.Connection) -> None:
+    """Whether a contact goes to the devices and the birthday calendar, and whether it is archived."""
+    yes_or_no = "INTEGER NOT NULL DEFAULT 0"
+    add_columns(
+        db, "extras", on_devices="TEXT NOT NULL DEFAULT ''", no_birthday_event=yes_or_no, archived=yes_or_no
+    )
+
+
 STEPS = (
     _baseline,
     _photos_once,
@@ -163,6 +171,7 @@ STEPS = (
     _partial_birthdays,
     _actions,
     _sync_conflicts,
+    _presence,
 )
 
 

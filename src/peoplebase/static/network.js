@@ -133,7 +133,7 @@ function buildNodes() {
   const earlier = new Map(nodes.map((k) => [k.slug, k.now]));
   nodes = data.nodes.map((k, i) => {
     const caption = el("g", { class: "caption" }, el("text", { class: "name" }), el("text", { class: "role" }));
-    const e = el("a", { href: k.path, class: `node ${k.color}${k.me ? " me" : ""}`, tabindex: -1, draggable: "false" },
+    const e = el("a", { href: k.path, class: `node ${k.color}${k.me ? " me" : ""}${k.archived ? " archived" : ""}`, tabindex: -1, draggable: "false" },
       el("title"), el("circle", { r: R + 12, class: "hit-area" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "disc" }),
       el("text", { class: "initials", y: 1 }, k.initials));
     if (k.photo) e.append(el("image", { href: `${k.path}/photo`, x: -R, y: -R, width: 2 * R, height: 2 * R, preserveAspectRatio: "xMidYMid slice" }));

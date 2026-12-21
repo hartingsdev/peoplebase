@@ -140,6 +140,16 @@
   </div>
 </section>
 
+<section aria-labelledby="device-rules">
+  <div><h2 id="device-rules">{{ t("What goes to your devices") }}</h2>
+    <p>{{ t("Without a rule every contact does. With rules, one that fits is enough. What you choose for a single contact wins. Nothing is deleted here.") }}</p></div>
+  <form class="card padded" method="post" action="/settings/devices">
+    {% for rule, name in rules %}<label class="check"><input type="checkbox" name="rule" value="{{ rule }}"{% if rule in chosen_rules %} checked{% endif %}> {{ name }}</label>{% endfor %}
+    <p role="status">{% if preview %}{{ t("With these rules, {n} of {all} contacts would go to your devices.", n=counts[0], all=counts[1]) }}{% else %}{{ t("{n} of {all} contacts go to your devices.", n=counts[0], all=counts[1]) }}{% endif %}</p>
+    <p class="choice"><button class="secondary" name="preview" value="yes">{{ t("Show how many") }}</button> <button class="button">{{ t("Save") }}</button></p>
+  </form>
+</section>
+
 <section aria-labelledby="agents">
   <div><h2 id="agents">{{ t("Connect an AI agent") }}</h2>
     <p>{{ t("An agent such as Claude can look things up for you and maintain your contacts.") }}</p></div>

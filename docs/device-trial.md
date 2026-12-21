@@ -23,3 +23,9 @@ On Android: DAVx5 needs the permission for the local network when the server is 
 | 15 | Enter a website and Signal in the browser, then change something else on the contact in eM Client | Both contact methods are still there | | |
 | 16 | In DAVx5, set the group method to "Groups are per-contact categories" before the first sync, then edit a contact with circles on the phone | The circles are still there | | passed, 20 Dec 2026 |
 | 17 | Change only the number of a contact with everything filled in on the phone, then look at it in eM Client | Only what DAVx5 can't keep is gone: `SORT-STRING`, unusual number types like the one of the assistant, a second line of job or nickname | | |
+| 18 | Choose "Never" for a contact in the browser, then "As the settings say" again | It disappears, then it is back with everything, only once | | |
+| 19 | Archive a contact with a birthday, then bring it back | Contact and birthday disappear and return | | |
+| 20 | Switch a contact to "Not in the birthday calendar" | The birthday disappears, the contact stays | | |
+| 21 | In the settings choose "Has a phone number", later remove the rule | Contacts without a number disappear and return, no duplicates | | |
+| 22 | With that rule, create a contact without a number on the phone | It stays on the phone | | |
+| 23 | With the device offline, change a contact, hide it in the browser, then sync | The device drops it, the browser offers the change as a conflict | | |

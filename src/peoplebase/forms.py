@@ -24,6 +24,7 @@ TEXT_FIELDS = (
     "food",
     "note",
     "gender",
+    "on_devices",
 )
 DATE_FIELDS = ("met_on", "death_date")
 MULTILINE = {"how_met", "food", "note", "street"}
@@ -51,6 +52,7 @@ def from_contact(k: dict) -> dict:
         "year": year.strip("-"),
         "estimated": k["birthday"].startswith("~"),
         "deceased": k["deceased"],
+        "no_birthday_event": k["no_birthday_event"],
         "phones": k["phones"],
         "emails": k["emails"],
         "addresses": k["addresses"],
@@ -64,7 +66,12 @@ def _is_work_url(method: dict) -> bool:
 
 
 EMPTY = from_contact(
-    {**dict.fromkeys((*TEXT_FIELDS, *DATE_FIELDS), ""), "birthday": "", "deceased": False}
+    {
+        **dict.fromkeys((*TEXT_FIELDS, *DATE_FIELDS), ""),
+        "birthday": "",
+        "deceased": False,
+        "no_birthday_event": False,
+    }
     | {"phones": [], "emails": [], "addresses": [], "circles": [], "contact_methods": []}
 )
 
@@ -87,6 +94,7 @@ def from_form(f) -> dict:
             for x in (*TEXT_FIELDS, *DATE_FIELDS, *WORK_URL, "day", "month", "year")
         },
         "estimated": f.get("estimated") == "yes",
+        "no_birthday_event": f.get("no_birthday_event") == "yes",
         # The form only shows the date of death if this is ticked.
         **({"deceased": True} if f.get("deceased") == "yes" else {"deceased": False, "death_date": ""}),
         "phones": rows("phone", ("value", "label")),

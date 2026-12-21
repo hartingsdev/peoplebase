@@ -33,6 +33,7 @@ Peoplebase is a small contact manager you host yourself. It works in the browser
 | 🎂 **Birthdays** | A calendar on your devices, also without a year or on 29 February. Anniversaries show up too. |
 | 📅 **Moments** | What you did together: met up, called or wrote, with date, place and everyone who was there. |
 | 📱 **On your devices** | Two-way sync, tried with DAVx5 on Android and with eM Client. |
+| 🗂️ **Not everyone everywhere** | Keep people off the devices or the birthday calendar, one by one or by rules, and archive those who are history. |
 | 🤖 **An AI can help** | Ask Claude or another AI who has a birthday soon, or let it enter what you tell it. |
 | ↩️ **Nothing gets lost** | Every change is in the history and can be undone. Duplicates are found and can be merged. |
 | 🔒 **Yours** | Runs on your server, no tracking, no ads. Export everything in an open format. |

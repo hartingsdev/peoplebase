@@ -51,6 +51,9 @@ NO_EXTRAS = {
     "deceased": False,
     "death_date": "",
     "skipped": False,
+    "on_devices": "",  # "", "always" or "never", see presence.py
+    "no_birthday_event": False,
+    "archived": False,
 }
 
 
@@ -126,6 +129,14 @@ class Store:
 
     def set_me(self, uid: str) -> None:
         self._set("me", uid)
+
+    # --- Which contacts go to the devices ---
+
+    def device_rules(self) -> tuple[str, ...]:
+        return tuple(self._setting("device_rules").split())
+
+    def set_device_rules(self, rules: tuple[str, ...]) -> None:
+        self._set("device_rules", " ".join(rules))
 
     # --- Keys ---
 

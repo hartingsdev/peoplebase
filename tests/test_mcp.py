@@ -188,6 +188,7 @@ def test_tools_are_marked_as_reading_or_changing(server, key):
         "contacts_to_complete",
         "overview",
         "find_duplicates",
+        "get_device_rules",
     }
 
 

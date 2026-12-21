@@ -29,7 +29,7 @@
   <section class="network-list" id="network-list" aria-label="{{ t("The network as a list") }}">
     <ul>
       {% for p, others in items %}
-      <li><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p, "s") }}<strong>{{ p.name }}</strong></a>
+      <li{% if p.archived %} class="archived"{% endif %}><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p, "s") }}<strong>{{ p.name }}</strong></a>
         <ul>{% for role, a in others %}<li><span>{{ role }}</span> {{ a.name }}</li>{% endfor %}</ul></li>
       {% endfor %}
     </ul>

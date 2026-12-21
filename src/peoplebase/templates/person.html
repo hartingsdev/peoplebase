@@ -18,6 +18,7 @@
           <button class="secondary">{{ t("Upload") }}</button>
         </form>
         {% if k.photo %}<form method="post" action="{{ path }}/photo"><button class="row" name="remove" value="yes">{{ t("Remove photo") }}</button></form>{% endif %}
+        {% if not k.me and not k.archived %}<form method="post" action="{{ path }}/archive"><button class="row" name="archived" value="yes">{{ t("Archive") }}</button></form>{% endif %}
         <form method="post" action="/settings/you"><button class="row" name="uid" value="{{ "" if k.me else k.uid }}">{{ t("This isn’t me") if k.me else t("This is me") }}</button></form>
         <details class="delete">
           <summary class="row destructive">{{ t("Delete contact") }}</summary>
@@ -31,6 +32,14 @@
   </div>
   {{ success(notice) }}
   {% if k.conflicts %}<p class="conflict-alert">{{ ic("warn") }}<span>{{ t("A device sent a different version of this contact.") }}</span> <a href="{{ path }}/conflicts/{{ k.conflicts[0].number }}">{{ t("Choose what to keep") }}</a></p>{% endif %}
+  {% if k.archived %}
+  <form class="maybe-same" method="post" action="{{ path }}/archive">{{ ic("archive") }}<span>{{ t("Archived: not in your lists and not on your devices.") }}</span> <button class="secondary" name="archived" value="no">{{ t("Bring back") }}</button></form>
+  {% elif k.off_devices == "never" %}
+  <p class="maybe-same">{{ ic("phone") }}<span>{{ t("Not on your devices: you chose that for this contact.") }}</span> <a href="{{ path }}/edit#devices">{{ t("Change") }}</a></p>
+  {% elif k.off_devices == "rules" %}
+  <p class="maybe-same">{{ ic("phone") }}<span>{{ t("Not on your devices: no rule fits.") }}</span> <a href="/settings#device-rules">{{ t("Rules") }}</a></p>
+  {% endif %}
+  {% if k.no_birthday_event and not k.archived %}<p class="maybe-same">{{ ic("cake") }}<span>{{ t("Not in the birthday calendar") }}</span> <a href="{{ path }}/edit#devices">{{ t("Change") }}</a></p>{% endif %}
   {% for p in similar %}
   <p class="maybe-same">{{ ic("people") }}<span>{{ t("Maybe the same as {name}: {reasons}", name=p.name, reasons=p.reasons|join(", ")) }}</span> <a href="{{ path }}/merge/{{ p.uid|slug }}">{{ t("Compare") }}</a></p>
   {% endfor %}

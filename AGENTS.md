@@ -26,6 +26,7 @@ The tests in the browser need `uv run playwright install chromium` once.
 | `src/peoplebase/service.py` | All actions. Web, MCP and export use the same ones. |
 | `src/peoplebase/vcard.py` | Reads and changes vCards without touching unknown fields |
 | `src/peoplebase/dav.py` | Sync with the devices: embedded Radicale behind it, app passwords, history, the birthday calendar |
+| `src/peoplebase/presence.py` | Who goes to the devices and into the birthday calendar |
 | `src/peoplebase/store.py`, `schema.py` | What the app itself stores in SQLite, and the numbered steps of the database |
 | `src/peoplebase/photo_archive.py`, `photos.py` | Every photo in the history only once; shrinking uploaded photos |
 | `src/peoplebase/changes.py` | What a line in the history changed, field by field |
