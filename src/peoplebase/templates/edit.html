@@ -132,6 +132,7 @@
     <label class="check estimate"><input type="checkbox" name="estimated" value="yes"{% if e.estimated %} checked{% endif %}> {{ t("The year is only an estimate") }}</label>
     <label class="check" id="deceased"><input type="checkbox" name="deceased" value="yes"{% if e.deceased %} checked{% endif %}> {{ t("Deceased") }}</label>
     <label class="death">{{ t("Date of death, if known") }} <input name="death_date" value="{{ e.death_date }}" placeholder="{{ t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
+    <label class="check death-yearly"><input type="checkbox" name="death_yearly" value="yes"{% if e.death_yearly %} checked{% endif %}> {{ t("Remember this day every year") }}</label>
   </fieldset>
 
   <fieldset id="address">

@@ -41,6 +41,13 @@ RelationshipKind = Literal[tuple(KINDS)]
 
 
 PartialDate = Annotated[str, Field(description="As precise as known: YYYY, YYYY-MM or YYYY-MM-DD")]
+EntryDate = Annotated[
+    str,
+    Field(
+        description="As precise as known: YYYY, YYYY-MM or YYYY-MM-DD. An event with `yearly` needs day and"
+        " month: YYYY-MM-DD, or --MM-DD if the year isn't known. For promise: when it is due"
+    ),
+]
 EntryKind = Literal[tuple(ENTRY_KINDS)]
 
 
@@ -69,7 +76,11 @@ class EntryDetails(TypedDict, total=False):
         ),
     ]
     text: str
-    date: Annotated[str, Field(description="YYYY, YYYY-MM or YYYY-MM-DD. For promise: when it is due")]
+    date: EntryDate
+    yearly: Annotated[
+        bool,
+        Field(description="Only for event: it comes round every year, like a wedding. Then in the calendar"),
+    ]
     place: Annotated[str, Field(description="Only for moment: where it was, e.g. Lake Rursee")]
     value: Annotated[
         str,
@@ -80,7 +91,7 @@ class EntryDetails(TypedDict, total=False):
     ]
     people: Annotated[
         list[str],
-        Field(description="Only for moment: uids of the others who were there, without `uid` itself"),
+        Field(description="Only for moment and event: uids of the others in it, without `uid` itself"),
     ]
     done: Annotated[bool, Field(description="Only for gift: already given. For promise: kept, ticked off")]
 
@@ -128,6 +139,12 @@ class ContactFields(TypedDict, total=False):
     ]
     deceased: Annotated[bool, Field(description="Has died")]
     death_date: Annotated[str, Field(description="Date of death: YYYY, YYYY-MM or YYYY-MM-DD")]
+    death_yearly: Annotated[
+        bool,
+        Field(
+            description="Shows the day of death in the calendar every year. Only if asked to, needs the full date"
+        ),
+    ]
 
 
 def create_mcp_server(
@@ -203,11 +220,20 @@ def create_mcp_server(
 
     @tool()
     def overview() -> dict[str, Any]:
-        """The time around today: the latest moments with everyone, birthdays and round anniversaries that are
-        coming, who they haven't shared a moment with for three months, moments on this day in earlier years, and
-        open promises."""
+        """The time around today: the latest moments with everyone, birthdays, round anniversaries and yearly
+        events that are coming, who they haven't shared a moment with for three months, moments on this day in
+        earlier years, open promises, and how many days before a date the calendar reminds them."""
         home = service().home()
-        return {name: value for name, value in home.items() if name != "moments"}
+        shown = {name: value for name, value in home.items() if name != "moments"}
+        return {**shown, "reminders": list(account().store.reminders)}
+
+    @tool(writes=True)
+    def set_reminders(days_before: list[int]) -> str:
+        """When the calendar on their devices announces birthdays: any of 0 (on the day), 1, 3, 7 and 14 days
+        before. An empty list switches reminders off. Replaces the whole choice, `overview` shows the current
+        one."""
+        service().set_reminders(days_before)
+        return t("Saved.")
 
     @tool()
     def open_promises() -> list[dict[str, Any]]:
@@ -346,16 +372,18 @@ def create_mcp_server(
         version: str | None = None,
     ) -> dict[str, Any]:
         """Adds a moment (something they did together, a call, a message), fact, interest, promise the owner
-        made to the person, dated note, life event, gift idea, pet or link to a person. An interest is written the way it is already in use
-        elsewhere, and nobody has one twice. A moment with several people is one entry: pass the others in `people`, then
-        it shows up for all of them. With entry_id and version (both listed under `entries` in get_contact)
+        made to the person, dated note, life event, gift idea, pet or link to a person. An interest is written
+        the way it is already in use elsewhere, and nobody has one twice. A moment or event with several people,
+        like a wedding, is one entry: pass the others in `people`, then it shows up for all of them. An event
+        with `yearly` is in their calendar and among what is coming. With entry_id and version (both listed
+        under `entries` in get_contact)
         it replaces an existing entry as a whole."""
         service().set_entry(uid, kind, dict(details), actor(), entry_id, version)
         return service().contact(uid)
 
     @tool(writes=True, destructive=True)
     def remove_entry(uid: str, entry_id: int) -> str:
-        """Removes an entry, a moment for everyone in it. This can be undone from the history."""
+        """Removes an entry, a moment or event for everyone in it. This can be undone from the history."""
         service().remove_entry(uid, entry_id, actor())
         return t("The entry has been removed.")
 

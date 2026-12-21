@@ -3,7 +3,7 @@
 {% set path = "/contacts/" ~ (k.uid|slug) %}
 {% set short_name = k.first_name or k.name %}
 {% macro add_here(kind, a) %}
-<details name="add"><summary>{{ ic("plus") }}{{ t(a.name)|capitalized }}</summary>{% call window(t(a.name)|capitalized) %}{{ entry_form(path, kind, a) }}{% endcall %}</details>
+<details name="add"><summary>{{ ic("plus") }}{{ t(a.name)|capitalized }}</summary>{% call window(t(a.name)|capitalized) %}{{ entry_form(path, kind, a, companions=companions) }}{% endcall %}</details>
 {% endmacro %}
 <article class="person" id="person" data-path="{{ path }}" data-version="{{ k.version }}" aria-label="{{ k.name }}">
   <div class="toolbar">
@@ -163,7 +163,7 @@
     <section class="listed">
       <h2>{{ t(a.plural) }}</h2>
       {{ add_here(kind, a) }}
-      <ul class="entries">{% for e in k.entries[kind] %}{{ entry_row(path, kind, a, e) }}{% endfor %}</ul>
+      <ul class="entries">{% for e in k.entries[kind] %}{{ entry_row(path, kind, a, e, companions) }}{% endfor %}</ul>
     </section>
     {% endfor %}
   </div>
@@ -174,7 +174,7 @@
   <section class="add">
     <h2>{{ t("Add") }}</h2>
     {% for kind in missing %}{% set a = entry_kinds[kind] %}
-    <details name="add"><summary>{{ ic(a.icon) }}{{ t(a.name)|capitalized }}</summary><div class="field-box">{{ entry_form(path, kind, a) }}</div></details>
+    <details name="add"><summary>{{ ic(a.icon) }}{{ t(a.name)|capitalized }}</summary><div class="field-box">{{ entry_form(path, kind, a, companions=companions) }}</div></details>
     {% endfor %}
   </section>
   {% endif %}
