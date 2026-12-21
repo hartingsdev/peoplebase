@@ -804,3 +804,79 @@ def test_what_is_hidden_stays_hidden_after_a_new_relationship(browser, service, 
     browser.locator("#network-all").click()
     expect(chip(browser, "Work")).to_have_attribute("aria-pressed", "false")
     expect(browser.locator("#network .background .line.g3")).to_have_count(0)
+
+
+# --- Until the drawing is there ---
+
+
+def loading(page):
+    return page.locator("#network-loading")
+
+
+def hold_back(page, pattern="**/static/network.js"):
+    """Keeps a script waiting. Returns a list that gets the held request, `resume()` lets it go."""
+    held = []
+    page.route(pattern, held.append)
+    return held
+
+
+@pytest.mark.parametrize("query", ["", "?person={Emil}", "?person={Emil}&with={Tom}"])
+def test_a_spinner_is_there_until_the_drawing_is(browser, family, query):  # noqa: F811
+    held = hold_back(browser)
+    browser.goto("/network" + query.format(**family), wait_until="commit")
+    expect(loading(browser)).to_be_visible()
+    expect(loading(browser)).to_contain_text("Drawing the network")
+    expect(loading(browser)).to_have_attribute("role", "status")
+    expect(browser.locator("#network-filter")).to_be_hidden()  # nothing to operate yet
+    # Turned by CSS, so it goes on while the layout keeps the browser busy.
+    assert loading(browser).locator(".spinner").evaluate(
+        "e => e.getAnimations().map(a => Object.keys(a.effect.getKeyframes()[0]).includes('transform'))"
+    ) == [True]
+    held[0].continue_()
+    wait_until_still(browser)
+    expect(loading(browser)).to_be_hidden()
+
+
+def test_the_browser_can_paint_the_spinner_before_the_layout_starts(browser, family):  # noqa: F811
+    # DOMContentLoaded comes right after the module has run up to its first pause.
+    browser.add_init_script(
+        "addEventListener('DOMContentLoaded', () => "
+        "(window.drawnTooEarly = document.querySelectorAll('#network .node').length))"
+    )
+    browser.goto("/network")
+    wait_until_still(browser)
+    assert browser.evaluate("window.drawnTooEarly") == 0
+
+
+def test_with_reduced_motion_the_spinner_stands_still(browser, family):  # noqa: F811
+    browser.emulate_media(reduced_motion="reduce")
+    held = hold_back(browser)
+    browser.goto("/network", wait_until="commit")
+    expect(loading(browser)).to_contain_text("Drawing the network")
+    assert loading(browser).locator(".spinner").evaluate("e => e.getAnimations().length") == 0
+    held[0].continue_()
+    wait_until_still(browser)
+
+
+@pytest.mark.parametrize(
+    "script, body",
+    [("network.js", None), ("network-layout.js", None), ("network-lines.js", "export nonsense(")],
+)
+def test_a_failed_script_gives_the_list_instead_of_an_endless_spinner(browser, family, script, body):  # noqa: F811
+    browser.allowed_errors = ("Failed to load resource", "SyntaxError", "Unexpected")
+    browser.route(
+        f"**/static/{script}",
+        lambda route: (
+            route.abort() if body is None else route.fulfill(body=body, content_type="text/javascript")
+        ),
+    )
+    browser.goto("/network")
+    expect(browser.get_by_text("The network couldn’t be drawn.")).to_be_visible()
+    expect(browser.locator("#network-list")).to_be_visible()
+    expect(loading(browser)).to_be_hidden()
+
+
+def test_with_nothing_to_draw_there_is_no_spinner(browser, service):  # noqa: F811
+    browser.goto("/network")
+    expect(browser.locator(".empty-state")).to_be_visible()
+    expect(loading(browser)).to_have_count(0)

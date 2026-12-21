@@ -487,6 +487,7 @@ function moveFocus() {
   else if (kind === "all") canvas.querySelector('.node[tabindex="0"]')?.focus({ preventScroll: true });
 }
 function back() {
+  if (!layout) return; // still loading
   if (state.kind === "all") return setFilter(null);
   const previous = state.i;
   if (state.kind !== "person") return go({ kind: "person", i: previous });
@@ -665,7 +666,7 @@ $("form", pairCard).elements.kind.addEventListener("change", showInverse);
 // Change relationships, here and in the person view, without leaving the network.
 panel.addEventListener("submit", async (e) => {
   const form = e.target.closest('form[action*="/relationships"], form[action$="/no-relationship"]');
-  if (!form) return;
+  if (!form || !layout) return;
   e.preventDefault();
   const i = state.i, button = $("button:not([type=button])", form);
   $(".error", form)?.remove();
@@ -773,7 +774,7 @@ canvas.addEventListener("keydown", (e) => {
   if (dx || dy) moveTo({ ...view, x: view.x + dx, y: view.y + dy });
 });
 document.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!layout || e.defaultPrevented || e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
   const alone = $("#network-alone[open]");
   if (e.key === "Escape" && alone) {
     alone.open = false;
@@ -791,6 +792,20 @@ $("#as-list").addEventListener("click", () => showList(!stage.classList.contains
 
 // --- Start ---
 
+data = JSON.parse($("#network-data").textContent);
+plus.lastChild.firstChild.textContent = data.texts.connect;
+plus.setAttribute("aria-label", data.texts.connect);
+// The layout keeps the browser busy for a while, the spinner has to be on the screen before.
+await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+layOut();
+buildNodes();
+drawBackground();
+const otherIndex = data.nodes.findIndex((k) => k.slug === new URLSearchParams(location.search).get("with"));
+const initial = data.selected === null ? { kind: "all" } : otherIndex >= 0 && otherIndex !== data.selected ? { kind: "pair", i: data.selected, j: otherIndex } : { kind: "person", i: data.selected };
+go(initial, { instant: true, pushHistory: false });
+stage.classList.add("ready");
+document.fonts?.ready.then(() => updateLabels(true));
+
 let previousWidth = innerWidth;
 addEventListener("resize", () => {
   // The on-screen keyboard only changes the height. Nothing should jump then.
@@ -803,15 +818,3 @@ narrow.addEventListener("change", () => {
   drawBackground();
   render(true);
 });
-
-data = JSON.parse($("#network-data").textContent);
-stage.classList.add("ready");
-plus.lastChild.firstChild.textContent = data.texts.connect;
-plus.setAttribute("aria-label", data.texts.connect);
-layOut();
-buildNodes();
-drawBackground();
-const otherIndex = data.nodes.findIndex((k) => k.slug === new URLSearchParams(location.search).get("with"));
-const initial = data.selected === null ? { kind: "all" } : otherIndex >= 0 && otherIndex !== data.selected ? { kind: "pair", i: data.selected, j: otherIndex } : { kind: "person", i: data.selected };
-go(initial, { instant: true, pushHistory: false });
-document.fonts?.ready.then(() => updateLabels(true));

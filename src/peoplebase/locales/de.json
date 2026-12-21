@@ -1121,5 +1121,7 @@
   "{field}: the address has to start with https:// or http:// and have no spaces.": "{field}: Die Adresse muss mit https:// oder http:// beginnen und darf keine Leerzeichen enthalten.",
   "What it is called": "Wie sie heißt",
   "Lines to me": "Linien zu mir",
-  "Ended": "Beendete"
+  "Ended": "Beendete",
+  "Drawing the network…": "Das Netz wird gezeichnet …",
+  "The network couldn’t be drawn. Here it is as a list.": "Das Netz konnte nicht gezeichnet werden. Hier ist es als Liste."
 }

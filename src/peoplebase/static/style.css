@@ -791,6 +791,19 @@ form.maybe-same .secondary { flex: none; }
 .network-pair .inverse { color: var(--accent); } .network-pair .inverse:empty { display: none; }
 .network-pair .error { color: var(--danger); }
 
+/* Until network.js has drawn. The spinner only turns, which goes on while the script is busy. */
+.network-loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--text-2); pointer-events: none; }
+.with-person .network-loading { right: 408px; }
+.spinner { width: 44px; height: 44px; border: 4px solid #ffffff26; border-top-color: var(--accent); border-radius: 50%; animation: turn .9s linear infinite; }
+@keyframes turn { from { transform: rotate(0); } to { transform: rotate(1turn); } }
+.network-stage:not(.ready) :is(.network-header, .network-footer) { visibility: hidden; }
+.network-stage:is(.ready, .failed) .network-loading { display: none; }
+.network-failed { display: none; }
+.network-stage.failed { overflow: auto; }
+.network-stage.failed :is(#network, .network-header, .network-footer) { display: none; }
+.network-stage.failed :is(.network-list, .network-failed) { display: block; }
+@media (max-width: 900px) { .with-person .network-loading { right: 0; bottom: 40%; } }
+@media (scripting: none) { .network-loading { display: none; } }
 .network-list { display: none; }
 /* The drawing has its place from the first moment on, so the list doesn't flash up while network.js loads. Without JavaScript the list is all there is. */
 @media (scripting: none) { .network-stage { overflow: auto; } .network-stage :is(#network, .network-header, .network-footer) { display: none; } .network-stage .network-list { display: block; } }

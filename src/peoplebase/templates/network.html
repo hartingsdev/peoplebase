@@ -2,7 +2,7 @@
 {% from "macros.html" import ic, avatar, period_fields, label_field %}
 {% block title %}{{ t("Network") }} · Peoplebase{% endblock %}
 {% block body_class %}network-page{% if k %} with-person{% endif %}{% endblock %}
-{% block scripts %}{% if network.nodes %}<script src="/static/network.js" type="module"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if network.nodes %}<script src="/static/network-loading.js"></script><script src="/static/network.js" type="module"></script>{% endif %}{% endblock %}
 {% block content %}
 <div class="network-stage" id="stage">
   <h1 class="visually-hidden">{{ t("Network") }}</h1>
@@ -10,6 +10,8 @@
   <svg id="network" role="group" aria-label="{{ t("Who is connected to whom. Use the arrow keys to move from person to person and Enter to open one.") }}"></svg>
   <script type="application/json" id="network-data">{{ network|tojson }}</script>
   <p class="visually-hidden" id="network-status" role="status"></p>
+  <div class="network-loading" id="network-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>{{ t("Drawing the network…") }}</p></div>
+  <p class="network-failed empty-state" role="alert">{{ t("The network couldn’t be drawn. Here it is as a list.") }}</p>
   <noscript><p class="empty-state">{{ t("The drawn network needs JavaScript. Here it is as a list.") }}</p></noscript>
 
   <div class="network-header">
