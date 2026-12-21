@@ -802,7 +802,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
   main { overflow: visible; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .sidebar { position: fixed; z-index: 20; inset: auto 0 0; flex-direction: row; gap: 0; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--sidebar) 92%, transparent); backdrop-filter: blur(16px); }
   .sidebar .menu-head, .sidebar .more-nav { display: none; }
-  .sidebar .primary-nav, .sidebar .bottom { display: flex; flex: 3 0 0; gap: 0; min-width: 0; margin: 0; }
+  .sidebar .primary-nav, .sidebar .bottom { display: flex; flex: 4 0 0; gap: 0; min-width: 0; margin: 0; }
   .sidebar .bottom { flex: 2 0 0; }
   .nav-item { position: relative; flex: 1 0 0; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 52px; padding: 4px 0; font-size: clamp(9.5px, 2.75vw, 11px); }
   .nav-item b:not(.new) { display: none; }
@@ -903,3 +903,49 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 }
 /* Rows of the same kind: the captions above the first one are enough to see, each row keeps them for screen readers. */
 [id^=rows-] > [data-row] ~ [data-row] .caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The calendar */
+.calendar { max-width: 1012px; margin: 0 auto; padding: 0 16px 24px; }
+.calendar header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 22px 0 18px; }
+.calendar h1 { font-size: 27px; font-weight: 660; letter-spacing: -.02em; }
+.calendar header nav { display: flex; gap: 6px; margin-left: auto; }
+.calendar header nav a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; text-decoration: none; }
+.calendar .ic { width: 18px; height: 18px; }
+.calendar .next .ic { transform: scaleX(-1); }
+.calendar header .add-link { flex-basis: 100%; }
+.calendar ol, .calendar ul { margin: 0; padding: 0; list-style: none; }
+.month > li { min-width: 0; }
+.weekdays, .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.weekdays span { padding: 0 8px 6px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.month { border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.month > li { min-height: 98px; margin-top: -1px; padding: 6px; border: solid var(--line); border-width: 1px 1px 1px 0; }
+.month > .from-1 { grid-column-start: 2; } .month > .from-2 { grid-column-start: 3; } .month > .from-3 { grid-column-start: 4; }
+.month > .from-4 { grid-column-start: 5; } .month > .from-5 { grid-column-start: 6; } .month > .from-6 { grid-column-start: 7; }
+.month > .today { background: var(--accent-fill); }
+.month time { display: block; color: var(--text-2); font-size: 12px; }
+.month time b { font-weight: 550; }
+.month time span { display: none; }
+.month .today time { color: var(--accent); }
+.month .today time b { font-weight: 700; }
+.month ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 4px; }
+.month a { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 28px; border-radius: 8px; text-decoration: none; }
+.month a:hover { background: var(--hover); }
+.month .avatar { flex: none; width: 24px; height: 24px; font-size: 10px; }
+.month a > span:not(.avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.month small { flex: none; color: var(--text-2); }
+.calendar .nothing { padding: 16px 0; color: var(--text-2); }
+
+/* Seven columns are too narrow for names: the days with somebody, one below the other */
+@media (max-width: 700px) {
+  .weekdays, .month > .free { display: none; }
+  .month { display: block; border: 0; }
+  .month > li { display: flex; gap: 16px; min-height: 0; margin: 0; padding: 9px 10px; border-width: 0 0 1px; }
+  .month > .today { border-radius: 10px; }
+  .month time { flex: none; width: 34px; line-height: 1.3; }
+  .month time b { display: block; color: var(--text); font-size: 18px; }
+  .month time span { display: block; }
+  .month ul { flex: 1; min-width: 0; margin: 0; align-content: start; }
+  .month a { min-height: 44px; gap: 10px; }
+  .month .avatar { width: 34px; height: 34px; font-size: 12px; }
+  .month a > span:not(.avatar) { font-size: 15px; }
+}

@@ -87,6 +87,12 @@ def test_promises_of_somebody_else_stay_theirs(me, ben, service):
     assert service.promises()
 
 
+def test_the_calendar_shows_only_the_own_birthdays(me, ben, service):
+    service.create({"first_name": "Anna", "birthday": "1990-05-06"}, "Test")
+    assert "Anna" in me.get("/calendar", params={"month": "2030-05"}).text
+    assert "Anna" not in ben.get("/calendar", params={"month": "2030-05"}).text
+
+
 def test_the_session_of_one_account_does_not_open_another(me, ben, accounts):
     secret = accounts.known("ben").store.start_session("ben", timedelta(days=1))
     assert accounts.known("the-owner").store.session_subject(secret) is None

@@ -328,6 +328,22 @@ class ContactService:
                 )
         return sorted(result, key=lambda g: (g["in_days"], searchable(g["name"])))
 
+    def birthdays_in(self, year: int, month: int, with_deceased: bool = False) -> list[dict]:
+        """The birthdays of one month, past or future, in the order of their days."""
+        first, result = date(year, month, 1), []
+        for k in self._everyone().values():
+            birthday = k["birthday"]
+            if not vcard.has_day(birthday) or (k["deceased"] and not with_deceased):
+                continue
+            when = _next_date(first, int(birthday[-5:-3]), int(birthday[-2:]))
+            born = None if birthday.startswith("--") else int(birthday[:4])
+            if (when.year, when.month) != (year, month) or (born and year < born):
+                continue
+            # Nobody turns an age any more who has died, and the day of the birth is none yet.
+            turns = None if born is None or k["deceased"] else year - born or None
+            result.append({**self._public(k), "date": when.isoformat(), "turns": turns})
+        return sorted(result, key=lambda g: (g["date"], searchable(g["name"])))
+
     def home(self, today: date | None = None) -> dict:
         """The time around today: what was, what is coming, who hasn't been around, this day in other years,
         and what is still promised."""

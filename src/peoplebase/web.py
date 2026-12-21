@@ -441,6 +441,18 @@ def own_path(wanted: str, otherwise: str) -> str:
     return wanted if wanted.startswith("/") and not wanted.startswith(("//", "/\\")) else otherwise
 
 
+# The calendar pages through these years. Anything else shows the current month.
+CALENDAR_YEARS = range(1900, 2201)
+
+
+def shown_month(wanted: str, today: date) -> date:
+    """The first day of the month in the address, `2030-05`."""
+    match = re.fullmatch(r"(\d{4})-(0[1-9]|1[0-2])", wanted)
+    if match and int(match[1]) in CALENDAR_YEARS:
+        return date(int(match[1]), int(match[2]), 1)
+    return today.replace(day=1)
+
+
 def redirect(path: str) -> RedirectResponse:
     return RedirectResponse(path, 303)
 
@@ -619,6 +631,36 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             return home_page(request, 400, entered, str(error))
         flash(request, t("Moment added."))
         return redirect("/")
+
+    def calendar(request, _):
+        today = datetime.now(TIMEZONE).date()
+        first = shown_month(request.query_params.get("month", ""), today)
+        deceased = request.query_params.get("deceased") == "1"
+        born = {}
+        for k in service.birthdays_in(first.year, first.month, deceased):
+            born.setdefault(k["date"], []).append(k)
+        after = (first + timedelta(days=31)).replace(day=1)
+        days = [first + timedelta(days=n) for n in range((after - first).days)]
+
+        def address(month: date | None, with_deceased: bool = deceased) -> str:
+            query = {"month": f"{month:%Y-%m}"} if month else {}
+            query |= {"deceased": "1"} if with_deceased else {}
+            return "/calendar" + ("?" + urlencode(query) if query else "")
+
+        return view(
+            "calendar.html",
+            "calendar",
+            title=f"{t(MONTHS[first.month - 1])} {first.year}",
+            weekdays=[t(name) for name in WEEKDAYS],
+            days=[(day, day.isoformat(), born.get(day.isoformat(), [])) for day in days],
+            empty=not born,
+            today=today,
+            previous=address((first - timedelta(days=1)).replace(day=1)),
+            current=address(None),
+            following=address(after),
+            toggle=address(first, not deceased),
+            deceased=deceased,
+        )
 
     def people(request, _):
         return view("people.html", "people", k=None, w=selection(request), notice=notice(request))
@@ -1125,6 +1167,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/moments", endpoint(add_moment), methods=["POST"]),
         Route("/new", endpoint(new), methods=["GET", "POST"]),
         Route("/people", endpoint(people)),
+        Route("/calendar", endpoint(calendar)),
         Route("/duplicates", endpoint(duplicates)),
         Route("/promises", endpoint(promises)),
         Route("/network", endpoint(network)),

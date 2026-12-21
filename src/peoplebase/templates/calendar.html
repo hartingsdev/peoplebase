@@ -1,0 +1,30 @@
+{# Who has a birthday in a month: a grid on a computer, a list of the days with somebody on a phone. #}
+{% extends "base.html" %}
+{% from "macros.html" import ic, avatar, cross %}
+{% block body_class %}standalone{% endblock %}
+{% block title %}{{ title }} · Peoplebase{% endblock %}
+{% block content %}
+<div class="calendar" data-refresh="calendar">
+  <header>
+    <h1>{{ title }}</h1>
+    <nav aria-label="{{ t("Month") }}">
+      <a class="secondary" href="{{ previous }}" aria-label="{{ t("Previous month") }}" title="{{ t("Previous month") }}">{{ ic("back") }}</a>
+      <a class="secondary" href="{{ current }}">{{ t("Today") }}</a>
+      <a class="secondary next" href="{{ following }}" aria-label="{{ t("Next month") }}" title="{{ t("Next month") }}">{{ ic("back") }}</a>
+    </nav>
+    <a class="add-link" href="{{ toggle }}">{{ t("Hide the deceased") if deceased else t("Show the deceased") }}</a>
+  </header>
+  <div class="weekdays" aria-hidden="true">{% for name in weekdays %}<span>{{ name[:2] }}</span>{% endfor %}</div>
+  <ol class="month">
+    {% for day, iso, people in days %}
+    <li class="{% if loop.first %}from-{{ day.weekday() }}{% endif %}{% if not people %} free{% endif %}{% if day == today %} today{% endif %}"{% if day == today %} aria-current="date"{% endif %}>
+      <time datetime="{{ iso }}"><b>{{ day.day }}</b><span>{{ weekdays[day.weekday()][:2] }}</span></time>
+      {% if people %}<ul>{% for k in people %}
+        <li><a href="/contacts/{{ k.uid|slug }}" title="{{ k.name }}">{{ avatar(k) }}<span>{{ k.first_name or k.name }}{{ cross(k) }}</span>{% if k.turns %}<small title="{{ t("turns {n}", n=k.turns) }}"><span aria-hidden="true">{{ k.turns }}</span><span class="visually-hidden">{{ t("turns {n}", n=k.turns) }}</span></small>{% endif %}</a></li>{% endfor %}
+      </ul>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if empty %}<p class="nothing">{{ t("No birthdays this month.") }}</p>{% endif %}
+</div>
+{% endblock %}

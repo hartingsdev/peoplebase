@@ -765,5 +765,11 @@
   "Due {date}": "Fällig {date}",
   "Add a promise": "Versprechen hinzufügen",
   "You promised": "Versprochen",
-  "Nothing open.": "Nichts offen."
+  "Nothing open.": "Nichts offen.",
+  "Calendar": "Kalender",
+  "Previous month": "Voriger Monat",
+  "Next month": "Nächster Monat",
+  "Show the deceased": "Verstorbene anzeigen",
+  "Hide the deceased": "Verstorbene ausblenden",
+  "No birthdays this month.": "In diesem Monat hat niemand Geburtstag."
 }
