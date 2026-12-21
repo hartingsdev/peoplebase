@@ -690,8 +690,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .line { fill: none; stroke: var(--g); stroke-width: 1.75; stroke-linecap: round; opacity: .62; }
 .line.pair { stroke-width: 3; }
 .line.thread { opacity: .5; }
-.background.muted .line, .background[data-only="0"] .line:not(.g0), .background[data-only="1"] .line:not(.g1), .background[data-only="2"] .line:not(.g2), .background[data-only="3"] .line:not(.g3), .background[data-only="4"] .line:not(.g4) { opacity: .16; }
-.background:is([data-only="1"], [data-only="2"], [data-only="3"]) :is(.family-name, .generation) { opacity: .55; }
+.background.muted .line { opacity: .16; }
 #network .family-name { fill: var(--g0); font-weight: 620; pointer-events: auto; cursor: default; outline: 0; }
 #network .family-name:is(:hover, :focus-visible) { fill: #fff; }
 #network .generation { font-weight: 600; fill: #a9b3c6; text-anchor: end; dominant-baseline: central; }
@@ -741,6 +740,8 @@ form.maybe-same .secondary { flex: none; }
 .network-question { padding-right: 6px; border-color: var(--accent); color: var(--accent); }
 .network-question button { min-height: 34px; padding: 0 11px; border-radius: 9px; background: var(--fill); color: var(--text); font-weight: 500; }
 .network-filter { display: flex; gap: 6px; }
+.network-filter button[aria-pressed=false] { color: var(--text-2); text-decoration: line-through; }
+.network-filter button[aria-pressed=false] .swatch { opacity: .3; }
 .network-filter button[aria-pressed=true][aria-pressed] { border-color: var(--g, var(--accent)); background: color-mix(in srgb, var(--g, var(--accent)) 16%, #1b212c); }
 .network-filter button:has(.g0) { --g: var(--g0); } .network-filter button:has(.g1) { --g: var(--g1); } .network-filter button:has(.g2) { --g: var(--g2); } .network-filter button:has(.g3) { --g: var(--g3); } .network-filter button:has(.g4) { --g: var(--g4); }
 .swatch { width: 16px; height: 3px; border-radius: 2px; background: var(--g); }

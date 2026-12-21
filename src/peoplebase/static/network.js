@@ -22,7 +22,9 @@ const text = (template, values = {}) => template.replace(/\{(\w+)\}/g, (_, name)
 
 let data, layout; // what the server sends, and where everyone is in the whole network
 let state = { kind: "all" }; // all | person (i) | choose (i) | pair (i, j)
-let filter = null; // { group } or { circle }
+let filter = null; // { circle }: who stays bright
+// Lines that are switched off: the number of a group of relationships, "me" or "ended". Nobody moves for it.
+const hidden = new Set();
 let nodes = []; // per person: data, element and position (now, from, to)
 let view = { x: 0, y: 0, s: 1 };
 
@@ -54,6 +56,22 @@ function layOut() {
 /** The owner, who is in the picture even without any connection. */
 const me = () => data.nodes.findIndex((k) => k.me);
 const isConnected = (i) => data.nodes[i].me || data.edges.some((k) => k.a === i || k.b === i);
+
+// --- What is switched off ---
+
+/** Whether a tie between `a` and `b` is to be seen. */
+const shown = ({ a, b, group, ended }) =>
+  !hidden.has(String(group)) && !(ended && hidden.has("ended")) && !(hidden.has("me") && (a === me() || b === me()));
+const shownEdges = () => data.edges.filter((k) => shown({ ...k, group: groupOf(asDrawn(k).kind) }));
+
+/** The lines of the whole network. With something switched off, they are put together from single ties. */
+function lines() {
+  if (!hidden.size) return layout.lines;
+  const ties = layout.segments.filter(shown), tree = ties.filter((s) => s.line === "tree");
+  // One path for a family tree, so that the parts its lines share don't get darker.
+  const trees = tree.length ? [{ d: [...new Set(tree.map((s) => s.d))].join(""), kind: "tree", group: 0 }] : [];
+  return [...trees, ...ties.filter((s) => s.line !== "tree").map((s) => ({ d: s.d, kind: s.line, group: s.group }))];
+}
 
 // --- Drawing ---
 
@@ -126,7 +144,7 @@ function drawBackground() {
     label.addEventListener("blur", () => { if (hovered?.group === group) hover(null); });
     familyNames.push(label);
   }
-  background.append(...generationLines, ...generationNames.map((g) => g.e), ...layout.lines.map((l) => el("path", { d: l.d, class: `line ${l.kind} g${l.group}` })), ...familyNames);
+  background.append(...generationLines, ...generationNames.map((g) => g.e), ...lines().map((l) => el("path", { d: l.d, class: `line ${l.kind} g${l.group}` })), ...familyNames);
 }
 
 function buildNodes() {
@@ -375,25 +393,22 @@ function highlight() {
   if (whole && filter && !hovered) bright = matching();
   if (whole && hovered) bright = new Set(hovered.group?.people ?? [hovered.i, ...hovered.neighbors.map((n) => n.i)]);
   for (const k of nodes) k.e.classList.toggle("dimmed", !!bright && !bright.has(k.i));
-  background.classList.toggle("muted", whole && (!!hovered || filter?.circle !== undefined));
-  background.dataset.only = whole && !hovered ? (filter?.group ?? "") : "";
+  background.classList.toggle("muted", whole && (!!hovered || !!filter));
   for (const e of document.querySelectorAll("#network-alone li a[data-person]:not([data-connect])"))
     e.classList.toggle("dimmed", !!filter && !hovered && !matching().has(nodeByPath(e.href)));
 }
-const matching = () => new Set(nodes.filter((k) => (filter.circle !== undefined
-  ? k.circles.includes(filter.circle)
-  : neighborsOf(k.i, data.edges).some((n) => n.edges.some((x) => groupOf(x.kind) === filter.group)))).map((k) => k.i));
+const matching = () => new Set(nodes.filter((k) => k.circles.includes(filter.circle)).map((k) => k.i));
 
 const canHover = () => (state.kind === "all" || state.kind === "choose") && !pointers.size;
 function hover(i) {
   if (!canHover() || (i === null && !hovered)) return;
   for (const k of nodes) k.role = "";
   spokes = [];
-  hovered = i === null ? null : { i, neighbors: neighborsOf(i, data.edges) };
+  hovered = i === null ? null : { i, neighbors: neighborsOf(i, shownEdges()) };
   for (const n of hovered?.neighbors ?? []) {
     nodes[n.i].role = roleOf(n.edges, i);
     // Only existing lines light up. People whose relation is only derived get their label.
-    for (const s of layout.segments)
+    for (const s of layout.segments.filter(shown))
       if ((s.a === i && s.b === n.i) || (s.b === i && s.a === n.i)) spokes.push({ el: el("path", { d: s.d }) });
   }
   showHovered();
@@ -403,8 +418,8 @@ function hoverFamily(group) {
   if (!canHover()) return;
   for (const k of nodes) k.role = "";
   hovered = { group };
-  const people = new Set(group.people), related = data.edges.filter((k) => groupOf(k.kind) === 0);
-  spokes = layout.segments
+  const people = new Set(group.people), related = shownEdges().filter((k) => groupOf(k.kind) === 0);
+  spokes = layout.segments.filter(shown)
     .filter((s) => people.has(s.a) && people.has(s.b) && related.some((k) => (k.a === s.a && k.b === s.b) || (k.a === s.b && k.b === s.a)))
     .map((s) => ({ el: el("path", { d: s.d }) }));
   showHovered();
@@ -521,18 +536,26 @@ $("#network-grip").addEventListener("click", () => {
 
 function setFilter(next) {
   filter = next;
-  for (const button of document.querySelectorAll("#network-filter [data-group]"))
-    button.setAttribute("aria-pressed", next?.group === +button.dataset.group);
   const chip = $("#network-filter [data-circle]");
-  chip.hidden = next?.circle === undefined;
+  chip.hidden = !next;
   chip.firstElementChild.textContent = next?.circle ?? "";
   highlight();
+}
+function showSwitches() {
+  for (const button of document.querySelectorAll("#network-filter [data-hide]"))
+    button.setAttribute("aria-pressed", !hidden.has(button.dataset.hide));
 }
 $("#network-filter").addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
-  const pressed = button.getAttribute("aria-pressed") === "true";
-  setFilter(pressed ? null : { group: +button.dataset.group });
+  const { hide } = button.dataset;
+  if (hide === undefined) return setFilter(null); // the circle
+  if (!hidden.delete(hide)) hidden.add(hide);
+  showSwitches();
+  hover(null);
+  drawBackground();
+  updateLabels(true);
+  highlight();
 });
 
 // --- Searching ---
@@ -672,6 +695,7 @@ async function reload() {
     else if (next) $(part === "#network-alone" ? "#network-footer" : "#stage").append(next);
   }
   filter = null;
+  showSwitches();
   layOut();
   buildNodes();
   drawBackground();

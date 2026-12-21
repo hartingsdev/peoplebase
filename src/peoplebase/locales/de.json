@@ -381,7 +381,6 @@
   "Find a person or circle": "Person oder Kreis finden",
   "Results": "Treffer",
   "Whole network": "Ganzes Netz",
-  "Highlight": "Hervorheben",
   "Nobody is connected yet. Pick a person and say who belongs to them.": "Noch ist niemand verbunden. Wähle eine Person und sag, wer zu ihr gehört.",
   "The network as a list": "Das Netz als Liste",
   "View": "Ansicht",
@@ -1120,5 +1119,7 @@
   "If your library searches by name, put {name} where the name goes. Then everyone has a button without a link of their own.": "Wenn deine Bibliothek nach Namen sucht, schreib {name} an die Stelle des Namens. Dann haben alle einen Knopf, auch ohne eigenen Link.",
   "Address of the photo library": "Adresse der Fotobibliothek",
   "{field}: the address has to start with https:// or http:// and have no spaces.": "{field}: Die Adresse muss mit https:// oder http:// beginnen und darf keine Leerzeichen enthalten.",
-  "What it is called": "Wie sie heißt"
+  "What it is called": "Wie sie heißt",
+  "Lines to me": "Linien zu mir",
+  "Ended": "Beendete"
 }

@@ -338,10 +338,6 @@ def test_filter_and_circle(browser, family):  # noqa: F811
     browser.goto("/network")
     bright = browser.locator("#network .node:not(.gone, .dimmed)")
     expect(bright).to_have_count(27)
-    browser.locator("#network-filter button", has_text="Work").click()
-    expect(bright).to_have_count(3)
-    browser.keyboard.press("Escape")
-    expect(bright).to_have_count(27)
     browser.keyboard.press("/")
     browser.keyboard.type("choir")
     expect(browser.locator("#network-results [role=option]")).to_have_count(1)
@@ -710,3 +706,101 @@ def test_an_ended_marriage_is_not_drawn_as_a_couple(browser, service):  # noqa: 
     expect(browser.locator("#network .line.pair")).to_have_count(0)
     expect(browser.locator("#network .line.tree")).to_have_count(1)
     expect(browser.locator("#network .line.thread.g2")).to_have_count(1)
+
+
+# --- Hiding lines ---
+
+ME = "Ada Me"
+
+
+@pytest.fixture
+def circle_of_friends(service):
+    """The owner and two friends who know each other, a colleague from before and a child of the owner."""
+    uid = {n: service.create({"first_name": n}, "Test") for n in ("Ada", "Bo", "Cy", "Dee", "Kit")}
+    service.set_me(uid["Ada"])
+    for a, kind, b, *period in (
+        ("Bo", "friend", "Ada"),
+        ("Cy", "friend", "Ada"),
+        ("Bo", "friend", "Cy"),
+        ("Dee", "colleague", "Bo", "2018", "2019"),
+        ("Ada", "parent", "Kit"),
+    ):
+        service.set_relationship(uid[a], kind, uid[b], "Test", *period)
+    return uid
+
+
+def drawn(page):
+    """What is drawn between the people: the shape of every line."""
+    wait_until_still(page)
+    return sorted(
+        page.locator("#network .background .line").evaluate_all("l => l.map(e => e.getAttribute('d'))")
+    )
+
+
+def places(page):
+    return page.locator("#network .node").evaluate_all("l => l.map(e => e.getAttribute('transform'))")
+
+
+def chip(page, name):
+    return page.locator("#network-filter").get_by_role("button", name=name, exact=True)
+
+
+def test_everything_is_shown_until_it_is_switched_off(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    before, where = drawn(browser), places(browser)
+    for name in ("Family", "Friendship", "Work", "Lines to me", "Ended"):
+        expect(chip(browser, name)).to_have_attribute("aria-pressed", "true")
+    expect(chip(browser, "Love")).to_have_count(0)  # there is nothing of that kind
+    chip(browser, "Friendship").click()
+    expect(browser.locator("#network .background .line.g1")).to_have_count(0)
+    expect(browser.locator("#network .background .line.g0")).not_to_have_count(0)
+    assert places(browser) == where  # nobody moves
+    expect(browser.locator("#network .node.dimmed")).to_have_count(0)
+    chip(browser, "Friendship").click()
+    assert drawn(browser) == before
+
+
+@pytest.mark.parametrize("name, left", [("Lines to me", 2), ("Ended", 4), ("Family", 4), ("Work", 4)])
+def test_each_switch_hides_its_lines(browser, circle_of_friends, name, left):  # noqa: F811
+    browser.goto("/network")
+    assert len(drawn(browser)) == 5
+    where = places(browser)
+    chip(browser, name).click()
+    expect(chip(browser, name)).to_have_attribute("aria-pressed", "false")
+    expect(browser.locator("#network .background .line")).to_have_count(left)
+    assert places(browser) == where
+
+
+def test_a_hidden_tie_is_not_named_when_pointing_at_someone(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    wait_until_still(browser)
+    chip(browser, "Friendship").click()
+    person(browser, "Bo").focus()
+    browser.keyboard.press("Shift")  # focus from the keyboard points like a mouse
+    person(browser, "Bo").hover()
+    expect(browser.locator("#network .spokes path")).to_have_count(1)  # the colleague from before
+    assert roles(browser) == ["Colleague"]
+
+
+def test_without_an_owner_and_ended_ties_there_is_nothing_to_switch_off(browser, family):  # noqa: F811
+    browser.goto("/network")
+    expect(chip(browser, "Work")).to_have_count(1)
+    expect(chip(browser, "Lines to me")).to_have_count(0)
+    expect(chip(browser, "Ended")).to_have_count(0)
+
+
+def test_what_is_hidden_stays_hidden_after_a_new_relationship(browser, service, circle_of_friends):  # noqa: F811
+    uid = circle_of_friends
+    browser.goto(f"/network?person={uid['Cy']}&with={uid['Dee']}")
+    browser.locator("#network-all").wait_for()
+    browser.goto("/network")
+    wait_until_still(browser)
+    chip(browser, "Work").click()
+    person(browser, "Cy").click()
+    browser.locator("#network-content .add-relationship summary").click()
+    browser.locator("#network-content .add-relationship select[name=person]").select_option(uid["Dee"])
+    browser.locator("#network-content .add-relationship select[name=kind]").select_option("friend")
+    browser.locator("#network-content .add-relationship .button").click()
+    browser.locator("#network-all").click()
+    expect(chip(browser, "Work")).to_have_attribute("aria-pressed", "false")
+    expect(browser.locator("#network .background .line.g3")).to_have_count(0)
