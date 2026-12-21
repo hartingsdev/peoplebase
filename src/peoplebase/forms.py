@@ -24,6 +24,7 @@ TEXT_FIELDS = (
     "food",
     "note",
     "gender",
+    "photos_link",
     "on_devices",
 )
 DATE_FIELDS = ("met_on", "death_date")

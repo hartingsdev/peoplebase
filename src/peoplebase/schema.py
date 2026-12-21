@@ -176,6 +176,11 @@ def _presence(db: sqlite3.Connection) -> None:
     )
 
 
+def _photo_links(db: sqlite3.Connection) -> None:
+    """A link from a contact to their photos in a photo library."""
+    add_columns(db, "extras", photos_link="TEXT NOT NULL DEFAULT ''")
+
+
 STEPS = (
     _baseline,
     _photos_once,
@@ -187,6 +192,7 @@ STEPS = (
     _every_year,
     _own_words_and_alone,
     _presence,
+    _photo_links,
 )
 
 

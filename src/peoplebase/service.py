@@ -10,11 +10,13 @@ import zipfile
 from collections import Counter
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
+from urllib.parse import quote
 
 from . import changes as what_changed
 from . import conflicts, duplicates, merging, presence, schema, vcard
 from . import entries as entry_types
 from . import relationships as rel
+from .countries import COUNTRIES
 from .dates import format_date, parse_date
 from .dav import Conflict, Dav
 from .i18n import CATALOGUES, capitalized, current, in_all_languages, q, t
@@ -240,6 +242,19 @@ class ContactService:
         """All circles and a few more that many people need."""
         names = [name for name, _ in self.circles()]
         return names + [t(c) for c in MORE_CIRCLES if not set(in_all_languages(c)) & set(names)]
+
+    def country_suggestions(self) -> list[str]:
+        """All countries. The own one comes first, then those used most in the address book."""
+        known = {name.casefold(): t(c) for c in COUNTRIES for name in in_all_languages(c)}
+        everyone = self._everyone().values()
+
+        def of(k: dict) -> list[str]:
+            return [c for a in k["addresses"] if (c := known.get(a["country"].casefold()))]
+
+        own = [c for k in everyone if k["me"] for c in of(k)]
+        used = Counter(c for k in everyone for c in of(k))
+        rest = sorted(map(t, COUNTRIES), key=searchable)
+        return list(dict.fromkeys([*own, *(c for c, _ in used.most_common()), *rest]))
 
     def label_suggestions(self, field: str) -> list[str]:
         """The usual types of a phone number, email address or postal address, then others in use."""
@@ -669,6 +684,8 @@ class ContactService:
             extras["deceased"] = True
         elif "deceased" in extras and not extras["deceased"]:
             extras["death_date"], extras["death_yearly"] = "", False
+        if "photos_link" in extras:
+            extras["photos_link"] = _web_link("photos_link", extras["photos_link"])
         if extras.get("gender", "") not in ("", "m", "f", "x"):
             raise InvalidInput(t("Gender: only m, f, x or nothing is allowed."))
         if extras.get("on_devices", "") not in presence.CHOICES:
@@ -1189,6 +1206,20 @@ class ContactService:
             raise InvalidInput(t("That map service isn’t available. Please choose one from the list."))
         self.store.set_map_service(name)
 
+    # --- Photo library ---
+
+    def set_photo_library(self, name: str, url: str) -> None:
+        """Peoplebase never calls it. An address with `{name}` searches it for a person by name."""
+        url = _web_link(q("Address of the photo library"), url)
+        self.store.set_photo_library(" ".join(name.split())[:60], url)
+
+    def photos_address(self, contact: dict) -> str:
+        """Where the photos of a contact are: their own link, else the search of the library."""
+        if contact["photos_link"]:
+            return contact["photos_link"]
+        _, url = self.store.photo_library
+        return url.replace("{name}", quote(contact["name"], safe="")) if "{name}" in url else ""
+
     # --- Reminders ---
 
     def set_reminders(self, days: Iterable[int | str]) -> None:
@@ -1319,6 +1350,19 @@ class ContactService:
             z.writestr("contacts.vcf", "".join(k["_text"].rstrip() + "\r\n" for k in contacts))
             z.writestr("contacts.json", json.dumps(data, ensure_ascii=False, indent=2))
         return target.getvalue()
+
+
+def _web_link(field: str, value) -> str:
+    """Only an address a browser opens, never one that runs a script."""
+    value = vcard.check(field, value)
+    if value and not re.fullmatch(r"https?://\S+", value, re.IGNORECASE):
+        raise InvalidInput(
+            t(
+                "{field}: the address has to start with https:// or http:// and have no spaces.",
+                field=t(FIELD_LABELS.get(field, field)),
+            )
+        )
+    return value
 
 
 def _today() -> date:

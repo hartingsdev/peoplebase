@@ -559,3 +559,31 @@ def test_network_builds_english_sentences(server, service, new_page):
 
 def test_german_messages_name_no_internal_fields():
     assert [v for v in i18n.CATALOGUES["de"].values() if re.match(r"[a-z_]+: ", v)] == []
+
+
+# --- Countries ---
+
+
+def test_countries_are_offered_in_the_language_of_the_interface(me, service):
+    service.set_language("de")
+    page = me.get("/new").text
+    listed = re.search(r'<datalist id="countries">(.*?)</datalist>', page, re.DOTALL)[1]
+    names = re.findall(r'<option value="([^"]*)">', listed)
+    assert {"Deutschland", "Österreich", "Schweiz"} <= set(names) and "Germany" not in names
+    # Sorted the way they are read, not by character code.
+    assert names.index("Oman") < names.index("Österreich") < names.index("Pakistan")
+
+
+def test_a_country_written_in_another_language_counts_too(service):
+    for name, country in (("Anna", "Deutschland"), ("Ben", "austria"), ("Cleo", "Germany")):
+        service.create({"first_name": name, "addresses": [{"country": country}]}, "Browser")
+    service.set_language("en")
+    assert service.country_suggestions()[:2] == ["Germany", "Austria"]
+
+
+def test_the_chosen_name_is_what_the_devices_get(me, service, dav):
+    service.set_language("de")
+    data = {"first_name": "Anna", "address_city": "Wien", "address_country": "Österreich"}
+    assert me.post("/new", data=data).status_code == 200
+    ((_, _, card),) = dav.cards().values()
+    assert ";Österreich" in card
