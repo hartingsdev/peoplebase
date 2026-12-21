@@ -24,6 +24,7 @@
       <li><a class="list-item" data-person href="/contacts/{{ p.uid|slug }}{{ w.query_string }}"{% if k and k.uid == p.uid %} aria-current="true"{% endif %}>{{ avatar(p) }}<span><strong>{{ p.name }}{{ cross(p) }}</strong>
         {% if w.view == "to-complete" %}<small>{{ p.since|since }}{% if p.by %}, {{ p.by }}{% endif %}</small>
         {% elif w.view == "birthdays" %}<small>{{ ("--" ~ p.date[5:])|format_date }}{% if p.turns %}, {{ t("turns {n}", n=p.turns) }}{% endif %}</small>
+        {% elif p.archived and w.view != "archive" %}<small>{{ t("Archived") }}</small>
         {% elif w.sort %}{% if p.last_contact %}<small>{{ p.last_contact|last_contact_line }}</small>{% endif %}
         {% elif p|subtitle %}<small>{{ p|subtitle }}</small>{% endif %}</span></a>{% if p.uid in sidebar.conflicts %}<span class="warn-mark" title="{{ t("Open conflict") }}">{{ ic("warn") }}<span class="visually-hidden">{{ t("Open conflict") }}</span></span>{% endif %}
         {% if w.view == "to-complete" %}<form class="skip" method="post" action="/contacts/{{ p.uid|slug }}/complete"><input type="hidden" name="version" value="{{ p.version }}"><input type="hidden" name="back" value="/people?view=to-complete">
@@ -35,6 +36,8 @@
     <div class="empty-state">
       {% if w.search %}<p>{{ t("Nobody matches “{text}”.", text=w.search) }}</p><a href="/people">{{ t("Show everyone") }}</a>
       {% elif w.view == "to-complete" %}<p>{{ t("All done. New contacts from your phone will appear here.") }}</p>
+      {% elif w.view == "archive" %}<p>{{ t("Nobody is archived.") }}</p>
+      {% elif w.view in ("off-devices", "no-calendar") %}<p>{{ t("Nobody is left out.") }}</p>
       {% elif w.view == "birthdays" %}<p>{{ t("No birthdays yet.") }}</p>
       {% elif w.interest %}<p>{{ t("Nobody has the interest “{name}”.", name=w.interest) }}</p><a href="/people">{{ t("Show everyone") }}</a>
       {% elif w.circle %}<p>{{ t("Nobody is in “{name}” yet. You can choose circles when you edit a person.", name=w.circle) }}</p>

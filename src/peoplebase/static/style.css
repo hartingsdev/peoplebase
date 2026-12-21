@@ -708,6 +708,11 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 #network .ring { fill: none; stroke: transparent; stroke-width: 2.5; }
 #network :is(.node, .plus) { cursor: pointer; outline: 0; -webkit-tap-highlight-color: transparent; }
 #network :is(.node, .plus):hover .ring { stroke: #ffffff80; }
+#network .node.archived .disc, #network .node.archived image { filter: grayscale(1) brightness(.75); }
+#network .node.archived .name { opacity: .6; }
+.network-list li.archived { opacity: .6; }
+.padded .check { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+form.maybe-same .secondary { flex: none; }
 #network .node.active .ring, #network .node.me .ring { stroke: var(--accent); }
 #network :is(.node, .plus):focus-visible .ring { stroke: #fff; stroke-width: 3.5; }
 #network .gone { display: none; }
