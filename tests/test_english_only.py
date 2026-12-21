@@ -62,6 +62,8 @@ def german(text: str) -> set[str]:
     found = set()
     for word in re.findall(r"[^\W\d_]+", re.sub(r"(?<=[a-zß-ü])(?=[A-ZÄÖÜ])", " ", text)):
         low = word.lower()
+        if word == "MIT":  # the licence
+            continue
         if low in WORDS or re.search("[äöüß]", low) or any(p in low for p in PARTS):
             found.add(low)
     return found - ALLOWED

@@ -1,0 +1,272 @@
+[
+  {
+    "name": "a2wsgi",
+    "version": "1.10.11",
+    "license": "Apache-2.0",
+    "url": "https://github.com/abersheeran/a2wsgi"
+  },
+  {
+    "name": "annotated-types",
+    "version": "0.8.0",
+    "license": "MIT",
+    "url": "https://github.com/annotated-types/annotated-types"
+  },
+  {
+    "name": "anyio",
+    "version": "4.16.0",
+    "license": "MIT",
+    "url": ""
+  },
+  {
+    "name": "attrs",
+    "version": "26.1.0",
+    "license": "MIT",
+    "url": ""
+  },
+  {
+    "name": "certifi",
+    "version": "2026.11.20",
+    "license": "MPL-2.0",
+    "url": "https://github.com/certifi/python-certifi"
+  },
+  {
+    "name": "cffi",
+    "version": "2.1.1",
+    "license": "MIT-0",
+    "url": "https://github.com/python-cffi/cffi"
+  },
+  {
+    "name": "click",
+    "version": "8.5.1",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/pallets/click"
+  },
+  {
+    "name": "cryptography",
+    "version": "51.0.1",
+    "license": "Apache-2.0 OR BSD-3-Clause",
+    "url": "https://github.com/pyca/cryptography"
+  },
+  {
+    "name": "defusedxml",
+    "version": "0.7.1",
+    "license": "PSF-2.0",
+    "url": "https://github.com/tiran/defusedxml"
+  },
+  {
+    "name": "h11",
+    "version": "0.16.0",
+    "license": "MIT",
+    "url": "https://github.com/python-hyper/h11"
+  },
+  {
+    "name": "httpcore",
+    "version": "1.0.9",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/encode/httpcore"
+  },
+  {
+    "name": "httpcore2",
+    "version": "2.18.1",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/pydantic/httpx2/blob/main/src/httpcore2"
+  },
+  {
+    "name": "httpx",
+    "version": "0.29.0",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/encode/httpx"
+  },
+  {
+    "name": "httpx2",
+    "version": "2.18.1",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/pydantic/httpx2"
+  },
+  {
+    "name": "idna",
+    "version": "3.22",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/kjd/idna"
+  },
+  {
+    "name": "itsdangerous",
+    "version": "2.2.0",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/pallets/itsdangerous"
+  },
+  {
+    "name": "jinja2",
+    "version": "3.1.6",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/pallets/jinja"
+  },
+  {
+    "name": "jsonschema",
+    "version": "4.26.0",
+    "license": "MIT",
+    "url": "https://github.com/python-jsonschema/jsonschema"
+  },
+  {
+    "name": "jsonschema-specifications",
+    "version": "2025.9.1",
+    "license": "MIT",
+    "url": "https://github.com/python-jsonschema/jsonschema-specifications"
+  },
+  {
+    "name": "markupsafe",
+    "version": "3.0.4",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/pallets/markupsafe"
+  },
+  {
+    "name": "mcp",
+    "version": "2.4.0",
+    "license": "MIT",
+    "url": "https://github.com/modelcontextprotocol/python-sdk"
+  },
+  {
+    "name": "mcp-types",
+    "version": "2.4.0",
+    "license": "MIT",
+    "url": "https://github.com/modelcontextprotocol/python-sdk"
+  },
+  {
+    "name": "opentelemetry-api",
+    "version": "1.46.2",
+    "license": "Apache-2.0",
+    "url": "https://github.com/open-telemetry/opentelemetry-python"
+  },
+  {
+    "name": "passlib",
+    "version": "1.9.6",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/notypecheck/passlib"
+  },
+  {
+    "name": "pillow",
+    "version": "13.0.0",
+    "license": "MIT-CMU",
+    "url": "https://github.com/python-pillow/Pillow"
+  },
+  {
+    "name": "pycparser",
+    "version": "3.12",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/eliben/pycparser"
+  },
+  {
+    "name": "pydantic",
+    "version": "2.14.4",
+    "license": "MIT",
+    "url": "https://github.com/pydantic/pydantic"
+  },
+  {
+    "name": "pydantic-core",
+    "version": "2.50.5",
+    "license": "MIT",
+    "url": "https://github.com/pydantic/pydantic/tree/main/pydantic-core"
+  },
+  {
+    "name": "pyjwt",
+    "version": "2.15.1",
+    "license": "MIT",
+    "url": "https://github.com/jpadilla/pyjwt"
+  },
+  {
+    "name": "python-dateutil",
+    "version": "4.0.0",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/dateutil/dateutil"
+  },
+  {
+    "name": "python-multipart",
+    "version": "0.0.37",
+    "license": "Apache-2.0",
+    "url": "https://github.com/Kludex/python-multipart"
+  },
+  {
+    "name": "pytz",
+    "version": "2026.6",
+    "license": "MIT",
+    "url": "https://github.com/stub42/pytz.git"
+  },
+  {
+    "name": "radicale",
+    "version": "3.9.3",
+    "license": "GPL-3.0-or-later",
+    "url": "https://radicale.org"
+  },
+  {
+    "name": "referencing",
+    "version": "0.37.0",
+    "license": "MIT",
+    "url": "https://github.com/python-jsonschema/referencing"
+  },
+  {
+    "name": "rpds-py",
+    "version": "2026.9.1",
+    "license": "MIT",
+    "url": "https://github.com/crate-py/rpds"
+  },
+  {
+    "name": "six",
+    "version": "1.17.0",
+    "license": "MIT",
+    "url": "https://github.com/benjaminp/six"
+  },
+  {
+    "name": "sse-starlette",
+    "version": "4.0.1",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/sysid/sse-starlette"
+  },
+  {
+    "name": "starlette",
+    "version": "1.11.2",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/Kludex/starlette"
+  },
+  {
+    "name": "truststore",
+    "version": "0.10.5",
+    "license": "MIT",
+    "url": "https://github.com/sethmlarson/truststore"
+  },
+  {
+    "name": "typing-extensions",
+    "version": "4.16.0",
+    "license": "PSF-2.0",
+    "url": "https://github.com/python/typing_extensions"
+  },
+  {
+    "name": "typing-inspection",
+    "version": "0.4.5",
+    "license": "MIT",
+    "url": "https://github.com/pydantic/typing-inspection"
+  },
+  {
+    "name": "tzdata",
+    "version": "2026.6",
+    "license": "Apache-2.0",
+    "url": "https://github.com/python/tzdata"
+  },
+  {
+    "name": "uvicorn",
+    "version": "0.58.0",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/Kludex/uvicorn"
+  },
+  {
+    "name": "vobject",
+    "version": "0.9.12",
+    "license": "Apache-2.0",
+    "url": ""
+  },
+  {
+    "name": "Inter",
+    "version": "",
+    "license": "OFL-1.1",
+    "url": "https://github.com/rsms/inter"
+  }
+]
