@@ -383,8 +383,8 @@ def test_relationship_forms_close_with_cancel_and_escape(browser, service, anna)
     for close in ("Cancel", "Escape"):
         row.hover()
         pen.click()
+        expect(row.locator("[name=kind]")).to_be_focused()
         since = row.locator("[name=since]")
-        expect(since).to_be_focused()
         since.fill("2014")
         if close == "Cancel":
             row.get_by_role("link", name="Cancel").click()

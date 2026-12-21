@@ -654,8 +654,8 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 /* Network: always dark, like a stage */
 .network-page main { overflow: hidden; }
 .network-stage { position: relative; height: 100%; overflow: hidden; color-scheme: dark; color: var(--text); background: radial-gradient(1000px 700px at 45% 45%, #1a2230, #0c0f15 72%); --surface: #1d212a; --hover: #ffffff12; --fill: #ffffff14; --line: #ffffff17; --line-2: #ffffff2b; --accent: #7cf0c8; --accent-fill: #7cf0c817; --accent-line: #7cf0c82e; --bg: #14181f; }
-.network-stage { --g0: #f3bd6c; --g1: #86b8ff; --g2: #ff93b4; --g3: #bda4ff; }
-.g0 { --g: var(--g0); } .g1 { --g: var(--g1); } .g2 { --g: var(--g2); } .g3 { --g: var(--g3); }
+.network-stage { --g0: #f3bd6c; --g1: #86b8ff; --g2: #ff93b4; --g3: #bda4ff; --g4: #7fd6c2; }
+.g0 { --g: var(--g0); } .g1 { --g: var(--g1); } .g2 { --g: var(--g2); } .g3 { --g: var(--g3); } .g4 { --g: var(--g4); }
 #network { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 #network:active { cursor: grabbing; }
 #network text { text-anchor: middle; pointer-events: none; }
@@ -664,7 +664,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .line { fill: none; stroke: var(--g); stroke-width: 1.75; stroke-linecap: round; opacity: .62; }
 .line.pair { stroke-width: 3; }
 .line.thread { opacity: .5; }
-.background.muted .line, .background[data-only="0"] .line:not(.g0), .background[data-only="1"] .line:not(.g1), .background[data-only="2"] .line:not(.g2), .background[data-only="3"] .line:not(.g3) { opacity: .16; }
+.background.muted .line, .background[data-only="0"] .line:not(.g0), .background[data-only="1"] .line:not(.g1), .background[data-only="2"] .line:not(.g2), .background[data-only="3"] .line:not(.g3), .background[data-only="4"] .line:not(.g4) { opacity: .16; }
 .background:is([data-only="1"], [data-only="2"], [data-only="3"]) :is(.family-name, .generation) { opacity: .55; }
 #network .family-name { fill: var(--g0); font-weight: 620; pointer-events: auto; cursor: default; outline: 0; }
 #network .family-name:is(:hover, :focus-visible) { fill: #fff; }
@@ -711,7 +711,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .network-question button { min-height: 34px; padding: 0 11px; border-radius: 9px; background: var(--fill); color: var(--text); font-weight: 500; }
 .network-filter { display: flex; gap: 6px; }
 .network-filter button[aria-pressed=true][aria-pressed] { border-color: var(--g, var(--accent)); background: color-mix(in srgb, var(--g, var(--accent)) 16%, #1b212c); }
-.network-filter button:has(.g0) { --g: var(--g0); } .network-filter button:has(.g1) { --g: var(--g1); } .network-filter button:has(.g2) { --g: var(--g2); } .network-filter button:has(.g3) { --g: var(--g3); }
+.network-filter button:has(.g0) { --g: var(--g0); } .network-filter button:has(.g1) { --g: var(--g1); } .network-filter button:has(.g2) { --g: var(--g2); } .network-filter button:has(.g3) { --g: var(--g3); } .network-filter button:has(.g4) { --g: var(--g4); }
 .swatch { width: 16px; height: 3px; border-radius: 2px; background: var(--g); }
 .network-stage :is(.network-button, .network-filter button, .network-question button, .zoom button, .alone :is(a, summary), .grip, .close):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
@@ -728,6 +728,9 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .alone summary:hover, .alone[open] summary { color: var(--text); }
 .alone > div { position: absolute; left: 0; bottom: calc(100% + 10px); width: 270px; max-width: calc(100vw - 36px); max-height: min(420px, 55dvh); overflow: auto; padding: 8px; border-radius: 18px; }
 .alone p { padding: 6px 10px 8px; font-size: 12.5px; color: var(--text-2); }
+.alone li { display: flex; align-items: center; } .alone li a:not(.connect) { flex: 1; min-width: 0; }
+.alone li :is(.connect, button) { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--text-2); cursor: pointer; }
+.alone li :is(.connect, button):hover { background: var(--hover); color: var(--text); }
 .alone li a { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 4px 10px; border-radius: 11px; font-weight: 550; text-decoration: none; }
 .alone li a:hover { background: var(--hover); }
 .alone li span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -903,3 +906,6 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 }
 /* Rows of the same kind: the captions above the first one are enough to see, each row keeps them for screen readers. */
 [id^=rows-] > [data-row] ~ [data-row] .caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The description only belongs to "other". Browsers without :has show it always. */
+form:not(:has(option[value="other"]:checked)) .custom-label { display: none; }

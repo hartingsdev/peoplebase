@@ -183,7 +183,7 @@ document.addEventListener("submit", async (e) => {
   try {
     const response = await fetch(form.action, {
       method: "POST",
-      body: new URLSearchParams(new FormData(form)),
+      body: new URLSearchParams(new FormData(form, e.submitter)),
       headers: { "X-Fragment": "person" },
     });
     if (new URL(response.url).pathname.startsWith("/login")) return location.reload();
@@ -207,7 +207,7 @@ document.addEventListener("submit", async (e) => {
 document.addEventListener("toggle", (e) => {
   if (e.target.open && e.target.matches?.(".add details, .entry-row details, .surroundings details, .moments > .older")) {
     for (const picker of e.target.querySelectorAll(".people-picker")) showChosen(picker);
-    e.target.querySelector("input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
+    e.target.querySelector("select[name=kind], input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
   }
 }, true);
 

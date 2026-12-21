@@ -139,6 +139,10 @@ class ContactFields(TypedDict, total=False):
     ]
     deceased: Annotated[bool, Field(description="Has died")]
     death_date: Annotated[str, Field(description="Date of death: YYYY, YYYY-MM or YYYY-MM-DD")]
+    no_relationship: Annotated[
+        bool,
+        Field(description="Needs no relationship to anyone, so they aren't listed as still to connect"),
+    ]
     death_yearly: Annotated[
         bool,
         Field(
@@ -349,12 +353,23 @@ def create_mcp_server(
         of: str,
         since: PartialDate | None = None,
         until: PartialDate | None = None,
+        custom_label: str | None = None,
+        relationship_id: int | None = None,
     ) -> dict[str, Any]:
         """`person` is the `kind` of `of` (both are uids). Example: person=Ben, kind=child, of=Anna means
         Ben is Anna's child. The other direction is created automatically. If it already exists, this changes
         its period: leave `since` and `until` out to keep them, pass an empty text to remove them. When a
-        relationship is over, set `until` instead of removing it. Contradictions are refused with the reason."""
-        service().set_relationship(person, kind, of, actor(), since, until)
+        relationship is over, set `until` instead of removing it. Contradictions are refused with the reason.
+
+        Where no kind fits, use kind=other with `custom_label`, a few words for what they are to each other,
+        for example "doctor" or "piano teacher" (at most 40 characters). Only other takes one.
+
+        To change the kind of an existing relationship (friend to best_friend, partner to spouse), pass its id
+        from get_contact as `relationship_id` instead of removing and adding: `since` and `until` are kept and
+        it is one change in the history."""
+        service().set_relationship(
+            person, kind, of, actor(), since, until, custom_label, replaces=relationship_id
+        )
         return service().contact(person)
 
     @tool(writes=True, destructive=True)

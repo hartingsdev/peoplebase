@@ -52,7 +52,14 @@ NO_EXTRAS = {
     "death_date": "",
     "death_yearly": False,
     "skipped": False,
+    "no_relationship": False,
 }
+
+
+def _compact(relationship) -> dict:
+    """Without an empty `custom_label`: the history from before there were labels has none, and undoing
+    compares it with what is stored."""
+    return {f: w for f, w in dict(relationship).items() if f != "custom_label" or w}
 
 
 # Entries in the history from before these fields existed don't have them.
@@ -298,13 +305,21 @@ class Store:
 
     def relationships(self) -> list[dict]:
         with self.db() as db:
-            return [dict(z) for z in db.execute("SELECT * FROM relationship ORDER BY id")]
+            return [_compact(z) for z in db.execute("SELECT * FROM relationship ORDER BY id")]
 
     def set_relationship(
-        self, a: str, kind: str, b: str, actor: str, since: str = "", until: str = ""
+        self,
+        a: str,
+        kind: str,
+        b: str,
+        actor: str,
+        since: str = "",
+        until: str = "",
+        custom_label: str = "",
     ) -> None:
-        """Adds a relationship, or changes the period of an existing one."""
-        new = {"a": a, "kind": kind, "b": b, "since": since, "until": until}
+        """Adds a relationship, or changes the details of an existing one."""
+        values = {"a": a, "kind": kind, "b": b, "since": since, "until": until, "custom_label": custom_label}
+        new = _compact(values)
         with self.db() as db:
             old = self._relationship(db, a, kind, b)
             if old == new:
@@ -315,10 +330,28 @@ class Store:
     @staticmethod
     def _put_relationship(db, new: dict) -> None:
         db.execute(
-            "INSERT INTO relationship (a, kind, b, since, until) VALUES (:a, :kind, :b, :since, :until)"
-            " ON CONFLICT (a, kind, b) DO UPDATE SET since = :since, until = :until",
-            {"since": "", "until": "", **new},
+            "INSERT INTO relationship (a, kind, b, since, until, custom_label)"
+            " VALUES (:a, :kind, :b, :since, :until, :custom_label)"
+            " ON CONFLICT (a, kind, b) DO UPDATE"
+            " SET since = :since, until = :until, custom_label = :custom_label",
+            {"since": "", "until": "", "custom_label": "", **new},
         )
+
+    def replace_relationship(self, old: dict, new: dict, actor: str) -> bool:
+        """Changes the kind, as one change. The number stays. False if `old` isn't there any more or
+        `new` already is."""
+        with self.db() as db:
+            stored = self._relationship(db, old["a"], old["kind"], old["b"])
+            if not stored or self._relationship(db, new["a"], new["kind"], new["b"]):
+                return False
+            new = _compact({f: w for f, w in new.items() if f != "id"})
+            db.execute(
+                "UPDATE relationship SET a = :a, kind = :kind, b = :b, since = :since, until = :until,"
+                " custom_label = :custom_label WHERE a = :old_a AND kind = :old_kind AND b = :old_b",
+                {"custom_label": "", **new, **{f"old_{f}": stored[f] for f in ("a", "kind", "b")}},
+            )
+            self._record(db, actor, "relationship", new["a"], to_json(stored), to_json(new))
+            return True
 
     def remove_relationship(self, a: str, kind: str, b: str, actor: str) -> None:
         with self.db() as db:
@@ -329,10 +362,11 @@ class Store:
     @staticmethod
     def _relationship(db, a: str, kind: str, b: str) -> dict | None:
         row = db.execute(
-            "SELECT a, kind, b, since, until FROM relationship WHERE a = ? AND kind = ? AND b = ?",
+            "SELECT a, kind, b, since, until, custom_label FROM relationship"
+            " WHERE a = ? AND kind = ? AND b = ?",
             (a, kind, b),
         ).fetchone()
-        return row and dict(row)
+        return row and _compact(row)
 
     # --- Not the same person ---
 
@@ -455,7 +489,7 @@ class Store:
         where, values = "", []
         if uid:
             where = (
-                "WHERE uid = ? OR (kind = 'relationship' AND json_extract(coalesce(before, after), '$.b') = ?)"
+                "WHERE uid = ? OR (kind = 'relationship' AND json_extract(coalesce(after, before), '$.b') = ?)"
                 " OR (kind = 'entry' AND (json_extract(before, '$.uid') = ? OR EXISTS ("
                 "SELECT 1 FROM json_each(coalesce(before, '{}'), '$.people') WHERE value = ?"
                 " UNION SELECT 1 FROM json_each(coalesce(after, '{}'), '$.people') WHERE value = ?)))"
@@ -542,7 +576,7 @@ class Store:
         db.execute("DELETE FROM history WHERE uid = ? AND kind NOT IN ('entry', 'distinct')", (uid,))
         db.execute(
             "DELETE FROM history WHERE kind = 'relationship'"
-            " AND json_extract(coalesce(before, after), '$.b') = ?",
+            " AND json_extract(coalesce(after, before), '$.b') = ?",
             (uid,),
         )
         for row in db.execute("SELECT * FROM history WHERE kind IN ('entry', 'extras')").fetchall():

@@ -37,6 +37,12 @@ KINDS = {
     "report": ("manager", q("team member"), q("team member|male"), q("team member|female")),
     "mentor": ("mentee", q("mentor"), q("mentor|male"), q("mentor|female")),
     "mentee": ("mentor", q("mentee"), q("mentee"), q("mentee")),
+    "landlord": ("tenant", q("landlord"), q("landlord|male"), q("landlord|female")),
+    "tenant": ("landlord", q("tenant"), q("tenant|male"), q("tenant|female")),
+    "neighbour": ("neighbour", q("neighbour"), q("neighbour|male"), q("neighbour|female")),
+    "acquaintance": ("acquaintance", q("acquaintance"), q("acquaintance|male"), q("acquaintance|female")),
+    # What it is, the user says in their own words.
+    "other": ("other", q("something else"), q("something else"), q("something else")),
 }
 # What two people with a mutual relationship are together, for the history.
 MUTUAL = {
@@ -51,7 +57,12 @@ MUTUAL = {
     "friend": q("friends"),
     "best_friend": q("close friends"),
     "colleague": q("colleagues"),
+    "neighbour": q("neighbours"),
+    "acquaintance": q("acquaintances"),
+    "other": q("connected"),  # only without a description of its own
 }
+OWN_WORDS = "other"
+LONGEST_LABEL = 40
 
 
 def word(kind: str, gender: str = "") -> str:
@@ -64,8 +75,10 @@ def label(kind: str, gender: str = "") -> str:
     return capitalized(word(kind, gender))
 
 
-def sentence(a: str, kind: str, b: str) -> str:
+def sentence(a: str, kind: str, b: str, custom_label: str = "") -> str:
     """The relationship in words, with the names of both people."""
+    if custom_label:
+        return t("{a} and {b} ({relationship})", a=a, b=b, relationship=custom_label)
     if kind in MUTUAL:
         return t("{a} and {b} ({relationship})", a=a, b=b, relationship=t(MUTUAL[kind]))
     return t("{a} is the {relationship} of {b}", a=a, b=b, relationship=t(KINDS[kind][1]))
@@ -109,7 +122,8 @@ def combined_period(a: dict, b: dict) -> dict:
 
 def full_sentence(b: dict, names: dict[str, str]) -> str:
     """A stored relationship with both names and its period."""
-    text = sentence(names.get(b["a"], "?"), b["kind"], names.get(b["b"], "?"))
+    a, c = names.get(b["a"], "?"), names.get(b["b"], "?")
+    text = sentence(a, b["kind"], c, b.get("custom_label", ""))
     # The history has entries from before there were periods.
     return ", ".join(filter(None, (text, period(b.get("since", ""), b.get("until", "")))))
 

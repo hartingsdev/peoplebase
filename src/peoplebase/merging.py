@@ -184,6 +184,9 @@ def _move_relationships(plan: Plan, birthday: str, everyone: dict, existing: lis
             if dropped := [p for p in (rel.period(b["since"], b["until"]),) if p and not _contains(new, b)]:
                 text = rel.full_sentence(new, names)
                 plan.notes.append(t("{text}: “{period}” is dropped", text=text, period=dropped[0]))
+            if b.get("custom_label", "") != new.get("custom_label", ""):
+                text = rel.full_sentence(new, names)
+                plan.notes.append(t("{text}: “{period}” is dropped", text=text, period=b["custom_label"]))
         after[a, kind, c] = moved[a, kind, c] = new
     for key, new in moved.items():
         before = stored.get(key)

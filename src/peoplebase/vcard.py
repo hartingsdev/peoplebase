@@ -41,6 +41,7 @@ FIELD_LABELS = {
     "death_date": q("Date of death"),
     "death_yearly": q("Remembered every year"),
     "skipped": q("Skipped"),
+    "no_relationship": q("No relationship needed"),
 }
 # Can also be in stored cards, in the language of that time.
 NO_NAME = q("No name")
