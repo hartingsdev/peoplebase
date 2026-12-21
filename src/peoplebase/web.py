@@ -634,19 +634,71 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
 
     def calendar(request, _):
         today = datetime.now(TIMEZONE).date()
-        first = shown_month(request.query_params.get("month", ""), today)
-        deceased = request.query_params.get("deceased") == "1"
+        query = request.query_params
+        first = shown_month(query.get("month", ""), today)
+        deceased, view_name = query.get("deceased") == "1", query.get("view") == "year" and "year" or ""
+
+        def address(
+            month: date | None = None, mode: str = view_name, with_deceased: bool = deceased, day: str = ""
+        ):
+            """A year keeps its month, so that switching back to the month finds it again."""
+            wanted = {"view": mode} if mode else {}
+            wanted |= {"month": f"{month:%Y-%m}"} if month else {}
+            wanted |= {"day": day} if day else {}
+            wanted |= {"deceased": "1"} if with_deceased else {}
+            return "/calendar" + ("?" + urlencode(wanted) if wanted else "")
+
         born = {}
-        for k in service.birthdays_in(first.year, first.month, deceased):
+        for k in service.birthdays_in(first.year, None if view_name else first.month, deceased):
             born.setdefault(k["date"], []).append(k)
+        shared = {
+            "today": today,
+            "deceased": deceased,
+            "yearly": bool(view_name),
+            "toggle": address(first, with_deceased=not deceased),
+            "as_month": address(first, ""),
+            "as_year": address(first, "year"),
+        }
+        if view_name:
+            months = []
+            for number in range(1, 13):
+                start = date(first.year, number, 1)
+                length = ((start + timedelta(days=31)).replace(day=1) - start).days
+                days = [start + timedelta(days=n) for n in range(length)]
+                months.append(
+                    {
+                        "name": t(MONTHS[number - 1]),
+                        "link": address(start, ""),
+                        "lead": start.weekday(),
+                        "days": [(d, born.get(d.isoformat(), [])) for d in days],
+                    }
+                )
+            try:
+                chosen = date.fromisoformat(query.get("day", ""))
+            except ValueError:
+                chosen = None
+            if chosen and chosen.year == first.year and born.get(chosen.isoformat()):
+                chosen = (
+                    chosen,
+                    f"{chosen.day} {t(MONTHS[chosen.month - 1])}",
+                    born.get(chosen.isoformat(), []),
+                )
+            else:
+                chosen = None
+            return view(
+                "calendar.html",
+                "calendar",
+                title=str(first.year),
+                months=months,
+                chosen=chosen,
+                previous=address(first.replace(year=first.year - 1)),
+                current=address(today.replace(day=1)),
+                following=address(first.replace(year=first.year + 1)),
+                day_address=lambda d: address(first, day=d.isoformat()) + "#day",
+                **shared,
+            )
         after = (first + timedelta(days=31)).replace(day=1)
         days = [first + timedelta(days=n) for n in range((after - first).days)]
-
-        def address(month: date | None, with_deceased: bool = deceased) -> str:
-            query = {"month": f"{month:%Y-%m}"} if month else {}
-            query |= {"deceased": "1"} if with_deceased else {}
-            return "/calendar" + ("?" + urlencode(query) if query else "")
-
         return view(
             "calendar.html",
             "calendar",
@@ -654,12 +706,10 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             weekdays=[t(name) for name in WEEKDAYS],
             days=[(day, day.isoformat(), born.get(day.isoformat(), [])) for day in days],
             empty=not born,
-            today=today,
             previous=address((first - timedelta(days=1)).replace(day=1)),
-            current=address(None),
+            current=address(),
             following=address(after),
-            toggle=address(first, not deceased),
-            deceased=deceased,
+            **shared,
         )
 
     def people(request, _):

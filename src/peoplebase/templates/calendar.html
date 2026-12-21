@@ -1,4 +1,4 @@
-{# Who has a birthday in a month: a grid on a computer, a list of the days with somebody on a phone. #}
+{# Who has a birthday in a month: a grid on a computer, a list of the days with somebody on a phone. Or in a year, twelve small months. #}
 {% extends "base.html" %}
 {% from "macros.html" import ic, avatar, cross %}
 {% block body_class %}standalone{% endblock %}
@@ -7,13 +7,31 @@
 <div class="calendar" data-refresh="calendar">
   <header>
     <h1>{{ title }}</h1>
-    <nav aria-label="{{ t("Month") }}">
-      <a class="secondary" href="{{ previous }}" aria-label="{{ t("Previous month") }}" title="{{ t("Previous month") }}">{{ ic("back") }}</a>
+    <nav aria-label="{{ t("Month") if not yearly else t("Year") }}">
+      <a class="secondary" href="{{ previous }}" aria-label="{{ t("Previous year") if yearly else t("Previous month") }}" title="{{ t("Previous year") if yearly else t("Previous month") }}">{{ ic("back") }}</a>
       <a class="secondary" href="{{ current }}">{{ t("Today") }}</a>
-      <a class="secondary next" href="{{ following }}" aria-label="{{ t("Next month") }}" title="{{ t("Next month") }}">{{ ic("back") }}</a>
+      <a class="secondary next" href="{{ following }}" aria-label="{{ t("Next year") if yearly else t("Next month") }}" title="{{ t("Next year") if yearly else t("Next month") }}">{{ ic("back") }}</a>
     </nav>
+    <p class="views" role="group" aria-label="{{ t("Show") }}"><a href="{{ as_month }}"{% if not yearly %} aria-current="true"{% endif %}>{{ t("Month") }}</a><a href="{{ as_year }}"{% if yearly %} aria-current="true"{% endif %}>{{ t("Year") }}</a></p>
     <a class="add-link" href="{{ toggle }}">{{ t("Hide the deceased") if deceased else t("Show the deceased") }}</a>
   </header>
+  {% if yearly %}
+  <div class="year">
+    {% for m in months %}
+    <section><h2><a href="{{ m.link }}">{{ m.name }}</a></h2>
+      <div class="mini">
+        {% for i in range(m.lead) %}<span></span>{% endfor %}
+        {% for d, people in m.days %}{% if people %}<a class="has{% if d == today %} today{% endif %}{% if chosen and d == chosen[0] %} picked{% endif %}" href="{{ day_address(d) }}" aria-label="{{ d.day }} {{ m.name }}: {{ people|map(attribute="name")|join(", ") }}" title="{{ people|map(attribute="name")|join(", ") }}">{{ d.day }}</a>{% else %}<span{% if d == today %} class="today"{% endif %}>{{ d.day }}</span>{% endif %}{% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+  {% if chosen %}
+  <section id="day" class="chosen"><h2>{{ chosen[1] }}</h2>
+    <ul>{% for k in chosen[2] %}<li><a href="/contacts/{{ k.uid|slug }}">{{ avatar(k) }}<span>{{ k.first_name or k.name }}{{ cross(k) }}</span>{% if k.turns %}<small><span aria-hidden="true">{{ k.turns }}</span><span class="visually-hidden">{{ t("turns {n}", n=k.turns) }}</span></small>{% endif %}</a></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% else %}
   <div class="weekdays" aria-hidden="true">{% for name in weekdays %}<span>{{ name[:2] }}</span>{% endfor %}</div>
   <ol class="month">
     {% for day, iso, people in days %}
@@ -26,5 +44,6 @@
     {% endfor %}
   </ol>
   {% if empty %}<p class="nothing">{{ t("No birthdays this month.") }}</p>{% endif %}
+  {% endif %}
 </div>
 {% endblock %}

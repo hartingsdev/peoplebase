@@ -57,6 +57,52 @@ def test_the_page_shows_a_month_and_leads_to_the_ones_around_it(me, service):
     assert 'href="/calendar"' in me.get("/").text
 
 
+def test_a_whole_year_in_order_of_days(service):
+    add(service, "Ben", "1990-12-24")
+    add(service, "Anna", "2000-01-05")
+    add(service, "Cem", "--06-30")
+    year = service.birthdays_in(2030, with_deceased=False)
+    assert [(g["date"], g["name"]) for g in year] == [
+        ("2030-01-05", "Anna"),
+        ("2030-06-30", "Cem"),
+        ("2030-12-24", "Ben"),
+    ]
+
+
+def test_the_year_shows_twelve_months_with_the_days_that_have_somebody(me, service):
+    uid = add(service, "Anna", "1990-12-24")
+    add(service, "Ben", "1990-03-01")
+    page = me.get("/calendar", params={"view": "year", "month": "2030-12"}).text
+    assert page.count('class="mini"') == 12 and "2030" in page
+    assert page.count('class="has') == 2
+    assert 'href="/calendar?view=year&amp;month=2030-12&amp;day=2030-12-24#day"' in page
+    # A month leads into its page, and the toggle back keeps the month
+    assert 'href="/calendar?month=2030-03"' in page and 'href="/calendar?month=2030-12"' in page
+    assert 'href="/calendar?view=year&amp;month=2029-12"' in page and "2031-12" in page
+    assert uid not in page  # the names come only after a day was chosen
+
+
+def test_choosing_a_day_in_the_year_names_who_has_a_birthday(me, service):
+    uid = add(service, "Anna", "1990-12-24")
+    add(service, "Ben", "1990-03-01")
+    page = me.get("/calendar", params={"view": "year", "month": "2030-12", "day": "2030-12-24"}).text
+    day = page.split('id="day"')[1]
+    assert f'href="/contacts/{uid}"' in day and "Ben" not in day and "turns 40" in day
+    assert 'aria-current="date"' not in day.split("</section>")[0]
+    for wrong in ("2030-12-25", "2029-12-24", "x", "2030-02-30"):  # nobody, another year, nonsense
+        other = me.get("/calendar", params={"view": "year", "month": "2030-12", "day": wrong}).text
+        assert 'id="day"' not in other, wrong
+
+
+def test_the_year_follows_the_deceased_toggle_and_the_month_the_year_the_toggle(me, service):
+    add(service, "Ida", "1950-05-06", deceased=True)
+    year = me.get("/calendar", params={"view": "year", "month": "2030-05", "deceased": "1"}).text
+    assert 'class="has' in year and "deceased=1" in year
+    assert 'class="has' not in me.get("/calendar", params={"view": "year", "month": "2030-05"}).text
+    month = me.get("/calendar", params={"month": "2030-05"}).text
+    assert 'href="/calendar?view=year&amp;month=2030-05"' in month
+
+
 @pytest.mark.parametrize("month", ["", "x", "2030-13", "2030", "0000-01", "9999-12", "2030-1-1"])
 def test_a_month_that_makes_no_sense_shows_the_current_one(me, month):
     response = me.get("/calendar", params={"month": month})
