@@ -4,14 +4,19 @@
 {% block body_class %}home{% endblock %}
 {% macro names(people) %}{% for p in people %}<a data-person href="/contacts/{{ p.uid|slug }}">{{ p.first_name or p.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
 {% macro what(c) %}{% set name = c.person.first_name or c.person.name %}
-{%- if c.kind == "met" %}{{ plural(c.years, "{n} year since you met {name}", "{n} years since you met {name}", name=name) }}
+{%- if c.kind == "death" %}{{ t("Anniversary of {name}’s death", name=name) }}
+{%- elif c.kind == "event" %}{% set others = [] %}{% for p in c.people %}{% set _ = others.append(t("you") if everyone[p.uid].me else p.first_name or p.name) %}{% endfor %}
+{%- set all = [t("you") if everyone[c.person.uid].me else name] + others %}
+{%- set what_and_who = c.title ~ " · " ~ (all[0] if all|length == 1 else t("{a} and {b}", a=all[:-1]|join(", "), b=all[-1])) %}
+{%- if c.years %}{{ plural(c.years, "{n} year: {what}", "{n} years: {what}", what=what_and_who) }}{% else %}{{ what_and_who }}{% endif %}
+{%- elif c.kind == "met" %}{{ plural(c.years, "{n} year since you met {name}", "{n} years since you met {name}", name=name) }}
 {%- elif c.with is defined %}{% set couple = t("{a} and {b}", a=name, b=t("you") if everyone[c.with.uid].me else c.with.first_name or c.with.name) %}
 {%- if c.kind == "spouse" %}{{ plural(c.years, "{n} year married: {names}", "{n} years married: {names}", names=couple) }}{% else %}{{ plural(c.years, "{n} year together: {names}", "{n} years together: {names}", names=couple) }}{% endif %}
 {%- elif c.years %}{{ t("{name} turns {n}", name=name, n=c.years) }}{% else %}{{ t("{name}’s birthday", name=name) }}{% endif %}{% endmacro %}
 {% macro title(m) %}{{ m.title or t(moment_kind.choices[m.value]) }}{% endmacro %}
 {% macro around(m) %}{{ t("with") }} {{ names(m.people) }}{% if m.place %} · {{ m.place }}{% endif %}{% endmacro %}
 {% macro coming_list(items) %}
-<ul class="rowlist">{% for c in items %}<li data-key="{{ c.kind }}-{{ c.person.uid }}"><a class="tap" data-person href="/contacts/{{ c.person.uid|slug }}">{{ avatar(everyone[c.person.uid]) }}<span><strong>{{ what(c)|trim }}</strong><small>{{ c.date|weekday_of }}, {{ c.date|day_and_month }}</small></span><b{% if c.in_days < 7 %} class="soon"{% endif %}>{{ c.in_days|in_days }}</b></a></li>{% endfor %}</ul>
+<ul class="rowlist">{% for c in items %}<li data-key="{{ c.kind }}-{{ c.person.uid }}{{ c.entry|default("") }}"><a class="tap" data-person href="/contacts/{{ c.person.uid|slug }}">{{ avatar(everyone[c.person.uid]) }}<span><strong>{{ what(c)|trim }}</strong><small>{{ c.date|weekday_of }}, {{ c.date|day_and_month }}</small></span><b{% if c.in_days < 7 %} class="soon"{% endif %}>{{ c.in_days|in_days }}</b></a></li>{% endfor %}</ul>
 {% endmacro %}
 {% macro questions() %}
 {% if incomplete %}
@@ -77,7 +82,7 @@
     <div class="slot{% if not d.distance %} now{% endif %}{% if n > 3 %} from-{{ 6 if n <= 6 else 10 if n <= 10 else 14 if n <= 14 else 18 }}{% endif %}" data-day="{{ d.day }}">
       {% if d.distance <= 0 %}<a class="fill" href="/?day={{ d.day }}#write" title="{{ t("{day}: write something down", day=d.day|short_day) }}" aria-label="{{ t("{day}: write something down", day=d.day|short_day) }}">{{ ic("plus") }}</a>{% endif %}
       {% for k, m in d.faces %}<a data-person data-key="m{{ m.id }}" href="/contacts/{{ k.uid|slug }}" title="{{ k.name }}, {{ title(m) }}" aria-label="{{ k.name }}, {{ title(m) }}">{{ avatar(k) }}</a>{% endfor %}
-      {% for k, c in d.coming %}<a data-person data-key="{{ c.kind }}-{{ k.uid }}" href="/contacts/{{ k.uid|slug }}" title="{{ what(c)|trim }}" aria-label="{{ what(c)|trim }}">{{ avatar(k) }}<span class="badge">{{ ic("cake" if c.kind == "birthday" else "heart") }}</span></a>{% endfor %}
+      {% for k, c in d.coming %}<a data-person data-key="{{ c.kind }}-{{ k.uid }}{{ c.entry|default("") }}" href="/contacts/{{ k.uid|slug }}" title="{{ what(c)|trim }}" aria-label="{{ what(c)|trim }}">{{ avatar(k) }}<span class="badge">{{ ic({"birthday": "cake", "event": "flag", "death": "flag"}.get(c.kind, "heart")) }}</span></a>{% endfor %}
       {% if not d.distance %}<span class="no">{{ t("Today") }}</span>{% else %}<span class="no near">{{ d.weekday[:2] }} {{ d.day[8:]|int }}</span>{% if d.monday %}<span class="no far">{{ d.day|day_and_month }}</span>{% endif %}{% endif %}
     </div>
     {% endfor %}

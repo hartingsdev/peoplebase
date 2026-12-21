@@ -51,6 +51,7 @@ def from_contact(k: dict) -> dict:
         "year": year.strip("-"),
         "estimated": k["birthday"].startswith("~"),
         "deceased": k["deceased"],
+        "death_yearly": k["death_yearly"],
         "phones": k["phones"],
         "emails": k["emails"],
         "addresses": k["addresses"],
@@ -64,7 +65,12 @@ def _is_work_url(method: dict) -> bool:
 
 
 EMPTY = from_contact(
-    {**dict.fromkeys((*TEXT_FIELDS, *DATE_FIELDS), ""), "birthday": "", "deceased": False}
+    {
+        **dict.fromkeys((*TEXT_FIELDS, *DATE_FIELDS), ""),
+        "birthday": "",
+        "deceased": False,
+        "death_yearly": False,
+    }
     | {"phones": [], "emails": [], "addresses": [], "circles": [], "contact_methods": []}
 )
 
@@ -89,6 +95,7 @@ def from_form(f) -> dict:
         "estimated": f.get("estimated") == "yes",
         # The form only shows the date of death if this is ticked.
         **({"deceased": True} if f.get("deceased") == "yes" else {"deceased": False, "death_date": ""}),
+        "death_yearly": f.get("deceased") == "yes" and f.get("death_yearly") == "yes",
         "phones": rows("phone", ("value", "label")),
         "emails": rows("email", ("value", "label")),
         "addresses": addresses,
@@ -165,8 +172,8 @@ def entry(f) -> tuple[str, dict, int | None]:
     if kind not in KINDS:
         raise InvalidInput(t("That type of entry doesn’t exist."))
     details = {field: f.get(field, "") for field in KINDS[kind].fields}
-    if "done" in details:
-        details["done"] = details["done"] == "yes"
+    for flag in {"done", "yearly"} & details.keys():
+        details[flag] = details[flag] == "yes"
     if "people" in details:
         details["people"] = f.getlist("people")
     return kind, details, int(number) if number else None

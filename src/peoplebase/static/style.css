@@ -458,6 +458,8 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .more-names summary { display: inline-flex; align-items: center; min-height: 34px; color: var(--accent); font-weight: 560; }
 .more-names[open] summary { margin-bottom: 4px; }
 .form .death { display: none; } .form .check:has(:checked) + .death { display: grid; }
+/* Stronger than `.form .check` further down, which would show it to everyone. */
+.form .check.death-yearly { display: none; } .form #deceased:has(:checked) ~ .check.death-yearly { display: flex; }
 
 /* Standalone pages */
 .page.narrow { width: min(760px, 100% - 64px); padding-top: 40px; }

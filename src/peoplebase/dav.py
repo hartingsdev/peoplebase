@@ -22,8 +22,10 @@ from radicale.item import get_etag
 from radicale.pathutils import sanitize_path
 
 from . import conflicts, vcard
+from .entries import participants
 from .i18n import t
 from .store import Store
+from .text import searchable
 
 USER = "me"
 INTERNAL = "system"
@@ -172,8 +174,8 @@ class Dav:
     def sync_birthdays(self) -> None:
         """Computes the calendar from scratch and writes only what differs."""
         with self.lock:
-            expected, extras = {}, self.store.extras()
-            for uid, (_, _, text) in self.cards().items():
+            expected, extras, cards = {}, self.store.extras(), self.cards()
+            for uid, (_, _, text) in cards.items():
                 # Nobody needs to buy a present for somebody who has died.
                 deceased = extras.get(uid, {}).get("deceased")
                 reminders = () if deceased else self.store.reminders
@@ -184,6 +186,8 @@ class Dav:
                     continue
                 if event:
                     expected[f"{CALENDAR}{_event_id(uid)}.ics"] = event
+            for event_id, event in self._every_year(cards, extras):
+                expected[f"{CALENDAR}{event_id}.ics"] = event
             current = {
                 path: (etag, text)
                 for path, etag, text in self._list(CALENDAR, "C", "calendar", "calendar", "caldav")
@@ -197,6 +201,24 @@ class Dav:
                 )
             for path in current.keys() - expected.keys():
                 self._internal("DELETE", path, "", INTERNAL)
+
+    def _every_year(self, cards: dict, extras: dict):
+        """(ID, event) of the marked events and of the days of death somebody chose."""
+        names = {uid: vcard.display_name(vcard.parse(text)) for uid, (_, _, text) in cards.items()}
+        for e in self.store.entries():
+            about = sorted((names[u] for u in participants(e) & names.keys()), key=searchable)
+            if e["kind"] == "event" and e["yearly"] and about:
+                people = (
+                    about[0] if len(about) == 1 else t("{a} and {b}", a=", ".join(about[:-1]), b=about[-1])
+                )
+                number = _event_id(f"{e['id']}", "event")
+                title = t("{title}: {names}", title=e["title"], names=people)
+                yield number, _yearly_event(number, e["date"], title, self.store.reminders)
+        for uid, k in extras.items():
+            if uid in names and k["death_yearly"] and len(k["death_date"]) == 10:
+                number = _event_id(uid, "death")
+                title = t("Anniversary of death: {name}", name=names[uid])
+                yield number, _yearly_event(number, k["death_date"], title, ())  # quietly, without an alarm
 
     # --- Internals ---
 
@@ -400,8 +422,8 @@ def _as_text(path: str) -> str:
         return path
 
 
-def _event_id(uid: str) -> str:
-    return "birthday-" + hashlib.sha256(uid.encode()).hexdigest()[:32]
+def _event_id(key: str, kind: str = "birthday") -> str:
+    return f"{kind}-" + hashlib.sha256(key.encode()).hexdigest()[:32]
 
 
 def _content_lines(ics: str) -> list[str]:
@@ -430,6 +452,12 @@ def birthday_event(uid: str, card, reminders: tuple[int, ...]) -> str | None:
     when = vcard.birthday(card)
     if when is None:
         return None
+    title = t("Birthday: {name}", name=vcard.display_name(card))
+    return _yearly_event(_event_id(uid), when, title, reminders)
+
+
+def _yearly_event(event_id: str, when: str, title: str, reminders: tuple[int, ...]) -> str | None:
+    """`when` is `YYYY-MM-DD` or `--MM-DD`. The year, if known, is added to the title."""
     without_year = when.startswith("--")
     year = 2000 if without_year else int(when[:4])
     month, day = int(when[-5:-3]), int(when[-2:])
@@ -437,23 +465,23 @@ def birthday_event(uid: str, card, reminders: tuple[int, ...]) -> str | None:
         start = date(year, month, day)
     except ValueError:
         return None
-    # People born on 29 February get the 28th in other years.
+    # What happened on 29 February is on the 28th in other years.
     rule = "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" if (month, day) == (2, 29) else "FREQ=YEARLY"
-    title = t("Birthday: {name}", name=vcard.display_name(card)) + ("" if without_year else f" ({year})")
+    title = _escaped(title + ("" if without_year else f" ({year})"))
     return "\r\n".join(
         [
             "BEGIN:VCALENDAR",
             "VERSION:2.0",
             "PRODID:-//Peoplebase//Birthdays//EN",
             "BEGIN:VEVENT",
-            f"UID:{_event_id(uid)}",
+            f"UID:{event_id}",
             "DTSTAMP:20000101T000000Z",
             f"DTSTART;VALUE=DATE:{start:%Y%m%d}",
             f"DTEND;VALUE=DATE:{start + timedelta(days=1):%Y%m%d}",
             f"RRULE:{rule}",
-            f"SUMMARY:{_escaped(title)}",
+            f"SUMMARY:{title}",
             "TRANSP:TRANSPARENT",
-            *(line for days in reminders for line in _alarm(days, _escaped(title))),
+            *(line for days in reminders for line in _alarm(days, title)),
             "END:VEVENT",
             "END:VCALENDAR",
             "",

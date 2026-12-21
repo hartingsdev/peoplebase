@@ -50,8 +50,13 @@ NO_EXTRAS = {
     "gender": "",
     "deceased": False,
     "death_date": "",
+    "death_yearly": False,
     "skipped": False,
 }
+
+
+# Entries in the history from before these fields existed don't have them.
+ADDED_LATER = {"people": [], "place": "", "yearly": False}
 
 
 def to_json(value) -> str:
@@ -259,11 +264,12 @@ class Store:
 
     @staticmethod
     def _entry(row) -> dict:
-        return {**dict(row), "done": bool(row["done"]), "people": json.loads(row["people"])}
+        flags = {f: bool(row[f]) for f in ("done", "yearly")}
+        return {**dict(row), **flags, "people": json.loads(row["people"])}
 
     def set_entry(self, new: dict, actor: str) -> None:
         """Adds or replaces. Without an `id` a new entry is created."""
-        new = {"people": [], "place": "", **new}  # older entries in the history don't have them
+        new = {**ADDED_LATER, **new}
         with self.db() as db:
             old = db.execute("SELECT * FROM entry WHERE id = ?", (new.get("id"),)).fetchone()
             old = old and self._entry(old)
@@ -276,9 +282,9 @@ class Store:
     @staticmethod
     def _put_entry(db, new: dict) -> int:
         return db.execute(
-            "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, people, place)"
-            " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :people, :place)",
-            {"id": None, **new, "people": to_json(new["people"])},
+            "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, yearly, people, place)"
+            " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :yearly, :people, :place)",
+            {"id": None, **ADDED_LATER, **new, "people": to_json(new.get("people", []))},
         ).lastrowid
 
     def remove_entry(self, number: int, actor: str) -> None:
@@ -394,7 +400,10 @@ class Store:
         else:
             row = db.execute("SELECT value FROM setting WHERE name = 'me'").fetchone()
             stored = row["value"] if row else ""
-        return stored == (None if expected is None else json.loads(expected))
+        if expected is None:
+            return stored is None
+        expected = json.loads(expected)
+        return stored == ({**ADDED_LATER, **expected} if c.kind == "entry" else expected)
 
     def action(self, number: int) -> tuple[dict, list[Change]]:
         """What an action is, and its changes in the order they were made."""

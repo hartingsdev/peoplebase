@@ -46,7 +46,7 @@
   {% elif a.choices and field == "value" %}<fieldset class="full choices"><legend>{{ name }}</legend><div>{% for choice, label in a.choices.items() %}<label><input type="radio" name="value" value="{{ choice }}"{% if ((e.value == choice) if e and e.value is defined else loop.first) %} checked{% endif %}><span>{{ ic(moment_icons[choice]) }}{{ t(label) }}</span></label>{% endfor %}</div></fieldset>
   {% elif field == "text" %}<label class="full">{{ name }} <textarea name="text" rows="3"{% if loop.first %} required{% endif %}>
 {{ e.text if e and e.text is defined else "" }}</textarea></label>
-  {% elif field == "done" %}<label class="check full"><input type="checkbox" name="done" value="yes"{% if e and e.done %} checked{% endif %}> {{ name }}</label>
+  {% elif field in ("done", "yearly") %}<label class="check full"><input type="checkbox" name="{{ field }}" value="yes"{% if e and e[field] %} checked{% endif %}> {{ name }}</label>
   {% elif field == "date" %}<label>{{ name }} <input name="date" value="{{ e.date_text if e and e.date_text is defined else (e.date|format_date) if e else "" }}" placeholder="{{ t("today") if kind in ("note", "moment") else t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
   {% else %}<label{% if loop.first or field == "place" %} class="full"{% endif %}>{{ name }} <input name="{{ field }}" value="{{ e[field] if e and e[field] is defined else "" }}"{% if loop.first or kind == "link" %} required{% endif %}{% if field == "place" %} list="{{ "home-places" if action else "places" }}" placeholder="{{ t("For example Lake Rursee") }}"{% elif kind == "moment" %} placeholder="{{ t("For example barbecue by the lake") }}"{% endif %}{% if kind == "link" and field == "value" %} type="url" placeholder="https://"{% endif %} autocomplete="off"></label>{% endif %}
   {% endfor %}
@@ -67,8 +67,9 @@
     {% elif kind == "link" %}<a class="title" href="{{ e.value }}" target="_blank" rel="noreferrer">{{ e.title }}</a><small>{{ e.value|hostname }}</small>
     {% else %}
     {% if e.title %}<strong class="title">{{ e.title }}</strong>{% endif %}
-    {% set facts = [e.value, e.date|format_date, t("given") if e.done else ""]|select|join(", ") %}
+    {% set facts = [e.value, e.date|format_date, t("every year") if e.yearly else "", t("given") if e.done else ""]|select|join(", ") %}
     {% if facts and kind != "note" %}<small>{{ facts }}</small>{% endif %}
+    {% if e.with is defined and e.with %}<p class="with">{{ t("with") }} {% for name in e.with %}<a data-person href="/contacts/{{ e.people[loop.index0]|slug }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
     {% if e.text %}<p>{{ e.text }}</p>{% endif %}
     {% if kind == "note" %}<small>{{ e.date|format_date }}</small>{% endif %}
     {% endif %}
@@ -77,7 +78,7 @@
     <summary class="remove" aria-label="{{ t("Edit {entry}: {text}", entry=t(a.name), text=e|summary) }}" title="{{ t("Change") }}">{{ ic("pen") }}</summary>
     <div class="field-box">
       {{ entry_form(path, kind, a, e, companions) }}
-      <form method="post" action="{{ path }}/entries/{{ e.id }}/delete" data-fragment><button class="remove-entry">{{ t("Remove {entry}", entry=t(a.name)) }}</button>{% if kind == "moment" and e.with %} <small>{{ t("Removes it for {names} too.", names=e.with|join(", ")) }}</small>{% endif %}</form>
+      <form method="post" action="{{ path }}/entries/{{ e.id }}/delete" data-fragment><button class="remove-entry">{{ t("Remove {entry}", entry=t(a.name)) }}</button>{% if e.with is defined and e.with %} <small>{{ t("Removes it for {names} too.", names=e.with|join(", ")) }}</small>{% endif %}</form>
     </div>
   </details>
 </li>

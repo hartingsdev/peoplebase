@@ -39,6 +39,7 @@ FIELD_LABELS = {
     "gender": q("Gender"),
     "deceased": q("Deceased"),
     "death_date": q("Date of death"),
+    "death_yearly": q("Remembered every year"),
     "skipped": q("Skipped"),
 }
 # Can also be in stored cards, in the language of that time.
