@@ -95,18 +95,21 @@
       <h2>{{ t("Relationships") }}</h2>
       {% for name, group in surroundings %}
       {% if surroundings|length > 1 %}<h3>{{ name }}</h3>{% endif %}
-      <ul class="surroundings">
+      {% set long = group|length > 6 %}
+      <ul class="surroundings{% if long %} long{% endif %}" id="relationships-{{ loop.index }}">
         {% for p in group %}
-        <li{% if p.ended %} class="ended"{% endif %}><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p) }}<span><strong>{{ p.name }}{{ cross(p) }}</strong><small>{{ [p.label, p|period]|select|join(", ") }}</small></span></a>
+        {% set classes = [("ended" if p.ended else ""), ("extra" if long and loop.index > 5 else "")]|select|join(" ") %}
+        <li{% if classes %} class="{{ classes }}"{% endif %}><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p) }}<span><strong>{{ p.name }}{{ cross(p) }}</strong><small>{{ [p.label, p|period]|select|join(", ") }}</small></span></a>
           <details>
             <summary class="remove" aria-label="{{ t("Change relationship with {name}", name=p.name) }}" title="{{ t("Change") }}">{{ ic("pen") }}</summary>
             <div class="field-box">
-              <form class="entry-form" method="post" action="{{ path }}/relationships/{{ p.id }}" data-fragment>{{ period_fields(p) }}<button class="button">{{ t("Save") }}</button></form>
+              <form class="entry-form" method="post" action="{{ path }}/relationships/{{ p.id }}" data-fragment>{{ period_fields(p) }}<p class="choice"><a class="secondary" href="{{ path }}#relationships" data-cancel>{{ t("Cancel") }}</a><button class="button">{{ t("Save") }}</button></p></form>
               <form method="post" action="{{ path }}/relationships/{{ p.id }}/delete" data-fragment><button class="remove-entry">{{ t("Remove relationship") }}</button></form>
             </div>
           </details></li>
         {% endfor %}
       </ul>
+      {% if long %}<button type="button" class="more-people add-link" aria-controls="relationships-{{ loop.index }}" aria-expanded="false" data-more="{{ t("{n} more", n=group|length - 5) }}" data-fewer="{{ t("Show fewer") }}">{{ t("{n} more", n=group|length - 5) }}</button>{% endif %}
       {% endfor %}
       {% if others %}
       <details class="add-relationship">
@@ -116,7 +119,7 @@
           <label>{{ t("is the") }} <select name="kind" required aria-label="{{ t("Type of relationship") }}"><option value="">{{ t("Choose a relationship") }}</option>{% for title, kinds in kind_groups %}<optgroup label="{{ title }}">{% for kind, name in kinds %}<option value="{{ kind }}">{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
           <p>{{ t("of {name}", name=short_name) }}</p>
           <div class="period">{{ period_fields() }}</div>
-          <button class="button">{{ t("Add") }}</button>
+          <p class="choice"><a class="secondary" href="{{ path }}#relationships" data-cancel>{{ t("Cancel") }}</a><button class="button">{{ t("Add") }}</button></p>
         </form>
       </details>
       {% endif %}

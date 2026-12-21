@@ -23,6 +23,7 @@ KINDS = {
     "godparent": ("godchild", q("godparent"), q("godfather"), q("godmother")),
     "godchild": ("godparent", q("godchild"), q("godson"), q("goddaughter")),
     "spouse": ("spouse", q("spouse"), q("husband"), q("wife")),
+    "engaged": ("engaged", q("fiancé or fiancée"), q("fiancé"), q("fiancée")),
     "partner": ("partner", q("partner"), q("partner|male"), q("partner|female")),
     "date": ("date", q("date"), q("date"), q("date")),
     "lover": ("lover", q("lover"), q("lover|male"), q("lover|female")),
@@ -42,6 +43,7 @@ MUTUAL = {
     "sibling": q("siblings"),
     "cousin": q("cousins"),
     "spouse": q("married"),
+    "engaged": q("engaged"),
     "partner": q("partners"),
     "date": q("dating"),
     "lover": q("lovers"),
@@ -119,13 +121,15 @@ ANCESTORS = {"parent", "grandparent"}
 # Nobody is one of these for someone who is one of these for them.
 ONE_WAY = (ANCESTORS | {"aunt_uncle"}, {"step_parent"}, {"godparent"})
 _CLOSE_FAMILY = ("parent", "grandparent", "sibling")
-_COUPLES = ("spouse", "partner", "date", "lover", "ex")
+_COUPLES = ("spouse", "engaged", "partner", "date", "lover", "ex")
 NEVER_BOTH = {
     *map(frozenset, product(_CLOSE_FAMILY, _COUPLES)),
     frozenset(("parent", "sibling")),
     frozenset(("grandparent", "sibling")),
 }
-ONE_AFTER_THE_OTHER = {frozenset(("ex", "spouse")), frozenset(("ex", "partner"))}
+ONE_AFTER_THE_OTHER = {frozenset(("ex", kind)) for kind in ("spouse", "engaged", "partner")}
+# Who counts as a couple now, for example to show them side by side.
+TOGETHER = ("spouse", "engaged", "partner")
 YOUNGEST_PARENT = 12  # years
 
 

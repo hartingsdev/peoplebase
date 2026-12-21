@@ -239,6 +239,9 @@ def test_nobody_is_their_own_ancestor(service, people, relate):
         ("grandchild", "lover"),
         ("spouse", "ex"),
         ("ex", "partner"),
+        ("sibling", "engaged"),
+        ("engaged", "parent"),
+        ("engaged", "ex"),
     ],
 )
 def test_kinds_that_exclude_each_other(relate, first, second):
@@ -262,6 +265,9 @@ def test_kinds_that_exclude_each_other(relate, first, second):
         ("manager", "report"),
         ("ex", "lover"),
         ("spouse", "partner"),
+        ("engaged", "spouse"),
+        ("partner", "engaged"),
+        ("cousin", "engaged"),
     ],
 )
 def test_what_really_happens_is_accepted(service, people, relate, kinds):
@@ -279,6 +285,39 @@ def test_married_first_and_separated_later(service, people, relate):
     assert len(seen(service, people["Anna"])) == 2
     relate("Anna", "ex", "Cleo")
     relate("Anna", "spouse", "Cleo", "2001", "2003")  # it isn't known when the rest was
+
+
+def test_engaged_is_mutual_and_has_words_for_both(service, people, relate):
+    relate("Anna", "engaged", "Ben", "2024")
+    assert seen(service, people["Anna"]) == [("Ben", "Fiancé", "2024", "", False)]
+    assert seen(service, people["Ben"]) == [("Anna", "Fiancée", "2024", "", False)]
+
+
+def test_engaged_first_and_separated_later(service, people, relate):
+    relate("Anna", "engaged", "Ben", "2010", "2012")
+    relate("Anna", "spouse", "Ben", "2012")
+    relate("Anna", "ex", "Cleo", "2009")
+    refused(relate, "Anna", "engaged", "Cleo")
+    relate("Anna", "engaged", "Cleo", "2005", "2006")
+
+
+def test_couples_are_the_current_spouses_fiances_and_partners(service, people, relate):
+    relate("Anna", "spouse", "Ben")
+    relate("Cleo", "engaged", "David")
+    relate("Anna", "partner", "David", "2001", "2003")
+    relate("Ben", "lover", "Cleo")
+    relate("Ben", "sibling", "David")
+    pair = lambda a, b: frozenset((people[a], people[b]))
+    assert service.couples() == {pair("Anna", "Ben"), pair("Cleo", "David")}
+
+
+def test_the_page_shows_a_couple_together(me, service, people, relate):
+    for grandparent in ("Ben", "Cleo", "David"):
+        relate(grandparent, "grandparent", "Anna")
+    relate("Ben", "spouse", "David")
+    page = me.get(f"/contacts/{people['Anna']}").text
+    shown = page[page.index('class="surroundings"') :]
+    assert shown.index(">Ben<") < shown.index(">David<") < shown.index(">Cleo<")
 
 
 def test_two_spouses_are_possible(service, people, relate):
