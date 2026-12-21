@@ -8,13 +8,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from . import i18n, schema
+from .dates import TIMEZONE
 from .entries import participants, without
 from .photo_archive import SIDES, keep_only_current, remove_unused, store_photos, with_photos
-
-TIMEZONE = ZoneInfo("Europe/Berlin")
 
 # Who changed something, for the history, if it was neither a device nor a key.
 # Translated only when shown.

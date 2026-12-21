@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from helpers import Device
+from helpers import Device, app_today
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 
@@ -83,7 +83,7 @@ def test_creating_and_renewing_on_the_page(me, store):
 
 
 def in_days(days):
-    return (datetime.now() + timedelta(days=days)).date().isoformat()
+    return (app_today() + timedelta(days=days)).isoformat()
 
 
 @pytest.mark.parametrize(

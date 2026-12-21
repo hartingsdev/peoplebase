@@ -11,7 +11,7 @@ stored one stays.
 import argparse
 import sys
 import threading
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
 from typing import ClassVar
@@ -26,6 +26,7 @@ from identity_provider import IdentityProvider
 
 from peoplebase.accounts import Accounts
 from peoplebase.app import Settings, create_app
+from peoplebase.dates import TIMEZONE
 from peoplebase.i18n import CATALOGUES
 from peoplebase.service import ContactService
 
@@ -84,7 +85,7 @@ def samples(v: ContactService) -> None:
     for number, (first_name, last_name, gender, birthday, job, how_met, circles) in enumerate(PEOPLE):
         if first_name in uid:
             continue
-        soon = date.today() + timedelta(days=9)
+        soon = datetime.now(TIMEZONE).date() + timedelta(days=9)
         uid[first_name] = v.create(
             {
                 "first_name": first_name,
@@ -98,13 +99,13 @@ def samples(v: ContactService) -> None:
             },
             ACTOR,
         )
-    soon = date.today() + timedelta(days=20)
+    soon = datetime.now(TIMEZONE).date() + timedelta(days=20)
     for person, kind, of, *period in RELATIONSHIPS:
         period = [value.format(soon=f"{soon.year - 10}-{soon:%m-%d}") for value in period]
         v.set_relationship(uid[person], kind, uid[of], ACTOR, *period)
     if not any(k["entries"]["moment"] for k in v.contacts()):
         for days, kind, title, place, (first, *others) in MOMENTS:
-            day = (date.today() - timedelta(days=days)).isoformat()
+            day = (datetime.now(TIMEZONE).date() - timedelta(days=days)).isoformat()
             details = {"value": kind, "title": title, "date": day, "place": place}
             details["people"] = [uid[name] for name in others]
             v.set_entry(uid[first], "moment", details, ACTOR)

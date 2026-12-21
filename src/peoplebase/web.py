@@ -1417,7 +1417,7 @@ def site(
         if account is None:
             return redirect("/login")
         select_language(account.store.language)
-        name = f"peoplebase-{date.today():%Y-%m-%d}.zip"
+        name = f"peoplebase-{datetime.now(TIMEZONE):%Y-%m-%d}.zip"
         return Response(
             account.service.export(),
             media_type="application/zip",
