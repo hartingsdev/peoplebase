@@ -14,7 +14,7 @@ On Android: DAVx5 needs the permission for the local network when the server is 
 | 6 | Delete the last phone number in eM Client | Number gone | | |
 | 7 | Two numbers with custom labels, then change their order | Labels stay with the right number | | |
 | 8 | Delete one of three contacts | Exactly this one gone | passed, 20 Dec 2026, also bringing it back from the history | |
-| 9 | Both offline, change the same contact differently, then sync | Nothing is lost silently, both versions are in the history or get reported | | |
+| 9 | Both offline, change the same contact differently, then sync | Nothing is lost silently, both versions are in the history or get reported | passed, 21 Dec 2026: different fields are joined, the same field becomes a conflict to choose in the browser | passed, 21 Dec 2026: the same |
 | 10 | Birthday on 29 February | Appears on 28 February in 2027 | | |
 | 11 | Birthday without a year on the phone | Appears without a year. What does eM Client show on the contact? | | |
 | 12 | Change an event in the birthday calendar | Is rejected or reset | | |
