@@ -491,6 +491,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         q = request.query_params
         search, circle, view = q.get("search", "").strip(), q.get("circle", ""), q.get("view", "")
         sort = "last_contact" if q.get("sort") == "last_contact" else ""
+        interest = q.get("interest", "")
         if view == "to-complete":
             title, contacts = t("To complete"), service.contacts_to_complete()
         elif view == "birthdays":
@@ -499,10 +500,10 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             open_ones = {c["uid"] for c in service.open_conflicts()}
             title, contacts = t("Conflicts"), [k for k in service.contacts() if k["uid"] in open_ones]
         else:
-            view, title = "", circle or t("Everyone")
-            contacts = service.contacts(search, by=sort or "name")
+            view, title = "", interest or circle or t("Everyone")
+            contacts = service.contacts(search, by=sort or "name", interest=interest)
         if view:  # the fixed views have an order of their own
-            sort = ""
+            sort = interest = ""
         if circle:
             contacts = [k for k in contacts if circle in k["circles"]]
         if search and view:
@@ -516,23 +517,30 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             query = urlencode([(n, w) for n, w in values.items() if w])
             return f"?{query}" if query else ""
 
-        query_string = address(view=view, circle=circle, search=search, sort=sort)
+        query_string = address(view=view, circle=circle, interest=interest, search=search, sort=sort)
         return {
             "search": search,
             "circle": circle,
+            "interest": interest,
             "view": view,
             "title": title,
             "groups": groups,
             "count": len(contacts),
-            "duplicates": 0 if circle or search or view == "birthdays" else len(service.duplicates()),
+            "duplicates": 0
+            if interest or circle or search or view == "birthdays"
+            else len(service.duplicates()),
             "sort": sort,
             "orders": []
             if view
             else [
-                (name, "/people" + address(circle=circle, search=search, sort=order), order == sort)
+                (
+                    name,
+                    "/people" + address(circle=circle, interest=interest, search=search, sort=order),
+                    order == sort,
+                )
                 for name, order in ((t("By name"), ""), (t("Longest without contact"), "last_contact"))
             ],
-            "add_me": not (view or circle or search or sort or any(k["me"] for k in contacts)),
+            "add_me": not (view or circle or interest or search or sort or any(k["me"] for k in contacts)),
             "query_string": query_string,
         }
 
@@ -633,6 +641,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "kind_groups": kind_groups(),
             "entry_kinds": ENTRY_KINDS,
             "places": service.place_suggestions(),
+            "interests": service.interests(),
             "history": service.history(uid, 10),
             "map_service": store.map_service,
         }

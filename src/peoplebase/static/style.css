@@ -227,6 +227,17 @@ a.value { cursor: pointer; }
 .info .ic { width: 15px; height: 15px; }
 .info:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 .info:hover::after, .info:focus::after { content: attr(data-tip); position: absolute; left: -60px; bottom: calc(100% + 8px); z-index: 5; width: max-content; max-width: min(260px, 80vw); padding: 7px 10px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 500; line-height: 1.4; letter-spacing: 0; white-space: normal; }
+.about { margin-bottom: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { display: inline-flex; align-items: center; padding-left: 12px; border-radius: 20px; background: var(--fill); }
+.chips a { font-size: 13px; font-weight: 550; text-decoration: none; }
+.chips a:hover { text-decoration: underline; }
+.chips .remove { width: 30px; height: 30px; border-radius: 50%; }
+.facts li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.facts li:first-child { border-top: 0; }
+.facts li > span { flex: 1; min-width: 0; padding: 7px 0; }
+.quick-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.quick-add input { flex: 1; min-width: 0; }
 .entries { display: grid; }
 .entry-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .wide .entries { margin-top: 12px; }

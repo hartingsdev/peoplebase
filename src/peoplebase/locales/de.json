@@ -738,5 +738,16 @@
   "Last contact {n} days ago, {what}": "Letzter Kontakt vor {n} Tagen, {what}",
   "By name": "Nach Name",
   "Longest without contact": "Am längsten ohne Kontakt",
-  "Order": "Reihenfolge"
+  "Order": "Reihenfolge",
+  "fact": "Fakt",
+  "Facts": "Fakten",
+  "Fact": "Fakt",
+  "interest": "Interesse",
+  "Interests": "Interessen",
+  "Interest": "Interesse",
+  "Add an interest": "Interesse hinzufügen",
+  "Add a fact": "Fakt hinzufügen",
+  "Remove {entry}: {text}": "{entry} entfernen: {text}",
+  "{name} already has the interest “{interest}”.": "{name} hat das Interesse „{interest}“ schon.",
+  "Nobody has the interest “{name}”.": "Niemand hat das Interesse „{name}“."
 }

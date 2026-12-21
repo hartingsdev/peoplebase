@@ -275,7 +275,10 @@ document.addEventListener("submit", async (e) => {
     changed = true;
     const wrapper = document.createElement("div");
     wrapper.innerHTML = text;
-    person.replaceWith($("#person", wrapper));
+    const fresh = $("#person", wrapper);
+    person.replaceWith(fresh);
+    // Facts and interests often come several at a time.
+    if (form.matches(".quick-add")) $(`.quick-add.${form.kind.value} input[name=title]`, fresh).focus();
   } catch (error) {
     button.disabled = false;
     const notice = Object.assign(document.createElement("p"), { className: "error", textContent: readable(error) });

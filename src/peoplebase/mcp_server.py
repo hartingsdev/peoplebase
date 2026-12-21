@@ -61,7 +61,13 @@ class PostalAddress(TypedDict, total=False):
 
 
 class EntryDetails(TypedDict, total=False):
-    title: Annotated[str, Field(description="The event, the gift idea, the pet's name or the link's title")]
+    title: Annotated[
+        str,
+        Field(
+            description="The fact (one short line, e.g. Allergic to cats), the interest (a keyword, e.g."
+            " Climbing), the event, the gift idea, the pet's name or the link's title"
+        ),
+    ]
     text: str
     date: PartialDate
     place: Annotated[str, Field(description="Only for moment: where it was, e.g. Lake Rursee")]
@@ -174,13 +180,13 @@ def create_mcp_server(
 
     @tool()
     def search_contacts(
-        search: str = "", sort: Literal["name", "last_contact"] = "name"
+        search: str = "", sort: Literal["name", "last_contact"] = "name", interest: str = ""
     ) -> list[dict[str, Any]]:
         """Finds contacts by name, number, email, address, company, note or how they met. Empty returns all.
         `last_contact` is the latest moment with someone that isn't in the future: date, type and title.
         Sorted by it, the longest without contact come first and those without any moment last. People who
-        have died and the owner are not in that order."""
-        return service().contacts(search, by=sort)
+        have died and the owner are not in that order. `interest` keeps only those who share that interest."""
+        return service().contacts(search, by=sort, interest=interest)
 
     @tool()
     def get_contact(uid: str) -> dict[str, Any]:
@@ -331,8 +337,9 @@ def create_mcp_server(
         entry_id: int | None = None,
         version: str | None = None,
     ) -> dict[str, Any]:
-        """Adds a moment (something they did together, a call, a message), dated note, life event, gift idea,
-        pet or link to a person. A moment with several people is one entry: pass the others in `people`, then
+        """Adds a moment (something they did together, a call, a message), fact, interest, dated note, life
+        event, gift idea, pet or link to a person. An interest is written the way it is already in use
+        elsewhere, and nobody has one twice. A moment with several people is one entry: pass the others in `people`, then
         it shows up for all of them. With entry_id and version (both listed under `entries` in get_contact)
         it replaces an existing entry as a whole."""
         service().set_entry(uid, kind, dict(details), actor(), entry_id, version)

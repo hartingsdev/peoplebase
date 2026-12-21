@@ -98,7 +98,7 @@ class ContactService:
             }
         return result
 
-    def contacts(self, search: str = "", by: str = "name") -> list[dict]:
+    def contacts(self, search: str = "", by: str = "name", interest: str = "") -> list[dict]:
         """Contacts by name. Every word of the search has to appear somewhere.
 
         By "last_contact" the longest without contact come first, those without any moment last. Whoever
@@ -131,7 +131,10 @@ class ContactService:
                 for variant in (number["value"], number["value"].replace("(0)", ""))
             )
             words = searchable(search).split()
-            if all(w in haystack or (w.isdigit() and w in numbers) for w in words):
+            shared = not interest or any(
+                e["title"].casefold() == interest.casefold() for e in k["entries"]["interest"]
+            )
+            if shared and all(w in haystack or (w.isdigit() and w in numbers) for w in words):
                 matches.append(self._public(k))
         matches.sort(key=lambda k: searchable(k["name"]))
         if by == "name":
@@ -226,6 +229,12 @@ class ContactService:
             for since in [created.get(uid, unknown)]
         ]
         return sorted(incomplete, key=lambda k: -k["number"])
+
+    def interests(self) -> list[str]:
+        """All interests in use, the most frequent first, as suggestions while typing."""
+        entries = (k["entries"]["interest"] for k in self._everyone().values())
+        counts = Counter(e["title"] for items in entries for e in items)
+        return sorted(counts, key=lambda name: (-counts[name], searchable(name)))
 
     def place_suggestions(self) -> list[str]:
         """Where moments have been so far, the most frequent places first, then the latest."""
@@ -587,7 +596,18 @@ class ContactService:
                 )
                 owner = stored["uid"] if stored["uid"] in everybody else uid
                 new = entry_types.shared({**new, "people": everybody}, owner, everybody)
+            if kind == "interest":
+                self._spell_interest(new, k)
             self.store.set_entry(new, actor)
+
+    def _spell_interest(self, new: dict, k: dict) -> None:
+        """ "climbing" and "Climbing" are one interest, written the way somebody else already has it."""
+        others = [e for e in self.store.entries() if e["id"] != new.get("id") and e["kind"] == "interest"]
+        new["title"] = next((e["title"] for e in others if entry_types.same(e, new)), new["title"])
+        if any(e["id"] != new.get("id") and entry_types.same(e, new) for e in k["entries"]["interest"]):
+            raise InvalidInput(
+                t("{name} already has the interest “{interest}”.", name=k["name"], interest=new["title"])
+            )
 
     def add_moment(self, people: list[str], details: dict, actor: str) -> None:
         """A moment that isn't added from one person's page."""

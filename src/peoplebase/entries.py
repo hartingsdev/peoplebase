@@ -45,6 +45,8 @@ KINDS = {
             "other": q("Something else"),
         },
     ),
+    "fact": EntryKind(q("fact"), q("Facts"), "info", {"title": q("Fact")}, False),
+    "interest": EntryKind(q("interest"), q("Interests"), "heart", {"title": q("Interest")}, False),
     "note": EntryKind(q("note"), q("Notes"), "note", {"text": q("Note"), "date": q("Date")}),
     "event": EntryKind(
         q("event"),
@@ -73,6 +75,14 @@ KINDS = {
     ),
     "link": EntryKind(q("link"), q("Links"), "chain", {"title": q("Title"), "value": q("Address")}, False),
 }
+
+
+# A short line about a person. The same one twice says nothing new.
+ONCE = ("fact", "interest")
+
+
+def same(a: dict, b: dict) -> bool:
+    return a["kind"] == b["kind"] and a["title"].casefold() == b["title"].casefold()
 
 
 def checked(kind: str, details: dict) -> dict:

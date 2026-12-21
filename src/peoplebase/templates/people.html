@@ -7,7 +7,7 @@
   <div class="list-header">
     <div class="title"><h1>{{ w.title }}</h1><a class="round" href="/new" aria-label="{{ t("New contact") }}" title="{{ t("New contact") }}">{{ ic("plus") }}</a></div>
     <form class="search" role="search" action="/people" data-search="#results">
-      {% if w.circle %}<input type="hidden" name="circle" value="{{ w.circle }}">{% endif %}{% if w.view %}<input type="hidden" name="view" value="{{ w.view }}">{% endif %}{% if w.sort %}<input type="hidden" name="sort" value="{{ w.sort }}">{% endif %}
+      {% if w.circle %}<input type="hidden" name="circle" value="{{ w.circle }}">{% endif %}{% if w.interest %}<input type="hidden" name="interest" value="{{ w.interest }}">{% endif %}{% if w.view %}<input type="hidden" name="view" value="{{ w.view }}">{% endif %}{% if w.sort %}<input type="hidden" name="sort" value="{{ w.sort }}">{% endif %}
       {{ ic("search") }}<input type="search" name="search" value="{{ w.search }}" placeholder="{{ t("Search") }}" aria-label="{{ t("Search people") }}" autocomplete="off"><kbd aria-hidden="true">/</kbd>
       <button class="visually-hidden">{{ t("Search") }}</button>
     </form>
@@ -36,6 +36,7 @@
       {% if w.search %}<p>{{ t("Nobody matches “{text}”.", text=w.search) }}</p><a href="/people">{{ t("Show everyone") }}</a>
       {% elif w.view == "to-complete" %}<p>{{ t("All done. New contacts from your phone will appear here.") }}</p>
       {% elif w.view == "birthdays" %}<p>{{ t("No birthdays yet.") }}</p>
+      {% elif w.interest %}<p>{{ t("Nobody has the interest “{name}”.", name=w.interest) }}</p><a href="/people">{{ t("Show everyone") }}</a>
       {% elif w.circle %}<p>{{ t("Nobody is in “{name}” yet. You can choose circles when you edit a person.", name=w.circle) }}</p>
       {% else %}<p>{{ t("Nobody here yet.") }}</p><a class="button" href="/new">{{ t("Add your first contact") }}</a>{% endif %}
     </div>
