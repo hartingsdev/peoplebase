@@ -4,9 +4,9 @@ import io
 import json
 import sqlite3
 import zipfile
-from datetime import date
 
 import pytest
+from helpers import app_today
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 from test_mcp import call_tools
@@ -46,7 +46,7 @@ def test_a_moment_belongs_to_everyone_who_was_there(service, people):
 def test_type_and_date_are_filled_in_and_nothing_else_is_required(service, people):
     service.set_entry(people["Anna"], "moment", {}, ACTOR)
     (m,) = moments(service, people["Anna"])
-    assert (m["value"], m["date"], m["title"]) == ("meetup", date.today().isoformat(), "")
+    assert (m["value"], m["date"], m["title"]) == ("meetup", app_today().isoformat(), "")
     assert service.history(people["Anna"])[0]["text"] == "Moment added: Met up"
 
 

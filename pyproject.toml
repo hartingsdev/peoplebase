@@ -40,4 +40,6 @@ testpaths = ["tests"]
 line-length = 110
 
 [tool.ruff.lint]
+# The clock of the computer may be a day ahead or behind: say which zone's date is meant.
+extend-select = ["DTZ005", "DTZ011"]
 ignore = ["FLY002", "SIM905"]

@@ -5,9 +5,9 @@ has to come from the texts of the interface.
 """
 
 import io
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
-from helpers import read_form
+from helpers import app_today, read_form
 from PIL import Image
 
 ACTOR = "Browser"
@@ -19,7 +19,7 @@ OWN_WORDS = (
 
 def populate(v, store) -> dict[str, str]:
     """Creates the data set and returns the UIDs."""
-    soon = date.today() + timedelta(days=1)
+    soon = app_today() + timedelta(days=1)
     upcoming = f"{soon.year - 43}-{soon:%m-%d}" if (soon.month, soon.day) != (2, 29) else "1980-02-28"
     address = {"street": "Xyzzy 1", "postal_code": "1", "city": "Corge", "country": "Thud"}
     uid = {
@@ -27,7 +27,7 @@ def populate(v, store) -> dict[str, str]:
         "wim": v.create({"first_name": "Wim", "deceased": True, "death_date": "2020-03"}, "Phonix"),
         "vex": v.create({"first_name": "Vex"}, "AI (OAuth)"),
         "blip": v.create({"first_name": "Blip", "birthday": "~1980"}, "Phonix"),
-        "thud": v.create({"first_name": "Thud", "birthday": f"{date.today().year - 1}-01-01"}, "Phonix"),
+        "thud": v.create({"first_name": "Thud", "birthday": f"{app_today().year - 1}-01-01"}, "Phonix"),
     }
     uid["zora"] = v.create(
         {
@@ -72,7 +72,7 @@ def populate(v, store) -> dict[str, str]:
         {"title": "Garply", "text": "Grault", "place": "Corge", "people": [uid["yan"], uid["wim"]]},
         ACTOR,
     )
-    before = date.today().replace(day=min(date.today().day, 28))
+    before = app_today().replace(day=min(app_today().day, 28))
     for years in (0, 1, 3):
         v.set_entry(
             uid["wim"],
@@ -81,7 +81,7 @@ def populate(v, store) -> dict[str, str]:
             ACTOR,
         )
     v.set_entry(uid["blip"], "moment", {"title": "Blip", "date": "2020-01", "text": "Thud"}, ACTOR)
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    yesterday = (app_today() - timedelta(days=1)).isoformat()
     for kind in ("call", "message", "other", "meetup", "call"):
         v.set_entry(z, "moment", {"value": kind, "date": yesterday}, ACTOR)
     v.set_entry(z, "event", {"title": "Xyzzy", "date": "9.2014", "text": "Corge"}, ACTOR)
@@ -108,7 +108,7 @@ def visit(http, uid: dict[str, str]) -> dict[str, object]:
     z = f"/contacts/{uid['zora']}"
     paths = {
         "home": "/",
-        "home_day": f"/?day={date.today().isoformat()}",
+        "home_day": f"/?day={app_today().isoformat()}",
         "people": "/people",
         "person": z,
         "network": "/network",

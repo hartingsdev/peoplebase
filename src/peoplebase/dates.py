@@ -5,9 +5,13 @@ Stored as `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, so they sort correctly by themselve
 
 import re
 from datetime import date
+from zoneinfo import ZoneInfo
 
 from .i18n import in_all_languages, q, t
 from .vcard import YEARS, InvalidInput
+
+# What "today" means, wherever the clock of the computer is set to.
+TIMEZONE = ZoneInfo("Europe/Berlin")
 
 MONTHS = (
     *(q("January"), q("February"), q("March"), q("April"), q("May"), q("June")),

@@ -1401,7 +1401,7 @@ def _date_in_year(year: int, month: int, day: int) -> date:
 
 def _has_ended(b: dict) -> bool:
     """The last day still counts. "Until 2026", entered in 2026, is taken as over."""
-    return bool(b["until"]) and b["until"] < date.today().isoformat()
+    return bool(b["until"]) and b["until"] < _today().isoformat()
 
 
 def _conflict_summary(c: dict) -> dict:

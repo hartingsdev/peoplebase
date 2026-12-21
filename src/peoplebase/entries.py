@@ -6,9 +6,9 @@ then form, history, search, export and MCP know it.
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import datetime
 
-from .dates import parse_date, parse_yearly
+from .dates import TIMEZONE, parse_date, parse_yearly
 from .i18n import capitalized, q, t
 from .vcard import InvalidInput, check
 
@@ -141,7 +141,7 @@ def checked(kind: str, details: dict) -> dict:
     if not e[required]:
         raise InvalidInput(t("{entry}: “{field}” is missing.", entry=name, field=t(fields[required])))
     if kind in ("note", "moment") and not e["date"]:
-        e["date"] = date.today().isoformat()
+        e["date"] = datetime.now(TIMEZONE).date().isoformat()
     if kind == "link" and not e["value"].lower().startswith(("https://", "http://")):
         raise InvalidInput(t("Link: the address has to start with https:// or http://."))
     return e

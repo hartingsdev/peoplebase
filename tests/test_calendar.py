@@ -1,8 +1,7 @@
 """The calendar page: who has a birthday in a month."""
 
-from datetime import date
-
 import pytest
+from helpers import app_today
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 
@@ -106,7 +105,7 @@ def test_the_year_follows_the_deceased_toggle_and_the_month_the_year_the_toggle(
 @pytest.mark.parametrize("month", ["", "x", "2030-13", "2030", "0000-01", "9999-12", "2030-1-1"])
 def test_a_month_that_makes_no_sense_shows_the_current_one(me, month):
     response = me.get("/calendar", params={"month": month})
-    today = date.today()
+    today = app_today()
     assert response.status_code == 200 and f'datetime="{today:%Y-%m}-01"' in response.text
 
 
