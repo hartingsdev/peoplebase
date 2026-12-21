@@ -120,3 +120,17 @@ def test_conflicts_from_devices_get_a_table_of_their_own(tmp_path):
     assert store.conflicts() == []
     store.add_conflict("a", "Phone", "BEGIN:VCARD\r\nEND:VCARD\r\n", None)
     assert [(c["uid"], c["actor"], c["base"]) for c in store.conflicts()] == [("a", "Phone", None)]
+
+
+def test_a_link_to_photos_gets_a_column_of_its_own(tmp_path):
+    """Added in step 8."""
+    file = tmp_path / "peoplebase.sqlite"
+    with closing(sqlite3.connect(file, isolation_level=None)) as db:
+        db.row_factory = sqlite3.Row
+        for step in schema.STEPS[:7]:
+            step(db)
+        db.execute("PRAGMA user_version = 7")
+        db.execute("INSERT INTO extras (uid, how_met) VALUES ('a', 'Choir')")
+    extras = Store(tmp_path).extras()["a"]
+    assert version(file) == len(schema.STEPS)
+    assert (extras["how_met"], extras["photos_link"]) == ("Choir", "")

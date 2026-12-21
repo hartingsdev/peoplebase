@@ -56,7 +56,7 @@ class PostalAddress(TypedDict, total=False):
     postal_code: Annotated[str, Field(description="Postcode")]
     city: Annotated[str, Field(description="Town or city")]
     region: str
-    country: Annotated[str, Field(description="Country")]
+    country: Annotated[str, Field(description="Name of the country, in the user's language")]
     label: str
 
 
@@ -119,6 +119,10 @@ class ContactFields(TypedDict, total=False):
     gender: Annotated[
         Literal["", "m", "f", "x"],
         Field(description="Decides words like uncle/aunt. f = female, m = male, x = non-binary"),
+    ]
+    photos_link: Annotated[
+        str,
+        Field(description="https:// address of this person's page in a photo library. Not sent to devices"),
     ]
     deceased: Annotated[bool, Field(description="Has died")]
     death_date: Annotated[str, Field(description="Date of death: YYYY, YYYY-MM or YYYY-MM-DD")]

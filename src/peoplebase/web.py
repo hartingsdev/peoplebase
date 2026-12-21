@@ -603,6 +603,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "places": service.place_suggestions(),
             "history": service.history(uid, 10),
             "map_service": store.map_service,
+            "photos_address": service.photos_address(k),
         }
 
     def contact(request, _):
@@ -726,6 +727,8 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             genders=[(value, t(name)) for value, name in GENDERS.items()],
             labels=[t(TYPE_TO_LABEL[vcard_type]) for vcard_type in ("cell", "home", "work", "fax")],
             services=[t("Website"), "Signal", "Telegram", "Threema", "WhatsApp", "Matrix", "Instagram"],
+            countries=service.country_suggestions(),
+            library=store.photo_library,
             people=[p for p in service.contacts() if not k or p["uid"] != k["uid"]],
         )
 
@@ -996,6 +999,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             account_name=store.name,
             languages=names(),
             map_service=store.map_service,
+            photo_library=store.photo_library,
             notice=notice(request),
         )
 
@@ -1042,6 +1046,11 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         service.set_map_service(f.get("map_service", ""))
         flash(request, t("Saved."))
         return redirect("/settings#maps")
+
+    def set_photo_library(request, f):
+        service.set_photo_library(f.get("name", ""), f.get("url", ""))
+        flash(request, t("Saved."))
+        return redirect("/settings#photos")
 
     def about(request, _):
         return view(
@@ -1092,6 +1101,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/settings/circles", endpoint(set_circle), methods=["POST"]),
         Route("/settings/you", endpoint(set_me), methods=["POST"]),
         Route("/settings/map", endpoint(set_map_service), methods=["POST"]),
+        Route("/settings/photos", endpoint(set_photo_library), methods=["POST"]),
         Route("/settings/access/{number:int}/renew", endpoint(renew), methods=["POST"]),
         Route("/settings/access/{number:int}/revoke", endpoint(revoke), methods=["POST"]),
         Route("/language", endpoint(set_language), methods=["POST"]),

@@ -24,6 +24,7 @@ TEXT_FIELDS = (
     "food",
     "note",
     "gender",
+    "photos_link",
 )
 DATE_FIELDS = ("met_on", "death_date")
 MULTILINE = {"how_met", "food", "note", "street"}

@@ -155,6 +155,11 @@ def _sync_conflicts(db: sqlite3.Connection) -> None:
     db.execute("CREATE INDEX IF NOT EXISTS sync_conflict_uid ON sync_conflict (uid)")
 
 
+def _photo_links(db: sqlite3.Connection) -> None:
+    """A link from a contact to their photos in a photo library."""
+    add_columns(db, "extras", photos_link="TEXT NOT NULL DEFAULT ''")
+
+
 STEPS = (
     _baseline,
     _photos_once,
@@ -163,6 +168,7 @@ STEPS = (
     _partial_birthdays,
     _actions,
     _sync_conflicts,
+    _photo_links,
 )
 
 

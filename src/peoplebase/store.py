@@ -51,6 +51,7 @@ NO_EXTRAS = {
     "deceased": False,
     "death_date": "",
     "skipped": False,
+    "photos_link": "",  # to the photos of this person in a photo library, not for devices
 }
 
 
@@ -80,6 +81,7 @@ class Store:
         self.name = self._setting("name")  # what the identity provider calls the owner
         self.username = self._setting("username") or "me"  # for setting up devices, they ask for one
         self.map_service = self._setting("map_service") or "ask"
+        self.photo_library = (self._setting("photos_name"), self._setting("photos_url"))  # name, address
         i18n.select_language(self.language)
 
     @contextmanager
@@ -119,6 +121,11 @@ class Store:
     def set_map_service(self, name: str) -> None:
         self._set("map_service", name)
         self.map_service = name
+
+    def set_photo_library(self, name: str, url: str) -> None:
+        self._set("photos_name", name)
+        self._set("photos_url", url)
+        self.photo_library = (name, url)
 
     def me(self) -> str:
         """The UID of the contact that is the owner, or nothing."""

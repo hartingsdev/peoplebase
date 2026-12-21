@@ -174,6 +174,17 @@
   </form>
 </section>
 
+<section aria-labelledby="photos">
+  <div><h2 id="photos">{{ t("Photo library") }}</h2>
+    <p>{{ t("Where your photos of people are, for example Immich. Peoplebase only links to it, the link for a person is set when you edit them.") }}</p></div>
+  <form class="card padded fields" method="post" action="/settings/photos">
+    <label>{{ t("What it is called") }} <input name="name" value="{{ photo_library[0] }}" maxlength="60" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore></label>
+    <label>{{ t("Address") }} <input name="url" type="text" inputmode="url" value="{{ photo_library[1] }}" placeholder="https://" autocomplete="off"></label>
+    <p class="where">{{ t("If your library searches by name, put {name} where the name goes. Then everyone has a button without a link of their own.") }}</p>
+    <button class="secondary">{{ t("Save") }}</button>
+  </form>
+</section>
+
 <section aria-labelledby="language">
   <div><h2 id="language">{{ t("Language") }}</h2>
     <p>{{ t("Applies to the whole app and the birthday calendar.") }}</p></div>

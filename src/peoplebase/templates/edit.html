@@ -37,7 +37,8 @@
 {{ a.street }}</textarea></label>
   {{ address_part(a, "postal_code", t("Postcode")) }}
   {{ address_part(a, "city", t("Town or city")) }}
-  {{ address_part(a, "country", t("Country")) }}
+  {# The data attributes keep password managers away from the suggestions. #}
+  <label class="country">{{ t("Country") }} <input name="address_country" list="countries" value="{{ a.country }}" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore></label>
   {{ remove_button(t("Address")) }}
   <details{% if a.extra or a.po_box or a.region %} open{% endif %}>
     <summary>{{ t("Address line 2, PO box, region") }}</summary>
@@ -117,6 +118,11 @@
       <button type="button" class="secondary" data-more="contact_method">{{ ic("plus") }}{{ t("Add another way") }}</button>
       <template id="template-contact_method">{{ value_row("contact_method", t("Address or name"), "text", empty_row, "services") }}</template>
     </div></details>
+    <div class="kind">
+      <label>{{ t("Link to their photos") }} <span class="hint">{{ t("The address of their page in your photo library") }}</span> <input name="photos_link" type="text" inputmode="url" value="{{ e.photos_link }}" placeholder="https://" autocomplete="off"></label>
+      {% set library_name, library_url = library %}
+      {% if library_url and (k or "{name}" not in library_url) %}<a class="add-link" href="{{ library_url.replace("{name}", (k.name if k else "")|urlencode) }}" target="_blank" rel="noreferrer">{{ t("Open {name}", name=library_name or t("the photo library")) }}</a>{% endif %}
+    </div>
   </fieldset>
 
   <fieldset id="birthday">
@@ -177,6 +183,7 @@
   </div></details>
 
   <p class="where">{% if k %}{{ t("You can change the photo, relationships, events, gifts, pets and links on {name}’s page.", name=k.first_name or k.name) }}{% else %}{{ t("You can add a photo and relationships after saving.") }}{% endif %}</p>
+  <datalist id="countries">{% for name in countries %}<option value="{{ name }}"></option>{% endfor %}</datalist>
   <datalist id="services">{% for d in services %}<option value="{{ d }}"></option>{% endfor %}</datalist>
   <datalist id="labels">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>
 </form>
