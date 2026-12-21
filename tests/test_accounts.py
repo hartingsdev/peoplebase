@@ -74,7 +74,7 @@ def test_addresses_of_somebody_else_lead_nowhere(me, ben, service, store):
         ben.post(form, data={"field": "job", "value": "x", "version": "x"})
     assert [k["job"] for k in service.contacts()] == [""]
     assert store.check_key(key, "dav") and len(store.conflicts()) == 1
-    assert "Anna" not in ben.get("/history").text
+    assert "Anna" not in ben.get("/history").text and "Anna" not in ben.get("/about").text
 
 
 def test_the_session_of_one_account_does_not_open_another(me, ben, accounts):

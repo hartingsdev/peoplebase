@@ -118,6 +118,7 @@ def visit(http, uid: dict[str, str]) -> dict[str, object]:
         "edit": z + "/edit",
         "history": "/history",
         "settings": "/settings",
+        "about": "/about",
         "nobody": "/people?search=qqq",
         "open": "/people?view=to-complete",
         "birthdays": "/people?view=birthdays",

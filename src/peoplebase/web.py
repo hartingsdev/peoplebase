@@ -23,6 +23,7 @@ from starlette.staticfiles import StaticFiles
 
 from . import forms
 from . import relationships as rel
+from .about import LICENSE_URL, SOURCE_URL, packages
 from .accounts import Account, Accounts
 from .auth import Oidc, SignInFailed, TokenVerifier
 from .changes import GENDERS, display_value
@@ -1019,6 +1020,16 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         flash(request, t("Saved."))
         return redirect("/settings#maps")
 
+    def about(request, _):
+        return view(
+            "about.html",
+            "settings",
+            version=version,
+            source_url=SOURCE_URL,
+            license_url=LICENSE_URL,
+            packages=packages(),
+        )
+
     def set_language(request, f):
         service.set_language(f.get("language", ""))
         flash(request, t("The language is now English."))
@@ -1061,6 +1072,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/settings/access/{number:int}/renew", endpoint(renew), methods=["POST"]),
         Route("/settings/access/{number:int}/revoke", endpoint(revoke), methods=["POST"]),
         Route("/language", endpoint(set_language), methods=["POST"]),
+        Route("/about", endpoint(about)),
     ]
     return Router(routes)
 
