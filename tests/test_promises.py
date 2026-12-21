@@ -3,9 +3,10 @@
 import io
 import json
 import zipfile
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
+from helpers import app_today
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 from test_mcp import call_tools
@@ -21,7 +22,7 @@ def people(service):
 
 
 def day(offset):
-    return (date.today() + timedelta(days=offset)).isoformat()
+    return (app_today() + timedelta(days=offset)).isoformat()
 
 
 def promise(service, uid, title, when="", **details):
@@ -38,12 +39,12 @@ def listed(service):
 
 def test_overdue_first_then_by_date_then_without(service, people):
     a, b = people.values()
-    this_year = str(date.today().year)
+    this_year = str(app_today().year)
     promise(service, a, "Whenever")
     promise(service, b, "Some time this year", this_year)
     promise(service, a, "Next week", day(7))
     promise(service, b, "Yesterday", day(-1))
-    promise(service, a, "Long ago", str(date.today().year - 1))
+    promise(service, a, "Long ago", str(app_today().year - 1))
     promise(service, a, "Today", day(0))
     order = ["Long ago", "Yesterday", "Today", "Next week", "Some time this year", "Whenever"]
     if day(7)[:4] != this_year:  # the end of the year comes before next week then

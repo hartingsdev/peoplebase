@@ -2,10 +2,10 @@
 
 import sqlite3
 from contextlib import closing
-from datetime import date, datetime
+from datetime import date
 
 import pytest
-from helpers import CALENDAR
+from helpers import CALENDAR, app_today
 from test_mcp import call_tools
 from test_reminders import alarms
 
@@ -221,7 +221,7 @@ def test_the_day_of_death_in_the_browser(me, service, people):
         "first_name": "Anna",
         "last_name": "Muster",
         "deceased": "yes",
-        "death_date": f"22 December {datetime.now().year - 3}",
+        "death_date": f"22 December {app_today().year - 3}",
         "death_yearly": "yes",
         "version": version,
     }
@@ -232,7 +232,7 @@ def test_the_day_of_death_in_the_browser(me, service, people):
 
 def test_for_an_assistant(server, store, service, people, pc):
     key = store.create_key("Assistant", "api")
-    soon = (datetime.now().date()).strftime("--%m-%d")
+    soon = app_today().strftime("--%m-%d")
     details = {"title": "Wedding", "date": soon, "yearly": True, "people": [people["Ben"]]}
     saved, overview = call_tools(
         server,

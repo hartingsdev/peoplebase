@@ -7,7 +7,7 @@ import zipfile
 from datetime import date
 
 import pytest
-from helpers import read_form, vcard
+from helpers import app_today, read_form, vcard
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 from test_mcp import call_tools
@@ -55,7 +55,7 @@ def test_a_period_is_the_same_from_both_sides(service, people, relate):
 
 def test_whoever_is_over_comes_after_the_current_ones(service, people, relate):
     relate("Ben", "spouse", "Anna", until="2012")
-    relate("David", "friend", "Anna", until=date.today().isoformat())  # the last day still counts
+    relate("David", "friend", "Anna", until=app_today().isoformat())  # the last day still counts
     assert [(b[0], b[4]) for b in seen(service, people["Anna"])] == [("David", False), ("Ben", True)]
 
 
@@ -183,7 +183,7 @@ def test_no_anniversary_after_a_death(service, people, relate):
 
 
 def test_anniversary_on_the_start_page(me, service, people, relate):
-    today = date.today()
+    today = app_today()
     start = f"{today.year - 10}-{today:%m-%d}" if (today.month, today.day) != (2, 29) else "2016-02-28"
     relate("Anna", "spouse", "David", start)
     assert "10 years married: Anna and David" in me.get("/").text

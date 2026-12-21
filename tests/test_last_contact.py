@@ -6,6 +6,7 @@ import zipfile
 from datetime import date, timedelta
 
 import pytest
+from helpers import app_today
 from test_mcp import call_tools
 
 from peoplebase.web import last_contact_line
@@ -19,7 +20,7 @@ def people(service):
 
 
 def ago(days):
-    return (date.today() - timedelta(days=days)).isoformat()
+    return (app_today() - timedelta(days=days)).isoformat()
 
 
 def moment(service, uid, when, **details):
@@ -46,9 +47,9 @@ def test_it_is_the_latest_moment_of_any_type(service, people):
 def test_moments_in_the_future_do_not_count(service, people):
     a = people["Anna"]
     moment(service, a, ago(-1))
-    moment(service, a, str(date.today().year + 1))
+    moment(service, a, str(app_today().year + 1))
     assert last(service, a) is None
-    moment(service, a, date.today().isoformat()[:7], title="This month")
+    moment(service, a, app_today().isoformat()[:7], title="This month")
     assert last(service, a)["title"] == "This month"
 
 
@@ -74,7 +75,7 @@ def test_the_owner_has_none(service, people):
 def test_longest_without_contact_first(service, people):
     a, b, c, _ = people.values()
     moment(service, a, ago(10))
-    moment(service, b, str(date.today().year - 2))
+    moment(service, b, str(app_today().year - 2))
     moment(service, c, ago(100))
     assert names(service.contacts(by="last_contact")) == ["Ben", "Cem", "Anna", "Dora"]
     service.update(b, {"deceased": True}, None, ACTOR)

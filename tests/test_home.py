@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 
 import pytest
+from helpers import app_today
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 
@@ -117,14 +118,14 @@ def test_empty_and_first_steps(me, service):
 
 
 def day(offset):
-    return (date.today() + timedelta(days=offset)).isoformat()
+    return (app_today() + timedelta(days=offset)).isoformat()
 
 
 def test_the_band_of_days_and_writing_for_a_past_day(browser, service, people):  # noqa: F811
     moment(service, ["Anna", "Ben"], day(-2), "Coffee", people)
     moment(service, ["Cem"], day(-5), "Tea", people)
     moment(service, ["Dora"], day(0), "Walk", people)
-    coming = date.today() + timedelta(days=3)
+    coming = app_today() + timedelta(days=3)
     service.update(
         people["Dora"], {"birthday": f"1980-{coming:%m-%d}" if coming.day != 29 else "--03-01"}, None, ACTOR
     )

@@ -2,13 +2,22 @@
 
 import re
 import xml.etree.ElementTree as ET
+from datetime import date, datetime
 from html.parser import HTMLParser
 
 import httpx
 
+from peoplebase.store import TIMEZONE
+
 NS = {"D": "DAV:", "CR": "urn:ietf:params:xml:ns:carddav", "C": "urn:ietf:params:xml:ns:caldav"}
 ADDRESS_BOOK = "/me/contacts/"
 CALENDAR = "/me/birthdays/"
+
+
+def app_today() -> date:
+    """The day the app takes for today. `date.today()` is another one for some hours if the computer that
+    runs the tests is set to a different zone."""
+    return datetime.now(TIMEZONE).date()
 
 
 def vcard(uid="a1", first_name="Anna", last_name="Muster", *lines):
