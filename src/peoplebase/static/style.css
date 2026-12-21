@@ -740,6 +740,8 @@ form.maybe-same .secondary { flex: none; }
 .network-question { padding-right: 6px; border-color: var(--accent); color: var(--accent); }
 .network-question button { min-height: 34px; padding: 0 11px; border-radius: 9px; background: var(--fill); color: var(--text); font-weight: 500; }
 .network-filter { display: flex; gap: 6px; }
+.network-filter .divider { flex: none; width: 1px; margin: 8px 6px; background: var(--line); }
+.network-filter button:disabled { opacity: .4; cursor: default; }
 .network-filter button[aria-pressed=false] { color: var(--text-2); text-decoration: line-through; }
 .network-filter button[aria-pressed=false] .swatch { opacity: .3; }
 .network-filter button[aria-pressed=true][aria-pressed] { border-color: var(--g, var(--accent)); background: color-mix(in srgb, var(--g, var(--accent)) 16%, #1b212c); }
@@ -753,7 +755,7 @@ form.maybe-same .secondary { flex: none; }
 .zoom { display: flex; flex: none; border-radius: 14px; overflow: hidden; }
 .zoom button { display: grid; place-items: center; width: 44px; height: 44px; }
 .zoom button[aria-pressed=true] { background: var(--hover); }
-@media (hover: hover) { .zoom button:hover { background: var(--hover); } .network-button:hover, .network-filter button:hover { background: #252d3a; } }
+@media (hover: hover) { .zoom button:hover { background: var(--hover); } .network-button:hover, .network-filter button:not(:disabled):hover { background: #252d3a; } }
 .zoom button[aria-pressed=true] { color: var(--accent); }
 .zoom button + button { border-left: 1px solid var(--line); }
 .alone summary { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 570; color: var(--text-2); white-space: nowrap; }

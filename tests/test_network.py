@@ -880,3 +880,34 @@ def test_with_nothing_to_draw_there_is_no_spinner(browser, service):  # noqa: F8
     browser.goto("/network")
     expect(browser.locator(".empty-state")).to_be_visible()
     expect(loading(browser)).to_have_count(0)
+
+
+def test_without_any_kind_the_additions_rest_and_one_click_shows_all(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    before = drawn(browser)
+    extras = [chip(browser, "Lines to me"), chip(browser, "Ended")]
+    show_all = chip(browser, "Show all")
+    expect(show_all).to_be_hidden()
+    extras[0].click()
+    for name in ("Family", "Friendship"):
+        chip(browser, name).click()
+    for extra in extras:
+        expect(extra).to_be_enabled()
+    expect(show_all).to_be_hidden()
+    chip(browser, "Work").click()
+    for extra in extras:
+        expect(extra).to_be_disabled()
+    # What was chosen is kept for when a kind comes back.
+    expect(extras[0]).to_have_attribute("aria-pressed", "false")
+    expect(extras[1]).to_have_attribute("aria-pressed", "true")
+    chip(browser, "Family").click()
+    expect(extras[0]).to_be_enabled()
+    expect(extras[0]).to_have_attribute("aria-pressed", "false")
+    chip(browser, "Family").click()
+    show_all.click()
+    expect(show_all).to_be_hidden()
+    expect(chip(browser, "Family")).to_be_focused()
+    for name in ("Family", "Friendship", "Work", "Lines to me", "Ended"):
+        expect(chip(browser, name)).to_have_attribute("aria-pressed", "true")
+        expect(chip(browser, name)).to_be_enabled()
+    assert drawn(browser) == before

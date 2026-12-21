@@ -543,20 +543,33 @@ function setFilter(next) {
   highlight();
 }
 function showSwitches() {
-  for (const button of document.querySelectorAll("#network-filter [data-hide]"))
-    button.setAttribute("aria-pressed", !hidden.has(button.dataset.hide));
+  const buttons = [...document.querySelectorAll("#network-filter [data-hide]")];
+  for (const button of buttons) button.setAttribute("aria-pressed", !hidden.has(button.dataset.hide));
+  // "Lines to me" and "Ended" only narrow down the kinds, without one they have nothing to do.
+  const kinds = buttons.filter((b) => b.querySelector(".swatch"));
+  const none = kinds.length > 0 && kinds.every((b) => hidden.has(b.dataset.hide));
+  for (const button of buttons) button.disabled = none && !kinds.includes(button);
+  $("#network-filter [data-show-all]").hidden = !none;
 }
-$("#network-filter").addEventListener("click", (e) => {
-  const button = e.target.closest("button");
-  if (!button) return;
-  const { hide } = button.dataset;
-  if (hide === undefined) return setFilter(null); // the circle
-  if (!hidden.delete(hide)) hidden.add(hide);
+function redraw() {
   showSwitches();
   hover(null);
   drawBackground();
   updateLabels(true);
   highlight();
+}
+$("#network-filter").addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (!button) return;
+  const { hide, showAll } = button.dataset;
+  if (showAll !== undefined) {
+    hidden.clear();
+    redraw();
+    return $("#network-filter [data-hide]").focus(); // the button is gone
+  }
+  if (hide === undefined) return setFilter(null); // the circle
+  if (!hidden.delete(hide)) hidden.add(hide);
+  redraw();
 });
 
 // --- Searching ---

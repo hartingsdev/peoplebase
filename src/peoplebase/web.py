@@ -863,11 +863,14 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         switches = [(n, title) for n, (title, kinds) in enumerate(groups) if existing & set(kinds)]
         if len(switches) < 2:
             switches = []
+        kinds_shown = len(switches)
         owner = {p["uid"] for p in data["people"] if p["me"]}
         if any(owner & {k["a"], k["b"]} for k in data["edges"]):
             switches.append(("me", t("Lines to me")))
         if any(k["ended"] for k in data["edges"]):
             switches.append(("ended", t("Ended")))
+        # Where the switches that only add to the kinds begin, to set them apart.
+        extras = switches[kinds_shown][0] if 0 < kinds_shown < len(switches) else None
         return view(
             "network.html",
             "network",
@@ -888,6 +891,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
                 "texts": {name: t(text) for name, text in NETWORK_TEXTS.items()},
             },
             switches=switches,
+            extras=extras,
             items=[(p, neighbors[p["uid"]]) for p in data["people"]],
             alone=data["alone"],
             show_alone="alone" in request.query_params,
