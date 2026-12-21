@@ -65,7 +65,6 @@ def test_addresses_of_somebody_else_lead_nowhere(me, ben, service, store):
     for form in (
         f"/contacts/{uid}/delete",
         f"/contacts/{uid}/erase",
-        f"/contacts/{uid}/field",
         f"/contacts/{uid}/conflicts/1",
         f"/history/{number}/restore",
         "/settings/access/1/renew",

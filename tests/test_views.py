@@ -1,5 +1,6 @@
 """The data that the views Today, People and Network need."""
 
+import re
 import sqlite3
 
 import pytest
@@ -9,6 +10,7 @@ from test_interface import browser  # noqa: F401
 
 from peoplebase.store import Store
 from peoplebase.vcard import apply, as_dict, parse
+from peoplebase.web import website_url
 
 ACTOR = "Test"
 
@@ -152,7 +154,7 @@ def test_network_page_escapes_names(me, service):
     assert "<script>alert(1)" not in me.get("/network").text
 
 
-# --- Changing single values in place ---
+# --- The contact page: values are used there, changed in the form ---
 
 
 @pytest.fixture
@@ -161,48 +163,72 @@ def anna(service):
     return add_person(service, "Anna", phones=phones, emails=[{"value": "a@example.org"}])
 
 
-def set_value(me, service, uid, **details):
-    return me.post(f"/contacts/{uid}/field", data={"version": service.contact(uid)["version"], **details})
-
-
-def test_changing_adding_and_removing_a_single_value(me, service, anna):
-    response = set_value(me, service, anna, field="phones", index="1", value="22")
-    assert response.status_code == 200 and "22" in response.text and "<html" not in response.text
-    assert service.contact(anna)["phones"][1] == {"value": "22", "label": "Boat"}
-    set_value(me, service, anna, field="phones", index="2", value="3")
-    set_value(me, service, anna, field="phones", index="0", value="")
-    assert [t["value"] for t in service.contact(anna)["phones"]] == ["22", "3"]
-    set_value(me, service, anna, field="how_met", value="Choir")
-    set_value(me, service, anna, field="note", value="one\r\ntwo")
-    k = service.contact(anna)
-    assert (k["how_met"], k["note"]) == ("Choir", "one\ntwo")
-
-
-def test_single_value_with_an_old_version_is_rejected(me, service, anna):
-    version = service.contact(anna)["version"]
-    service.update(anna, {"phones": [{"value": "9"}]}, None, "Phone")
-    response = me.post(
-        f"/contacts/{anna}/field", data={"version": version, "field": "phones", "index": "1", "value": "x"}
-    )
-    assert response.status_code == 409 and "in the meantime" in response.text
-    assert service.contact(anna)["phones"] == [{"value": "9", "label": ""}]
+def test_every_number_and_address_can_be_used(me, service, anna):
+    service.update(anna, {"emails": [{"value": "a@example.org"}, {"value": "b@example.org"}]}, None, ACTOR)
+    page = me.get(f"/contacts/{anna}").text
+    for target in ("tel:1", "tel:2", "mailto:a@example.org", "mailto:b@example.org"):
+        assert f'class="value" href="{target}"' in page
 
 
 @pytest.mark.parametrize(
-    "details",
+    "value, target",
     [
-        {"field": "uid", "value": "x"},
-        {"field": "gender", "value": "x"},
-        {"field": "phones", "index": "7", "value": "x"},
-        {"field": "phones", "index": "-1", "value": "x"},
-        {"field": "phones", "index": "a", "value": "x"},
-        {"field": "phones", "value": "x"},
+        ("https://a.example/x", "https://a.example/x"),
+        ("www.a.example", "https://www.a.example"),
+        ("a.example/blog?x=1", "https://a.example/blog?x=1"),
+        ("@anna", None),
+        ("anna at home", None),
+        ("a@example.org", None),
+        ("javascript:alert(1)", None),
+        ("2.5", None),
     ],
 )
-def test_nonsensical_single_values(me, service, anna, details):
-    before = service.contact(anna)
-    assert set_value(me, service, anna, **details).status_code == 400
-    assert service.contact(anna) == before
+def test_a_website_opens_also_without_https(value, target):
+    assert website_url(value) == target
+
+
+def test_an_address_opens_the_chosen_map_or_asks_which(me, service, anna):
+    service.update(anna, {"addresses": [{"street": "Beispielweg 4", "city": "Aachen"}]}, None, ACTOR)
+    service.set_map_service("openstreetmap")
+    page = me.get(f"/contacts/{anna}").text
+    assert re.search(r'class="value" href="https://www.openstreetmap.org/search\?query=Beispielweg', page)
+    service.set_map_service("ask")
+    values = me.get(f"/contacts/{anna}").text.split('<dl class="data">')[1].split("</dl>")[0]
+    for host in ("openstreetmap.org", "google.com", "maps.apple.com"):
+        assert host in values
+
+
+def test_nothing_on_the_contact_page_changes_a_value_by_clicking(me, service, anna):
+    details = {"how_met": "Choir", "note": "Likes tea", "food": "Vegan", "birthday": "1990-05-06"}
+    service.update(anna, details, None, ACTOR)
+    page = me.get(f"/contacts/{anna}").text
+    assert all(text in page for text in ("Choir", "Likes tea", "Vegan"))
+    assert "data-field" not in page and f"{anna}/edit#" not in page
+    assert me.post(f"/contacts/{anna}/field", data={"field": "note", "value": "x"}).status_code == 404
+
+
+def test_empty_rows_and_sections_are_not_shown(me, service):
+    uid = add_person(service, "Lena")
+    page = me.get(f"/contacts/{uid}").text
+    assert '<dl class="data">' not in page and 'id="notes"' not in page
+    # Where you met is the one thing to ask about a new contact, so the way into the form stays.
+    assert f"{uid}/edit#how-met" in page
+
+
+def test_no_button_to_the_network_next_to_the_tab(me, service, anna):
+    ben = add_person(service, "Ben")
+    service.set_relationship(ben, "friend", anna, ACTOR)
+    assert "to-network" not in me.get(f"/contacts/{anna}").text
+
+
+def test_every_list_has_its_own_way_to_add(me, service, anna):
+    service.set_entry(anna, "gift", {"title": "Book"}, ACTOR)
+    page = me.get(f"/contacts/{anna}").text
+    gifts = page.split("<h2>Gift ideas</h2>")[1].split("</section>")[0]
+    assert 'class="entry-form"' in gifts and 'value="gift"' in gifts
+    # Below, only what has no list yet.
+    below = page.split('<section class="add">')[1].split("</section>")[0]
+    assert 'value="pet"' in below and 'value="gift"' not in below and "edit#" not in below
 
 
 # --- Pages ---
@@ -242,8 +268,7 @@ def test_skipping_leads_only_back_into_the_app(me, service, back):
     assert response.url.path == "/"
 
 
-@pytest.mark.parametrize("how", ["how you met", "a relationship"])
-def test_completed_contacts_leave_the_list_without_reloading(browser, service, how):  # noqa: F811
+def test_completed_contacts_leave_the_list_without_reloading(browser, service):  # noqa: F811
     service.create({"first_name": "Ben"}, "Test")
     tom = service.create({"first_name": "Tom"}, "Test")
     browser.goto("/people?view=to-complete")
@@ -254,22 +279,13 @@ def test_completed_contacts_leave_the_list_without_reloading(browser, service, h
     rows.filter(has_text="Tom").click()
     browser.evaluate("window.notReloaded = true")
     person = browser.locator("#person")
-    if how == "how you met":
-        person.locator("[data-field=how_met]").click()
-        person.locator("textarea[data-editing]").fill("Choir")
-        person.locator("textarea[data-editing]").press("Control+Enter")
-    else:
-        person.locator(".add-relationship summary").click()
-        person.get_by_label("Person").select_option(label="Ben")
-        person.get_by_label("Type of relationship").select_option("friend")
-        person.locator(".add-relationship").get_by_role("button", name="Add").click()
+    person.locator(".add-relationship summary").click()
+    person.get_by_label("Person").select_option(label="Ben")
+    person.get_by_label("Type of relationship").select_option("friend")
+    person.locator(".add-relationship").get_by_role("button", name="Add").click()
     # Ben is connected too once there is a relationship.
-    left = 1 if how == "how you met" else 0
-    expect(rows).to_have_count(left)
-    if left:
-        expect(count).to_have_text(str(left))
-    else:
-        expect(count).to_have_count(0)
+    expect(rows).to_have_count(0)
+    expect(count).to_have_count(0)
     expect(person.locator("h1")).to_have_text("Tom")
     assert browser.url.split("?")[0].endswith(f"/contacts/{tom}")
     assert browser.evaluate("window.notReloaded")
