@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import ic %}
+{% from "macros.html" import ic, photo_window %}
 {% block body_class %}standalone{% endblock %}
 {% set heading = t("Edit {name}", name=k.name) if k else t("Add yourself") if me else t("New contact") %}
 {% block title %}{{ heading }} · Peoplebase{% endblock %}
@@ -82,6 +82,9 @@
   <dl>{% for name, value in changed %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
 </div>
 {% endif %}
+
+{# Its own forms, so outside the one for the details. #}
+{% if k %}<div class="form-photo">{{ photo_window(k, "/contacts/" ~ (k.uid|slug)) }}</div>{% endif %}
 
 {# "#": an error is at the top, not at the field the link led to. #}
 <form id="contact-form" class="form" method="post" action="#">
@@ -190,7 +193,7 @@
     <label class="check"><input type="checkbox" name="no_birthday_event" value="yes"{% if e.no_birthday_event %} checked{% endif %}> {{ t("Not in the birthday calendar") }}</label>
   </div></details>
 
-  <p class="where">{% if k %}{{ t("You can change the photo, relationships, events, gifts, pets and links on {name}’s page.", name=k.first_name or k.name) }}{% else %}{{ t("You can add a photo and relationships after saving.") }}{% endif %}</p>
+  <p class="where">{% if k %}{{ t("You can change relationships, events, gifts, pets and links on {name}’s page.", name=k.first_name or k.name) }}{% else %}{{ t("You can add a photo and relationships after saving.") }}{% endif %}</p>
   <datalist id="countries">{% for name in countries %}<option value="{{ name }}"></option>{% endfor %}</datalist>
   <datalist id="services">{% for d in services %}<option value="{{ d }}"></option>{% endfor %}</datalist>
   {% for kind, labels in types.items() %}<datalist id="{{ kind }}-types">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>{% endfor %}

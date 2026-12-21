@@ -169,13 +169,13 @@ def test_photo_is_shrunk_and_arrives_on_the_devices(me, anna, pc, service):
     assert response.status_code == 200
     content = service.photo("a1")
     with Image.open(io.BytesIO(content)) as b:
-        assert b.format == "JPEG" and max(b.size) <= 720 and b.size[0] == 2 * b.size[1]
+        assert b.format == "JPEG" and max(b.size) <= 512 and b.size[0] == 2 * b.size[1]
     assert b"secret place" not in content
     line = field(pc.get(ADDRESS_BOOK + "a1.vcf").text.replace("\r\n ", ""), "PHOTO")
     assert base64.b64decode(line) == content
 
 
-@pytest.mark.parametrize("taken, stored", [((400, 200), (200, 400)), ((2880, 1440), (360, 720))])
+@pytest.mark.parametrize("taken, stored", [((400, 200), (200, 400)), ((2880, 1440), (256, 512))])
 def test_photo_is_the_right_way_up(me, anna, service, taken, stored):
     exif = Image.Exif()
     exif[0x0112] = 6  # taken rotated by 90 degrees

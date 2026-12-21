@@ -7,7 +7,7 @@
 {% macro change(c) %}
 <div><dt>{{ c.field }}</dt><dd>
   {%- if c.shape == "content" %}{% for value in c["values"] %}<span class="item">{{ value }}</span>{% endfor %}
-  {%- elif c.shape == "event" %}{{ tag(c.event) }}
+  {%- elif c.shape == "event" %}{{ tag(c.event) }}{% if c.note is defined %} <small>{{ c.note }}</small>{% endif %}
   {%- elif c.shape == "items" %}{% for value in c.removed %}<span class="item old">{{ value }} {{ tag("removed") }}</span>{% endfor %}{% for value in c.added %}<span class="item">{{ value }} {{ tag("added") }}</span>{% endfor %}
   {%- elif c.shape == "text" and not (c.before and c.after) %}{{ tag("added" if c.after else "removed") }}<p{% if not c.after %} class="old"{% endif %}>{{ c.after or c.before }}</p>
   {%- elif not c.before %}<span class="item">{{ c.after }} {{ tag("added") }}</span>

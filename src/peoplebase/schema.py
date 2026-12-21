@@ -10,7 +10,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from .photo_archive import SIDES, store_photos
+from .photo_archive import SIDES, keep_only_current, store_photos
 
 log = logging.getLogger(__name__)
 
@@ -181,6 +181,11 @@ def _photo_links(db: sqlite3.Connection) -> None:
     add_columns(db, "extras", photos_link="TEXT NOT NULL DEFAULT ''")
 
 
+def _no_old_photos(db: sqlite3.Connection) -> None:
+    """The history keeps no photo that isn't in a contact any more."""
+    keep_only_current(db)
+
+
 STEPS = (
     _baseline,
     _photos_once,
@@ -193,6 +198,7 @@ STEPS = (
     _own_words_and_alone,
     _presence,
     _photo_links,
+    _no_old_photos,
 )
 
 

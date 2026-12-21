@@ -1,5 +1,5 @@
 {# One person. The same view in People, as a sheet on the start page and in the network. #}
-{% from "macros.html" import window, ic, avatar, cross, success, entry_form, entry_row, period_fields, label_field, place_list, map_button, quick_add, remove_button %}
+{% from "macros.html" import window, ic, avatar, photo_window, cross, success, entry_form, entry_row, period_fields, label_field, place_list, map_button, quick_add, remove_button %}
 {% set path = "/contacts/" ~ (k.uid|slug) %}
 {% set short_name = k.first_name or k.name %}
 {% macro add_here(kind, a) %}
@@ -12,11 +12,6 @@
     <details class="menu">
       <summary class="quiet" aria-label="{{ t("More") }}">{{ ic("more") }}</summary>
       <div class="popover">
-        <form method="post" enctype="multipart/form-data" action="{{ path }}/photo">
-          <label>{{ t("Replace photo") if k.photo else t("Add photo") }} <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required data-autosubmit></label>
-          <button class="secondary">{{ t("Upload") }}</button>
-        </form>
-        {% if k.photo %}<form method="post" action="{{ path }}/photo"><button class="row" name="remove" value="yes">{{ t("Remove photo") }}</button></form>{% endif %}
         {% if not k.me and not k.archived %}<form method="post" action="{{ path }}/archive"><button class="row" name="archived" value="yes">{{ t("Archive") }}</button></form>{% endif %}
         <form method="post" action="/settings/you"><button class="row" name="uid" value="{{ "" if k.me else k.uid }}">{{ t("This isn’t me") if k.me else t("This is me") }}</button></form>
         <details class="delete">
@@ -44,7 +39,7 @@
   {% endfor %}
 
   <header>
-    {{ avatar(k, "xl") }}
+    {{ photo_window(k, path) }}
     <div>
       <h1>{{ k.name }}{{ cross(k) }}{% if k.me %} <span class="you">{{ t("You") }}</span>{% endif %}</h1>
       {% set job = [k.job, k.department, k.company]|select|join(", ") %}

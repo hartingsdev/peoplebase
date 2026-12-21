@@ -14,8 +14,8 @@
 {% endmacro %}
 
 {# What a <details> contains, as a window of its own. Without JavaScript it simply unfolds. #}
-{% macro window(title) %}
-<dialog class="window" open aria-label="{{ title }}"><header><h2>{{ title }}</h2><button type="button" class="round" data-close aria-label="{{ t("Close") }}" title="{{ t("Close") }}">{{ ic("x") }}</button></header>{{ caller() }}</dialog>
+{% macro window(title, extra="") %}
+<dialog class="window{% if extra %} {{ extra }}{% endif %}" open aria-label="{{ title }}"><header><h2>{{ title }}</h2><button type="button" class="round" data-close aria-label="{{ t("Close") }}" title="{{ t("Close") }}">{{ ic("x") }}</button></header>{{ caller() }}</dialog>
 {% endmacro %}
 
 {% macro companion(p, checked=False) %}<label><input type="checkbox" name="people" value="{{ p.uid }}"{% if checked %} checked{% endif %}><span>{{ p.name }}</span></label>{% endmacro %}
@@ -126,4 +126,39 @@
   <summary>{{ ic("pin") }}{{ t("Map") }}</summary>
   <div class="popover">{% for name, (label, _) in map_services.items() %}<a class="row" href="{{ address|map_link(name) }}" target="_blank" rel="noreferrer">{{ label }}</a>{% endfor %}</div>
 </details>{% endif %}
+{% endmacro %}
+
+{# The picture of a contact is the way to change it. photo.js adds cropping, without it the file is
+   uploaded as it is and shrunk by the server. #}
+{% macro photo_window(k, path, size="xl") %}
+{% set title = t("Change photo") if k.photo else t("Add photo") %}
+<details class="photo">
+  <summary class="photo-open" aria-label="{{ title }}" title="{{ title }}">{{ avatar(k, size) }}<span class="photo-badge">{{ ic("camera") }}</span></summary>
+  {% call window(title, "photo") %}
+  <div class="photo-choose">
+    <form method="post" enctype="multipart/form-data" action="{{ path }}/photo">
+      <label class="photo-drop">{{ t("Choose a picture") }} <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required>
+        <span class="photo-hint" hidden>{{ t("You can also drop or paste it here.") }}</span></label>
+      <button class="button photo-upload">{{ t("Upload") }}</button>
+    </form>
+    {% if k.photo %}<form method="post" action="{{ path }}/photo"><button class="secondary" name="remove" value="yes">{{ t("Remove photo") }}</button></form>{% endif %}
+  </div>
+  <div class="photo-crop" hidden>
+    <canvas width="800" height="800" tabindex="0" role="img" aria-label="{{ t("Crop: arrow keys move, plus and minus zoom") }}"></canvas>
+    <div class="photo-zoom">
+      <span>{{ t("Zoom") }}</span>
+      <button type="button" class="secondary" data-zoom="out" aria-label="{{ t("Zoom out") }}" title="{{ t("Zoom out") }}">{{ ic("minus") }}</button>
+      <small aria-hidden="true">1×</small>
+      <input type="range" min="1" max="5" step="0.01" value="1" aria-label="{{ t("Zoom") }}">
+      <small aria-hidden="true">5×</small>
+      <button type="button" class="secondary" data-zoom="in" aria-label="{{ t("Zoom in") }}" title="{{ t("Zoom in") }}">{{ ic("plus") }}</button>
+    </div>
+    <p class="photo-hint">{{ t("Move the picture with the mouse or your finger, zoom with the slider.") }}</p>
+    <div class="photo-actions">
+      <button type="button" class="secondary" data-other>{{ t("Choose another") }}</button>
+      <button type="button" class="button" data-save>{{ t("Save photo") }}</button>
+    </div>
+  </div>
+  {% endcall %}
+</details>
 {% endmacro %}

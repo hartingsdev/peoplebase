@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from . import i18n, schema
 from .entries import participants, without
-from .photo_archive import SIDES, remove_unused, store_photos, with_photos
+from .photo_archive import SIDES, keep_only_current, remove_unused, store_photos, with_photos
 
 TIMEZONE = ZoneInfo("Europe/Berlin")
 
@@ -491,6 +491,8 @@ class Store:
         if kind == "contact":
             before, after = (store_photos(db, number, *x) for x in zip(SIDES, (before, after), strict=True))
         db.execute("UPDATE history SET before = ?, after = ? WHERE id = ?", (before, after, number))
+        if kind == "contact":
+            keep_only_current(db)
         return number
 
     def last_change(self) -> str | None:

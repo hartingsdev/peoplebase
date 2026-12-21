@@ -79,9 +79,9 @@ def test_everything_else_stays_in_the_text(store, line):
 def test_a_stored_text_is_never_taken_for_a_reference(store):
     """References are in a table of their own, so a card can look like a stored one."""
     stored, _ = take_out(vcard("a", "Anna", "Muster", FORMS["vCard 3"]))
-    store.record(ACTOR, "contact", "a", vcard("a", "Anna", "Muster", FORMS["vCard 3"]), stored)
+    store.record(ACTOR, "contact", "a", stored, vcard("a", "Anna", "Muster", FORMS["vCard 3"]))
     (entry,) = store.history("a")
-    assert entry["after"] == stored and IMAGE[:40] in entry["before"]
+    assert entry["before"] == stored and IMAGE[:40] in entry["after"]
 
 
 def test_changes_to_a_contact_store_its_photo_once(store, service, pc):
@@ -96,17 +96,25 @@ def test_changes_to_a_contact_store_its_photo_once(store, service, pc):
     assert store.created()["a1"]["by"] == "eM Client"
 
 
-def test_undoing_gives_back_exactly_the_same_card(store, service, pc):
+def test_undoing_gives_back_exactly_the_same_card_but_not_an_old_photo(store, service, pc):
     photo = folded(f"PHOTO;X-OWN=1;TYPE=jpeg;ENCODING=b:{b64(jpeg())}", 60)
     pc.put("a1.vcf", vcard("a1", "Anna", "Muster", photo, "X-OTHER:a;b"), new=True)
-    before = list(pc.contacts().values())
     service.set_photo("a1", None, ACTOR)
     assert service.history("a1")[0]["text"] == "Changed: Photo" and service.photo("a1") is None
     service.restore(service.history("a1")[0]["id"], ACTOR)
-    assert list(pc.contacts().values()) == before
+    assert service.photo("a1") is None  # the old one is not kept
     service.delete("a1", ACTOR)
     service.restore(service.history("a1")[0]["id"], ACTOR)
-    assert list(pc.contacts().values()) == before and service.photo("a1") == jpeg()
+    assert service.contact("a1")["name"] == "Anna Muster" and service.photo("a1") is None
+    (name,) = pc.contacts()
+    pc.http.put(
+        name,
+        content=vcard("a1", "Anna", "Muster", photo, "X-OTHER:a;b").encode(),
+        headers={"Content-Type": "text/vcard", "If-Match": pc.get(name).headers["ETag"]},
+    )
+    service.delete("a1", ACTOR)
+    service.restore(service.history("a1")[0]["id"], ACTOR)
+    assert service.photo("a1") == jpeg() and "X-OTHER:a;b" in next(iter(pc.contacts().values()))
 
 
 # --- Converting a history from before ---

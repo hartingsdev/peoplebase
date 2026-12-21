@@ -80,6 +80,9 @@ Rules:
 - Contradictions that already exist can be changed and removed, and restoring from the history is never refused.
 - The database knows its version (`PRAGMA user_version`, the number of steps in `schema.py`). To change the format, append a function to `STEPS` and never change an older one. Each step runs in one transaction, before the first one a copy of the file is kept, and a database from a newer app stops the start.
 - The history stores whole vCards, so that undoing gives back exactly the same card. Only embedded photos are cut out and stored once (`photo`), and `history_photo` says where they belong. The text itself contains no reference, so no card can be mistaken for one. A device that writes the same photo in another notation costs one more copy, not one per change.
+- Old photos are not kept: the history holds only the photo a contact has now, or had when it was deleted. In older versions a short marker stands for a photo, so the history still says that it changed, and undoing never brings a photo back or takes the current one away. A device's later conflicting change to a version whose photo is gone can't be joined by itself and is shown as a conflict.
+- A photo is at most 512 × 512 pixels and about 100 kB. A bigger one from a device is made smaller, never refused; one the app can't read stays as it is. Photos stored before are left as they are.
+- The picture of a contact is where it is changed, also above the edit form. With JavaScript the picture is moved and zoomed under a round opening before it is saved, without it the file is uploaded and shrunk.
 - Contact methods are in the vCard (`URL`, `IMPP`) and go to the devices. Entries, food and date of death stay in the app.
 - Circles (family, friends, work, custom ones) are categories of the vCard, so they go to the devices too.
 - "To complete" lists everyone who has neither an answer to "How do you know each other?" nor a relationship, is not deceased and was not skipped.
