@@ -27,7 +27,7 @@ Issues = "https://github.com/hartingsdev/peoplebase/issues"
 peoplebase = "peoplebase.cli:main"
 
 [dependency-groups]
-dev = ["pytest", "ruff", "playwright"]
+dev = ["pytest", "ruff", "playwright", "pytest-xdist"]
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14"]
