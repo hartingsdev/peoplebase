@@ -64,4 +64,4 @@ The repository uses the SHA-256 object format. If your Git or editor can't read 
 
 ## Security
 
-Don't put secrets or real contacts into issues, pull requests or logs, not even in this private repository. If a secret ends up in a commit, deleting it is not enough: replace it.
+Don't put secrets or real contacts into issues, pull requests or logs, not even in a draft or a closed one. If a secret ends up in a commit, deleting it is not enough: replace it.

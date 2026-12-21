@@ -87,7 +87,7 @@ Every version has an image of its own, `ghcr.io/<owner>/<repository>:<version>`.
     image: ghcr.io/<owner>/<repository>:1.0.0@sha256:<digest>
 ```
 
-A version is never replaced, and there are no moving tags such as `1.0` or `latest`: which version runs is decided on the server. The repository is private, so the image is too. The server needs `docker login ghcr.io` once, with a token that may only read packages (`read:packages`).
+A version is never replaced, and there are no moving tags such as `1.0` or `latest`: which version runs is decided on the server. Whether the image can be pulled without signing in is set on the package in GitHub, apart from the repository. If the package is private, the server needs `docker login ghcr.io` once, with a token that may only read packages (`read:packages`).
 
 The app runs as user and group 10001 and writes only to `/data`, so a folder mounted there has to belong to 10001. Recommended:
 
