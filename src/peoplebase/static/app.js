@@ -166,10 +166,6 @@ document.addEventListener("keydown", (e) => {
   (items[next] ?? (next < 0 ? $("input[type=search]") : items[now]))?.focus();
 });
 
-document.addEventListener("change", (e) => {
-  if (e.target.matches("[data-autosubmit]") && e.target.files.length) e.target.form.submit();
-});
-
 // --- Forms in the person view, without changing the page ---
 
 document.addEventListener("submit", async (e) => {

@@ -80,8 +80,8 @@ def _value(label: str, before: str, after: str) -> dict:
     return {"field": label, "shape": "text" if long else "value", "before": before, "after": after}
 
 
-def _event(label: str, what: str) -> dict:
-    return {"field": label, "shape": "event", "event": what}
+def _event(label: str, what: str, note: str = "") -> dict:
+    return {"field": label, "shape": "event", "event": what, **({"note": note} if note else {})}
 
 
 def _fields(labels: dict, old: dict | None, new: dict | None) -> list[dict]:
@@ -107,16 +107,17 @@ def _contact(before: str | None, after: str | None) -> list[dict]:
     found = _fields(labels, old, new)
     if old and new and old["name"] != new["name"] and not any(old[f] != new[f] for f in NAME_PARTS):
         found.insert(0, _value(t(NAME), old["name"], new["name"]))
-    photos = [c and vcard.photo(c) for c in cards]
-    if photos[0] != photos[1]:
-        found.append(_event(t(FIELD_LABELS["photo"]), _what(*photos)))
+    values = [c and vcard.photo_value(c) for c in cards]
+    if values[0] != values[1]:
+        what = "removed" if values[1] is None else "added" if values[0] is None else "changed"
+        note = t(OLD_PHOTO) if values[0] is not None and vcard.photo_is_gone(cards[0]) else ""
+        found.append(_event(t(FIELD_LABELS["photo"]), what, note))
     if all(cards) and vcard.other_details(cards[0]) != vcard.other_details(cards[1]):
         found.append(_event(t(OTHER), "changed"))
     return found
 
 
-def _what(before, after) -> str:
-    return "removed" if not after else "added" if not before else "changed"
+OLD_PHOTO = q("The old photo isn’t kept.")
 
 
 def _extras(before: dict, after: dict, names: dict) -> list[dict]:

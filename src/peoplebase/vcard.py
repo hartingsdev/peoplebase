@@ -12,6 +12,7 @@ from vobject.icalendar import stringToTextValues
 from vobject.vcard import Address, Name, Photo, VCardBehavior, VCardTextBehavior
 
 from .i18n import in_all_languages, q, t
+from .photo_archive import GONE
 from .text import number
 
 FIELD_LABELS = {
@@ -345,7 +346,9 @@ def as_dict_safe(text: str, uid: str) -> dict:
 
 def photo(card) -> bytes | None:
     """Embedded images only. References to other servers are not loaded."""
-    value = getattr(getattr(card, "photo", None), "value", None)
+    if photo_is_gone(card):
+        return None
+    value = photo_value(card)
     if isinstance(value, str) and (data := re.match(r"data:[^,]*;base64,", value)):
         try:
             return b64decode(value[data.end() :])
@@ -395,6 +398,35 @@ def apply(text: str | None, fields: dict) -> str:
         _set_list(card, field, fields[field])
     if {*NAME_PARTS, *ORGANIZATION} & fields.keys():
         _set_name(card, {f: check(f, fields[f]) for f in NAME_PARTS.keys() & fields.keys()}, company_names)
+    return card.serialize()
+
+
+def photo_value(card):
+    """The photo line's value as it is, also an address or the marker for a photo that isn't kept."""
+    return getattr(getattr(card, "photo", None), "value", None)
+
+
+def photo_is_gone(card) -> bool:
+    """The history had a photo here and didn't keep it."""
+    value = photo_value(card)
+    if isinstance(value, str):
+        return value.startswith(b64encode(GONE).decode()[:6])
+    return isinstance(value, bytes) and value.startswith(GONE)
+
+
+def keep_photo(text: str, current: str | None) -> str:
+    """`text` with the photo that `current` has. The history doesn't keep old photos, so bringing back a
+    card must not bring back a photo, nor take the current one away. Without `current`, only the marker
+    for a photo that is gone is left out."""
+    card, now = parse(text), parse(current) if current else None
+    if now is None:
+        if not photo_is_gone(card):
+            return text
+    elif photo_value(card) == photo_value(now):
+        return text
+    card.contents.pop("photo", None)
+    if now is not None and "photo" in now.contents:
+        card.contents["photo"] = now.contents["photo"]
     return card.serialize()
 
 
@@ -464,9 +496,16 @@ def as_stored(text: str) -> str:
     return re.sub(r"\r?\n", "\r\n", text)
 
 
-def same_card(a: str | None, b: str | None) -> bool:
-    """Whether two texts are the same card, no matter how the lines are folded."""
-    return a == b or (bool(a and b) and parse(a).serialize() == parse(b).serialize())
+def same_card(a: str | None, b: str | None, *, gone_photo_matches: bool = False) -> bool:
+    """Whether two texts are the same card, no matter how the lines are folded. With `gone_photo_matches`,
+    a photo the history didn't keep matches any photo."""
+    if a == b or not (a and b):
+        return a == b
+    cards = parse(a), parse(b)
+    if gone_photo_matches and any(map(photo_is_gone, cards)):
+        for card in cards:
+            card.contents.pop("photo", None)
+    return cards[0].serialize() == cards[1].serialize()
 
 
 def own_name(text: str) -> str:

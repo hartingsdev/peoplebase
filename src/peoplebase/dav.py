@@ -24,6 +24,7 @@ from radicale.pathutils import sanitize_path
 from . import conflicts, vcard
 from .entries import participants
 from .i18n import t
+from .photos import fitted
 from .store import Store
 from .text import searchable
 
@@ -295,7 +296,7 @@ class Dav:
         new = text
         if text is not None:
             uid = vcard.parse(before).uid.value if before else str(uuid.uuid5(uuid.NAMESPACE_URL, path))
-            new = vcard.cleaned(text, uid)
+            new = fitted(vcard.cleaned(text, uid))
         _with_body(environ, data if new is None else new.encode())
         return new != text
 

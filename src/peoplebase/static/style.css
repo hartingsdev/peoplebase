@@ -160,6 +160,24 @@ main { min-width: 0; overflow: auto; }
 .popover .row:hover { background: var(--hover); }
 .destructive { color: var(--danger); }
 .delete form { display: grid; gap: 12px; padding: 6px 10px 10px; color: var(--text-2); }
+/* The picture of a contact, and the window to change it */
+.photo { flex: none; }
+.photo-open { position: relative; display: block; border-radius: 50%; }
+.photo-badge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line-2); border-radius: 50%; background: var(--surface); }
+.photo-badge .ic { width: 16px; height: 16px; }
+.window.photo { width: min(440px, 100vw - 24px); }
+.photo-choose, .photo-choose form, .photo-crop { display: grid; gap: 12px; }
+.photo-choose .secondary { justify-self: start; }
+.photo-drop { display: grid; justify-items: center; gap: 10px; min-width: 0; padding: 28px 16px; border: 1px dashed var(--line-2); border-radius: 14px; font-weight: 570; text-align: center; }
+.photo-drop input { max-width: 100%; font-size: 13px; color: var(--text-2); }
+.photo-hint { color: var(--text-2); font-size: 13px; font-weight: 450; }
+.photo-crop canvas { width: min(100%, 100dvh - 260px); min-width: 200px; aspect-ratio: 1; justify-self: center; border-radius: 14px; cursor: grab; touch-action: none; }
+.photo-crop canvas:active { cursor: grabbing; }
+.photo-zoom { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 550; }
+.photo-zoom input { flex: 1; min-width: 0; }
+.photo-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.form-photo { margin-bottom: 14px; width: fit-content; }
+.form-photo .photo[open]:has(> dialog:not(:modal)) { width: 100%; }
 .person > header { display: flex; align-items: center; gap: 24px; padding-bottom: 26px; }
 .person > header > div { min-width: 0; display: grid; gap: 3px; }
 .person h1 { font-size: 29px; line-height: 1.18; font-weight: 660; letter-spacing: -.03em; overflow-wrap: anywhere; }

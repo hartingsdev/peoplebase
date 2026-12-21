@@ -11,7 +11,7 @@ from . import relationships as rel
 from .entries import ONCE, participants, same, shared, summary
 from .i18n import t
 from .store import Change, to_json
-from .vcard import FIELD_LABELS, InvalidInput
+from .vcard import FIELD_LABELS, InvalidInput, keep_photo
 
 # Every field is in one of these, so a new one is compared without doing anything here.
 LISTS = ("phones", "emails", "addresses", "contact_methods", "circles")
@@ -221,7 +221,16 @@ def _was_contradictory(b: dict, keep: str, other: str, existing: list[dict], eve
 
 def opposite(changes: list[Change]) -> list[Change]:
     """What brings back how it was, the last change first."""
-    return [Change(c.kind, c.uid, c.after, c.before) for c in reversed(changes)]
+    return [
+        # A photo that the history didn't keep doesn't come back.
+        Change(
+            c.kind,
+            c.uid,
+            c.after,
+            keep_photo(c.before, None) if c.kind == "contact" and c.before else c.before,
+        )
+        for c in reversed(changes)
+    ]
 
 
 def described(c: Change, names: dict[str, str]) -> str:

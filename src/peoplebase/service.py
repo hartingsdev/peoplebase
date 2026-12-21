@@ -895,7 +895,7 @@ class ContactService:
                     _, etag, text = cards.get(c.uid, (None, None, None))
                     if vcard.same_card(text, c.after):
                         continue
-                    if not vcard.same_card(text, c.before):
+                    if not vcard.same_card(text, c.before, gone_photo_matches=True):
                         log.warning("The contact %s was changed before an action was completed", c.uid)
                         untouched = False
                     elif c.after:
@@ -1177,7 +1177,8 @@ class ContactService:
             else:
                 card = self.dav.cards().get(uid)
                 if e["before"]:
-                    self.dav.save(uid, e["before"], card and card[1], actor)
+                    text = vcard.keep_photo(e["before"], card[2] if card else None)
+                    self.dav.save(uid, text, card and card[1], actor)
                 elif card:
                     self.dav.delete(uid, card[1], actor)
             self.dav.sync_birthdays()
@@ -1359,7 +1360,10 @@ def _description(e: dict, names: dict) -> str:
             return t("Contact added")
         if e["after"] is None:
             return t("Contact deleted")
-        old, new = (vcard.as_dict(vcard.parse(e[s])) for s in ("before", "after"))
+        cards = [vcard.parse(e[s]) for s in ("before", "after")]
+        old, new = map(vcard.as_dict, cards)
+        # "Has a photo" is the same before and after a replacement, and an old photo isn't kept.
+        old["photo"], new["photo"] = map(vcard.photo_value, cards)
     else:
         old, new = json.loads(e["before"]), json.loads(e["after"])
     fields = [t(name) for f, name in FIELD_LABELS.items() if old.get(f) != new.get(f)]
