@@ -82,7 +82,7 @@ def overview(accounts: Accounts) -> list[dict]:
             {
                 "name": account.store.name,
                 "id": account.id[:8],
-                "contacts": len(account.service.contacts()),
+                "contacts": len(account.service.everyone()),
                 "devices": len(keys),
                 "last_active": max(filter(None, times), default=None),
                 "size": _size(accounts.folder / account.id),

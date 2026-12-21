@@ -14,6 +14,7 @@ from . import entries as entry_types
 from . import forms, vcard
 from .dates import format_date
 from .i18n import q, t
+from .presence import CHOICES
 from .store import NO_EXTRAS
 from .vcard import FIELD_LABELS
 
@@ -32,6 +33,8 @@ def display_value(field: str, value) -> str:
     """A stored value on one line, for comparing after a change made somewhere else."""
     if field in ("birthday", "born", *forms.DATE_FIELDS):
         value = format_date(value)
+    elif field == "on_devices":
+        value = t(CHOICES[value]) if value else ""
     elif field == "gender":
         value = t(GENDERS[value]) if value else ""
     elif isinstance(value, bool):

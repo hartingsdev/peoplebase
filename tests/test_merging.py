@@ -65,8 +65,10 @@ def test_every_known_field_is_covered():
 @pytest.mark.parametrize("name", NO_EXTRAS)
 def test_every_extra_moves(service, store, two, name):
     keep, other = two
-    sample = {"gender": "f", "met_through": create(service, "Ben")}
+    sample = {"gender": "f", "met_through": create(service, "Ben"), "on_devices": "never"}
     value = sample.get(name, True if NO_EXTRAS[name] is False else "1980")
+    if name == "archived":  # tests/test_archive.py, the one that stays decides
+        return
     store.set_extras(other, {**NO_EXTRAS, name: value}, ACTOR)
     service.merge(keep, other, {}, ACTOR)
     assert store.extras()[keep][name] == value

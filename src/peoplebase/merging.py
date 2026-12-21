@@ -127,6 +127,8 @@ def new_fields(plan: Plan, values: dict) -> dict:
     result = {f: w for f, w in values.items() if f != "photo"}
     for f in SINGLE:
         ours, theirs = plan.keep.get(f), plan.other.get(f)
+        if f == "archived":  # Who is merged into someone current doesn't take them out of the lists.
+            continue
         if theirs and f not in plan.differences:
             value = _containing(f, ours, theirs) if ours else theirs
             if value != ours:

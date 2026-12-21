@@ -168,6 +168,14 @@ def _own_words_and_alone(db: sqlite3.Connection) -> None:
     add_columns(db, "extras", no_relationship="INTEGER NOT NULL DEFAULT 0")
 
 
+def _presence(db: sqlite3.Connection) -> None:
+    """Whether a contact goes to the devices and the birthday calendar, and whether it is archived."""
+    yes_or_no = "INTEGER NOT NULL DEFAULT 0"
+    add_columns(
+        db, "extras", on_devices="TEXT NOT NULL DEFAULT ''", no_birthday_event=yes_or_no, archived=yes_or_no
+    )
+
+
 STEPS = (
     _baseline,
     _photos_once,
@@ -178,6 +186,7 @@ STEPS = (
     _sync_conflicts,
     _every_year,
     _own_words_and_alone,
+    _presence,
 )
 
 

@@ -238,7 +238,7 @@ def test_often_used_fields_come_first_and_rare_ones_are_folded(server, service, 
     # Like other address books: name, ways to reach someone, dates and places, then the rest.
     assert seen == [
         *("Name", "Contact", "Phone", "Email", "Birthday", "Address"),
-        *("Circles", "How you met", "Notes", "Work"),
+        *("Circles", "How you met", "Notes", "Work", "Devices and calendar"),
     ]
     assert page.locator("[name=gender]").is_visible() and not page.locator("[name=job]").is_visible()
     # The type comes before the value, and a first number is usually a mobile one.

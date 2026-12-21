@@ -179,6 +179,11 @@
     <input type="hidden" name="work_url_label" value="{{ e.work_url_label }}"><input type="hidden" name="work_url_position" value="{{ e.work_url_position }}">
   </div></details>
 
+  <details class="fold" id="devices"{% if e.on_devices or e.no_birthday_event %} open{% endif %}><summary>{{ t("Devices and calendar") }}</summary><div>
+    <label>{{ t("On your devices") }} <select name="on_devices">{% for value, name in device_choices %}<option value="{{ value }}"{% if e.on_devices == value %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="no_birthday_event" value="yes"{% if e.no_birthday_event %} checked{% endif %}> {{ t("Not in the birthday calendar") }}</label>
+  </div></details>
+
   <p class="where">{% if k %}{{ t("You can change the photo, relationships, events, gifts, pets and links on {name}’s page.", name=k.first_name or k.name) }}{% else %}{{ t("You can add a photo and relationships after saving.") }}{% endif %}</p>
   <datalist id="services">{% for d in services %}<option value="{{ d }}"></option>{% endfor %}</datalist>
   {% for kind, labels in types.items() %}<datalist id="{{ kind }}-types">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>{% endfor %}
