@@ -9,6 +9,7 @@
 Keep contacts and birthdays on all your devices, see who belongs to whom, and remember what you did together.
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/hartingsdev/peoplebase)](https://github.com/hartingsdev/peoplebase/releases)
 [![Tests](https://github.com/hartingsdev/peoplebase/actions/workflows/image.yml/badge.svg?branch=main)](https://github.com/hartingsdev/peoplebase/actions/workflows/image.yml)
 
 <p>
@@ -54,19 +55,17 @@ TRUSTED_PROXIES=1
 
 At your provider, the redirect address of the client is `https://people.example.org/login/callback`. It also needs an RSA key for signing and the scopes `openid`, `profile` and `offline_access`.
 
-**2. Build and start it:**
+**2. Start it** with the newest version from the [releases](https://github.com/hartingsdev/peoplebase/releases) (1.0.1 here):
 
 ```sh
-git clone https://github.com/hartingsdev/peoplebase.git
-docker build -t peoplebase peoplebase
 docker run -d --name peoplebase --restart unless-stopped \
   --env-file peoplebase.env \
   -p 127.0.0.1:8000:8000 \
   -v peoplebase-data:/data \
-  peoplebase
+  ghcr.io/hartingsdev/peoplebase:1.0.1
 ```
 
-The repository uses Git's SHA-256 object format, so an old Git can't clone it.
+There is no `latest` tag: you choose when to update by starting the next version. Each release also names its image with the digest, for a Compose file that pins it exactly. To build the image yourself instead, see [development](docs/development.md#building-the-image-yourself).
 
 **3. Point your reverse proxy** at port 8000 and open your address. Don't put another sign-in in front of it, that would lock out sync and AI.
 

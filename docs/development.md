@@ -28,3 +28,14 @@ Everyone who signs in has an account of their own, and nobody sees anything of t
 To add a language, copy `de.json`, for example to `fr.json`, and translate the right-hand sides. The entry `English` says what the language calls itself. That is all, the switch then offers it. `uv run pytest tests/test_i18n.py` reports missing and unused texts and wrong placeholders.
 
 Everything else in the repository is in English. `tests/test_english_only.py` checks that and lists the exceptions.
+
+## Building the image yourself
+
+Releases come with a ready image on `ghcr.io` (see the [README](../README.md#run-it-yourself)). To run a version of your own, build it from the source:
+
+```sh
+git clone https://github.com/hartingsdev/peoplebase.git
+docker build -t peoplebase peoplebase
+```
+
+Then start it like in the README, with `peoplebase` instead of `ghcr.io/hartingsdev/peoplebase:<version>`. The repository uses Git's SHA-256 object format, so an old Git can't clone it. If you offer a changed version to others, point `SOURCE_URL` in `src/peoplebase/about.py` at its source (AGPL-3.0).
