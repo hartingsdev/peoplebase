@@ -116,6 +116,8 @@
     if (!window_) return;
     if (e.target.closest("[data-save]")) save(window_);
     else if (e.target.closest("[data-other]")) showChoice(window_);
+    const step = e.target.closest("[data-zoom]")?.dataset.zoom;
+    if (step) change(window_, { factor: step === "in" ? 1.2 : 1 / 1.2 });
   });
   document.addEventListener("close", (e) => e.target.matches?.("dialog.photo") && showChoice(e.target), true);
   document.addEventListener("change", (e) => {

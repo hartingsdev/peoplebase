@@ -173,8 +173,16 @@ main { min-width: 0; overflow: auto; }
 .photo-hint { color: var(--text-2); font-size: 13px; font-weight: 450; }
 .photo-crop canvas { width: min(100%, 100dvh - 260px); min-width: 200px; aspect-ratio: 1; justify-self: center; border-radius: 14px; cursor: grab; touch-action: none; }
 .photo-crop canvas:active { cursor: grabbing; }
-.photo-zoom { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 550; }
-.photo-zoom input { flex: 1; min-width: 0; }
+.photo-zoom { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.photo-zoom > span { flex-basis: 100%; font-weight: 550; }
+.photo-zoom button { flex: none; width: 44px; min-height: 44px; padding: 0; }
+.photo-zoom small { color: var(--text-2); font-size: 13px; }
+/* Drawn here, so that at 1× the knob sits flush with the start of the bar. */
+.photo-zoom input { appearance: none; flex: 1; min-width: 0; height: 44px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer; }
+.photo-zoom input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--line-2); }
+.photo-zoom input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line-2); }
+.photo-zoom input::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; margin-top: -8px; border: 0; border-radius: 50%; background: var(--accent); }
+.photo-zoom input::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--accent); }
 .photo-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .form-photo { margin-bottom: 14px; width: fit-content; }
 .form-photo .photo[open]:has(> dialog:not(:modal)) { width: 100%; }

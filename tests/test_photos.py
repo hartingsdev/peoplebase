@@ -366,3 +366,18 @@ def test_a_picture_can_be_dropped_or_pasted(browser, service, anna, way):  # noq
     expect(browser.locator(".photo canvas")).to_be_visible()
     left, right = stored_colors(browser, service, anna)
     assert left[0] > 200 and right[2] > 200
+
+
+def test_the_zoom_has_buttons_and_says_its_range(browser, service, anna):  # noqa: F811
+    choose(browser, anna, halves())
+    zoom = browser.locator(".photo-zoom")
+    expect(zoom).to_contain_text("1×")
+    expect(zoom).to_contain_text("5×")
+    slider = zoom.locator("input")
+    expect(zoom.get_by_role("button", name="Zoom out")).to_be_visible()
+    for _ in range(3):
+        zoom.get_by_role("button", name="Zoom in").click()
+    assert float(slider.input_value()) > 1.5
+    for _ in range(9):
+        zoom.get_by_role("button", name="Zoom out").click()
+    assert float(slider.input_value()) == 1

@@ -145,7 +145,14 @@
   </div>
   <div class="photo-crop" hidden>
     <canvas width="800" height="800" tabindex="0" role="img" aria-label="{{ t("Crop: arrow keys move, plus and minus zoom") }}"></canvas>
-    <label class="photo-zoom">{{ t("Zoom") }} <input type="range" min="1" max="5" step="0.01" value="1"></label>
+    <div class="photo-zoom">
+      <span>{{ t("Zoom") }}</span>
+      <button type="button" class="secondary" data-zoom="out" aria-label="{{ t("Zoom out") }}" title="{{ t("Zoom out") }}">{{ ic("minus") }}</button>
+      <small aria-hidden="true">1×</small>
+      <input type="range" min="1" max="5" step="0.01" value="1" aria-label="{{ t("Zoom") }}">
+      <small aria-hidden="true">5×</small>
+      <button type="button" class="secondary" data-zoom="in" aria-label="{{ t("Zoom in") }}" title="{{ t("Zoom in") }}">{{ ic("plus") }}</button>
+    </div>
     <p class="photo-hint">{{ t("Move the picture with the mouse or your finger, zoom with the slider.") }}</p>
     <div class="photo-actions">
       <button type="button" class="secondary" data-other>{{ t("Choose another") }}</button>
