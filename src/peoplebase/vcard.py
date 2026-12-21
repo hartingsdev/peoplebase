@@ -40,6 +40,7 @@ FIELD_LABELS = {
     "deceased": q("Deceased"),
     "death_date": q("Date of death"),
     "skipped": q("Skipped"),
+    "no_relationship": q("No relationship needed"),
 }
 # Can also be in stored cards, in the language of that time.
 NO_NAME = q("No name")

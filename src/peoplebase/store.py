@@ -51,7 +51,14 @@ NO_EXTRAS = {
     "deceased": False,
     "death_date": "",
     "skipped": False,
+    "no_relationship": False,
 }
+
+
+def _compact(relationship) -> dict:
+    """Without an empty `custom_label`: the history from before there were labels has none, and undoing
+    compares it with what is stored."""
+    return {f: w for f, w in dict(relationship).items() if f != "custom_label" or w}
 
 
 def to_json(value) -> str:
@@ -276,13 +283,21 @@ class Store:
 
     def relationships(self) -> list[dict]:
         with self.db() as db:
-            return [dict(z) for z in db.execute("SELECT * FROM relationship ORDER BY id")]
+            return [_compact(z) for z in db.execute("SELECT * FROM relationship ORDER BY id")]
 
     def set_relationship(
-        self, a: str, kind: str, b: str, actor: str, since: str = "", until: str = ""
+        self,
+        a: str,
+        kind: str,
+        b: str,
+        actor: str,
+        since: str = "",
+        until: str = "",
+        custom_label: str = "",
     ) -> None:
-        """Adds a relationship, or changes the period of an existing one."""
-        new = {"a": a, "kind": kind, "b": b, "since": since, "until": until}
+        """Adds a relationship, or changes the details of an existing one."""
+        values = {"a": a, "kind": kind, "b": b, "since": since, "until": until, "custom_label": custom_label}
+        new = _compact(values)
         with self.db() as db:
             old = self._relationship(db, a, kind, b)
             if old == new:
@@ -293,9 +308,11 @@ class Store:
     @staticmethod
     def _put_relationship(db, new: dict) -> None:
         db.execute(
-            "INSERT INTO relationship (a, kind, b, since, until) VALUES (:a, :kind, :b, :since, :until)"
-            " ON CONFLICT (a, kind, b) DO UPDATE SET since = :since, until = :until",
-            {"since": "", "until": "", **new},
+            "INSERT INTO relationship (a, kind, b, since, until, custom_label)"
+            " VALUES (:a, :kind, :b, :since, :until, :custom_label)"
+            " ON CONFLICT (a, kind, b) DO UPDATE"
+            " SET since = :since, until = :until, custom_label = :custom_label",
+            {"since": "", "until": "", "custom_label": "", **new},
         )
 
     def remove_relationship(self, a: str, kind: str, b: str, actor: str) -> None:
@@ -307,10 +324,11 @@ class Store:
     @staticmethod
     def _relationship(db, a: str, kind: str, b: str) -> dict | None:
         row = db.execute(
-            "SELECT a, kind, b, since, until FROM relationship WHERE a = ? AND kind = ? AND b = ?",
+            "SELECT a, kind, b, since, until, custom_label FROM relationship"
+            " WHERE a = ? AND kind = ? AND b = ?",
             (a, kind, b),
         ).fetchone()
-        return row and dict(row)
+        return row and _compact(row)
 
     # --- Not the same person ---
 

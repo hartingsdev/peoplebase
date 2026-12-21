@@ -155,6 +155,12 @@ def _sync_conflicts(db: sqlite3.Connection) -> None:
     db.execute("CREATE INDEX IF NOT EXISTS sync_conflict_uid ON sync_conflict (uid)")
 
 
+def _own_words_and_alone(db: sqlite3.Connection) -> None:
+    """What an "other" relationship is, and who doesn't need any relationship."""
+    add_columns(db, "relationship", custom_label="TEXT NOT NULL DEFAULT ''")
+    add_columns(db, "extras", no_relationship="INTEGER NOT NULL DEFAULT 0")
+
+
 STEPS = (
     _baseline,
     _photos_once,
@@ -163,6 +169,7 @@ STEPS = (
     _partial_birthdays,
     _actions,
     _sync_conflicts,
+    _own_words_and_alone,
 )
 
 

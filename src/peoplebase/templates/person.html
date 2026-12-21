@@ -1,5 +1,5 @@
 {# One person. The same view in People, as a sheet on the start page and in the network. #}
-{% from "macros.html" import window, ic, avatar, cross, success, entry_form, entry_row, period_fields, place_list, map_button %}
+{% from "macros.html" import window, ic, avatar, cross, success, entry_form, entry_row, period_fields, label_field, place_list, map_button %}
 {% set path = "/contacts/" ~ (k.uid|slug) %}
 {% set short_name = k.first_name or k.name %}
 {% macro value(field, content, empty, index="", type="text", long=False) %}
@@ -111,13 +111,21 @@
       </ul>
       {% if long %}<button type="button" class="more-people add-link" aria-controls="relationships-{{ loop.index }}" aria-expanded="false" data-more="{{ t("{n} more", n=group|length - 5) }}" data-fewer="{{ t("Show fewer") }}">{{ t("{n} more", n=group|length - 5) }}</button>{% endif %}
       {% endfor %}
+      {% if not k.relationships and not k.me %}
+      <form class="alone-choice" method="post" action="{{ path }}/no-relationship" data-fragment>
+        <input type="hidden" name="version" value="{{ k.version }}">
+        {% if k.no_relationship %}<p>{{ t("No relationship needed.") }}</p><button class="add-link" name="needed" value="yes">{{ t("List as not connected again") }}</button>
+        {% else %}<button class="add-link" name="needed" value="no">{{ t("No relationship needed") }}</button>{% endif %}
+      </form>
+      {% endif %}
       {% if others %}
-      <details class="add-relationship">
+      <details class="add-relationship"{% if connect %} open{% endif %}>
         <summary>{{ ic("plus") }}{{ t("Add a relationship") }}</summary>
         <form method="post" action="{{ path }}/relationships" data-fragment>
           <label><span class="visually-hidden">{{ t("Person") }}</span><select name="person" required><option value="">{{ t("Choose a person") }}</option>{% for a in others %}<option value="{{ a.uid }}"{% if a.me and a.uid not in connected %} selected{% endif %}>{{ a.name }}{% if a.me %} ({{ t("you") }}){% endif %}</option>{% endfor %}</select></label>
           <label>{{ t("is the") }} <select name="kind" required aria-label="{{ t("Type of relationship") }}"><option value="">{{ t("Choose a relationship") }}</option>{% for title, kinds in kind_groups %}<optgroup label="{{ title }}">{% for kind, name in kinds %}<option value="{{ kind }}">{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
           <p>{{ t("of {name}", name=short_name) }}</p>
+          {{ label_field() }}
           <div class="period">{{ period_fields() }}</div>
           <p class="choice"><a class="secondary" href="{{ path }}#relationships" data-cancel>{{ t("Cancel") }}</a><button class="button">{{ t("Add") }}</button></p>
         </form>

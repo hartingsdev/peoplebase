@@ -25,7 +25,7 @@ NAME_PARTS = ("first_name", "middle_name", "last_name", "nickname", "company")
 OTHER = q("Other details")
 PARTICIPANTS = q("Who was there?")
 EVENTS = {"added": q("added"), "removed": q("removed"), "changed": q("changed")}
-RELATIONSHIP_FIELDS = {"since": q("Since"), "until": q("Until")}
+RELATIONSHIP_FIELDS = {"since": q("Since"), "until": q("Until"), "custom_label": q("Description")}
 
 
 def display_value(field: str, value) -> str:
@@ -149,10 +149,12 @@ def _entry(before: dict | None, after: dict | None, names: dict) -> list[dict]:
 def _relationship(before: dict | None, after: dict | None) -> list[dict]:
     if not (before and after):
         return []  # the line says which one
-    old, new = (
-        {f: format_date(x.get(f, "")) if x.get(f) else "" for f in RELATIONSHIP_FIELDS}
-        for x in (before, after)
-    )
+
+    def shown(x: dict) -> dict:
+        dates = {f: format_date(x[f]) if x.get(f) else "" for f in ("since", "until")}
+        return {**dates, "custom_label": x.get("custom_label", "")}
+
+    old, new = shown(before), shown(after)
     return _fields(RELATIONSHIP_FIELDS, old, new)
 
 

@@ -53,6 +53,7 @@ GROUPS = (
     (q("Friendship"), ("best_friend", "friend")),
     (q("Love"), ("date", "lover", "in_love_with", "loved_by", "ex")),
     (q("Work"), ("manager", "mentor", "colleague", "report", "mentee")),
+    (q("Everyday"), ("landlord", "tenant", "neighbour", "acquaintance", "other")),
 )
 # Whole sentences for the network. Whatever is missing here reads "Ben is the son of Anna".
 SENTENCE = q("{a} is the {relationship} of {b}")
@@ -69,6 +70,9 @@ SENTENCES = {
     "loved_by": q("{b} is in love with {a}"),
     "ex": q("{a} and {b} are separated"),
     "colleague": q("{a} and {b} work together"),
+    "neighbour": q("{a} and {b} are neighbours"),
+    "acquaintance": q("{a} and {b} know each other"),
+    "other": q("{a} and {b}: {relationship}"),
     "manager": q("{a} manages {b}"),
     "report": q("{a} reports to {b}"),
 }
@@ -595,6 +599,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
                 for p in pair["contacts"]
                 if p["uid"] != uid
             ],
+            "connect": False,
             "surroundings": grouped_relationships(
                 k["relationships"], {a["uid"]: a for a in others}, service.couples()
             ),
@@ -607,6 +612,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
 
     def contact(request, _):
         values = person_data(uid_from(request.path_params["uid"]))
+        values["connect"] = "connect" in request.query_params
         if request.headers.get("x-fragment") == "person":
             return page("person.html", notice=None, **values)
         return view("people.html", "people", w=selection(request), notice=notice(request), **values)
@@ -645,7 +651,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
 
     def network(request, _):
         data = service.network()
-        people = data["people"] + data["alone"]
+        people = data["people"] + data["alone"] + data["apart"]
         index = {p["uid"]: n for n, p in enumerate(people)}
         requested = uid_from(request.query_params.get("person", ""))
         selected = requested if requested in index else None
@@ -696,6 +702,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             filter=[(n, title) for n, (title, kinds) in enumerate(groups) if existing & set(kinds)],
             items=[(p, neighbors[p["uid"]]) for p in data["people"]],
             alone=data["alone"],
+            show_alone="alone" in request.query_params,
             notice=None,
             **(person_data(selected) if selected else {"k": None}),
         )
@@ -807,7 +814,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         together = [
             (t(FIELD_LABELS[field]), lines(field, plan.keep), lines(field, plan.other))
             for field in FIELD_LABELS
-            if field not in (*plan.differences, "photo", "skipped")
+            if field not in (*plan.differences, "photo", "skipped", "no_relationship")
             and field in plan.keep
             and (plan.keep[field] or plan.other[field])
         ]
@@ -893,8 +900,17 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
     def add_relationship(request, f):
         uid = uid_from(request.path_params["uid"])
         period = (f.get("since") or None, f.get("until") or None)
-        service.set_relationship(f["person"], f["kind"], uid, ACTOR, *period)
+        # The field is there for every kind, but only one of them takes it.
+        label = (f.get("custom_label") or "") if f["kind"] == rel.OWN_WORDS else None
+        service.set_relationship(f["person"], f["kind"], uid, ACTOR, *period, label or None)
         return redirect(f"/contacts/{slug(uid)}#relationships")
+
+    def set_alone(request, f):
+        uid = uid_from(request.path_params["uid"])
+        service.update(uid, {"no_relationship": f.get("needed") == "no"}, f["version"], ACTOR)
+        back = f.get("back", "")
+        local = back.startswith("/") and not back.startswith("//")
+        return redirect(back if local else f"/contacts/{slug(uid)}#relationships")
 
     def set_period(request, f):
         service.set_period(request.path_params["number"], f.get("since", ""), f.get("until", ""), ACTOR)
@@ -1080,6 +1096,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route(contact_url + "/photo", endpoint(photo)),
         Route(contact_url + "/photo", endpoint(set_photo), methods=["POST"]),
         Route(contact_url + "/relationships", endpoint(add_relationship), methods=["POST"]),
+        Route(contact_url + "/no-relationship", endpoint(set_alone), methods=["POST"]),
         Route(contact_url + "/relationships/{number:int}", endpoint(set_period), methods=["POST"]),
         Route(
             contact_url + "/relationships/{number:int}/delete",
