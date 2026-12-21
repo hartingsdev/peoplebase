@@ -1,3 +1,50 @@
+// The type of an entry is a selection like the others, with a way to type one's own. The text field
+// stays in the form and holds the value. Without JavaScript it is all there is.
+function selectType(input) {
+  const suggestions = [...document.getElementById(input.getAttribute("list")).querySelectorAll("option")];
+  const select = document.createElement("select");
+  const add = (text, value = text) => select.add(new Option(text, value));
+  const values = ["", ...suggestions.map((option) => option.value)];
+  if (!values.includes(input.value)) values.push(input.value);
+  for (const value of values) add(value);
+  add(input.dataset.own);
+  const own = select.options[select.options.length - 1];
+  let chosen = input.value;
+  select.value = chosen;
+  input.before(select); // first in the label, so the label names the selection
+  input.removeAttribute("list");
+  input.setAttribute("aria-label", input.closest("label").querySelector(".caption").textContent);
+  input.hidden = true;
+
+  const typing = (on) => {
+    select.hidden = on;
+    input.hidden = !on;
+  };
+  // Back to the selection, with what was typed or what was chosen before.
+  const finish = (value) => {
+    chosen = value || chosen;
+    if (![...select.options].some((option) => option !== own && option.value === chosen))
+      select.add(new Option(chosen), own);
+    input.value = select.value = chosen;
+    typing(false);
+  };
+  select.addEventListener("change", () => {
+    if (!own.selected) return (input.value = chosen = select.value);
+    input.value = "";
+    typing(true);
+    input.focus();
+  });
+  input.addEventListener("blur", () => !input.hidden && finish(input.value.trim()));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.value ||= chosen;
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    finish(chosen);
+    select.focus();
+  });
+}
+document.querySelectorAll("[data-type-field]").forEach(selectType);
+
 // Rows for more numbers, emails and addresses. Without JavaScript there is one empty row of each.
 document.addEventListener("click", (event) => {
   const more = event.target.closest("[data-more]");
@@ -5,6 +52,7 @@ document.addEventListener("click", (event) => {
     const template = document.getElementById(`template-${more.dataset.more}`);
     const row = template.content.firstElementChild.cloneNode(true);
     document.getElementById(`rows-${more.dataset.more}`).append(row);
+    selectType(row.querySelector("[data-type-field]"));
     row.querySelector(".value input, textarea").focus();
   }
   const removeButton = event.target.closest("[data-remove]");
