@@ -172,10 +172,13 @@ class Dav:
     def sync_birthdays(self) -> None:
         """Computes the calendar from scratch and writes only what differs."""
         with self.lock:
-            expected = {}
+            expected, extras = {}, self.store.extras()
             for uid, (_, _, text) in self.cards().items():
+                # Nobody needs to buy a present for somebody who has died.
+                deceased = extras.get(uid, {}).get("deceased")
+                reminders = () if deceased else self.store.reminders
                 try:
-                    event = birthday_event(uid, vcard.parse(text))
+                    event = birthday_event(uid, vcard.parse(text), reminders)
                 except Exception:
                     log.exception("The birthday of %s is unreadable", uid)
                     continue
@@ -411,8 +414,19 @@ def _escaped(text: str) -> str:
     return text.replace("\n", " ")
 
 
-def birthday_event(uid: str, card) -> str | None:
-    """The event depends only on contact and language: same contact, same event."""
+REMIND_AT = 9  # o'clock. The events last all day and would otherwise be announced at midnight.
+
+
+def _alarm(days_before: int, title: str) -> list[str]:
+    """Relative to the start of the day, so that it fits every year and 28 February as well."""
+    hours = REMIND_AT - 24 * days_before
+    days, rest = divmod(abs(hours), 24)
+    trigger = f"PT{hours}H" if hours >= 0 else f"-P{f'{days}D' if days else ''}T{rest}H"
+    return ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{title}", f"TRIGGER:{trigger}", "END:VALARM"]
+
+
+def birthday_event(uid: str, card, reminders: tuple[int, ...]) -> str | None:
+    """The event depends only on contact, language and reminders: same contact, same event."""
     when = vcard.birthday(card)
     if when is None:
         return None
@@ -439,6 +453,7 @@ def birthday_event(uid: str, card) -> str | None:
             f"RRULE:{rule}",
             f"SUMMARY:{_escaped(title)}",
             "TRANSP:TRANSPARENT",
+            *(line for days in reminders for line in _alarm(days, _escaped(title))),
             "END:VEVENT",
             "END:VCALENDAR",
             "",

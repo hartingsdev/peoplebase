@@ -193,9 +193,19 @@ def create_mcp_server(
     @tool()
     def overview() -> dict[str, Any]:
         """The time around today: the latest moments with everyone, birthdays and round anniversaries that are
-        coming, who they haven't shared a moment with for three months, and moments on this day in earlier years."""
+        coming, who they haven't shared a moment with for three months, moments on this day in earlier years, and
+        how many days before a date the calendar reminds them."""
         home = service().home()
-        return {name: value for name, value in home.items() if name != "moments"}
+        shown = {name: value for name, value in home.items() if name != "moments"}
+        return {**shown, "reminders": list(account().store.reminders)}
+
+    @tool(writes=True)
+    def set_reminders(days_before: list[int]) -> str:
+        """When the calendar on their devices announces birthdays: any of 0 (on the day), 1, 3, 7 and 14 days
+        before. An empty list switches reminders off. Replaces the whole choice, `overview` shows the current
+        one."""
+        service().set_reminders(days_before)
+        return t("Saved.")
 
     @tool()
     def contacts_to_complete() -> list[dict[str, Any]]:

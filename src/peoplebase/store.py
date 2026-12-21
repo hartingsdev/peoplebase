@@ -71,6 +71,11 @@ class Change:
 MAP_CHOICES = ("ask", "openstreetmap", "google", "apple")  # where the map button of a contact leads
 
 
+# How many days before a date the calendar on the devices can announce it, 0 is the day itself.
+REMINDER_CHOICES = (14, 7, 3, 1, 0)
+DEFAULT_REMINDERS = (7, 0)
+
+
 class Store:
     def __init__(self, folder: Path):
         folder.mkdir(parents=True, exist_ok=True)
@@ -80,6 +85,7 @@ class Store:
         self.name = self._setting("name")  # what the identity provider calls the owner
         self.username = self._setting("username") or "me"  # for setting up devices, they ask for one
         self.map_service = self._setting("map_service") or "ask"
+        self.reminders = self._reminders()
         i18n.select_language(self.language)
 
     @contextmanager
@@ -119,6 +125,16 @@ class Store:
     def set_map_service(self, name: str) -> None:
         self._set("map_service", name)
         self.map_service = name
+
+    def _reminders(self) -> tuple[int, ...]:
+        stored = self._setting("reminders")
+        if not stored:  # never chosen, which is something else than none
+            return DEFAULT_REMINDERS
+        return tuple(json.loads(stored))
+
+    def set_reminders(self, days: tuple[int, ...]) -> None:
+        self._set("reminders", to_json(days))
+        self.reminders = days
 
     def me(self) -> str:
         """The UID of the contact that is the owner, or nothing."""

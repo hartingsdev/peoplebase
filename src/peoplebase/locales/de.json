@@ -730,5 +730,11 @@
   "{n} package": "{n} Paket",
   "{n} packages": "{n} Pakete",
   "{n} more": "{n} weitere zeigen",
-  "Show fewer": "Weniger zeigen"
+  "Show fewer": "Weniger zeigen",
+  "Reminders": "Erinnerungen",
+  "Your calendar app announces birthdays at 9 in the morning. Some apps ignore reminders of a calendar like this one.": "Deine Kalender-App erinnert um 9 Uhr an Geburtstage. Manche Apps ignorieren Erinnerungen eines solchen Kalenders.",
+  "On the day": "Am Tag selbst",
+  "{n} day before": "{n} Tag vorher",
+  "{n} days before": "{n} Tage vorher",
+  "Reminders are possible on the day and 1, 3, 7 or 14 days before.": "Erinnern geht am Tag selbst und 1, 3, 7 oder 14 Tage vorher."
 }

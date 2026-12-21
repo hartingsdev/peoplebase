@@ -19,7 +19,17 @@ from .dates import format_date, parse_date
 from .dav import Conflict, Dav
 from .i18n import CATALOGUES, capitalized, current, in_all_languages, q, t
 from .photos import shrink
-from .store import AI, BROWSER, MAP_CHOICES, NO_EXTRAS, TIMEZONE, Change, Store, to_json
+from .store import (
+    AI,
+    BROWSER,
+    MAP_CHOICES,
+    NO_EXTRAS,
+    REMINDER_CHOICES,
+    TIMEZONE,
+    Change,
+    Store,
+    to_json,
+)
 from .text import searchable
 from .vcard import FIELD_LABELS, InvalidInput
 
@@ -423,6 +433,7 @@ class ContactService:
                 raise
             for existing in someone_else:
                 self.store.set_distinct(uid, existing)
+            self.dav.sync_birthdays()
         return uid
 
     def _new_card(self, uid: str, fields: dict, today: date | None = None) -> tuple[str, dict]:
@@ -449,6 +460,7 @@ class ContactService:
             if text != k["_text"]:
                 self.dav.save(uid, text, k["_etag"], actor)
             self.store.set_extras(uid, extras, actor)
+            self.dav.sync_birthdays()
             return self.contact(uid)
 
     def _changed(self, k: dict, fields: dict, today: date | None = None) -> tuple[str, dict]:
@@ -693,6 +705,7 @@ class ContactService:
             self._finish()
             number = self.store.begin(kind, details, changes, actor)
             self._finish()
+            self.dav.sync_birthdays()
         return number
 
     def _finish(self) -> None:
@@ -914,6 +927,17 @@ class ContactService:
             raise InvalidInput(t("That map service isn’t available. Please choose one from the list."))
         self.store.set_map_service(name)
 
+    # --- Reminders ---
+
+    def set_reminders(self, days: Iterable[int | str]) -> None:
+        """When the calendar announces a date, in days before it. Nothing means never."""
+        chosen = {str(d) for d in days}
+        if not chosen <= {str(d) for d in REMINDER_CHOICES}:
+            raise InvalidInput(t("Reminders are possible on the day and 1, 3, 7 or 14 days before."))
+        with self.dav.lock:
+            self.store.set_reminders(tuple(d for d in REMINDER_CHOICES if str(d) in chosen))
+            self.dav.sync_birthdays()
+
     # --- Language ---
 
     def set_language(self, code: str) -> None:
@@ -977,6 +1001,7 @@ class ContactService:
                     self.dav.save(uid, e["before"], card and card[1], actor)
                 elif card:
                     self.dav.delete(uid, card[1], actor)
+            self.dav.sync_birthdays()
         return None
 
     def _check_not_merged(self, e: dict) -> None:
