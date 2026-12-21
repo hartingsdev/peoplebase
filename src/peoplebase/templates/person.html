@@ -1,14 +1,13 @@
 {# One person. The same view in People, as a sheet on the start page and in the network. #}
-{% from "macros.html" import window, ic, avatar, cross, success, entry_form, entry_row, period_fields, place_list, map_button %}
+{% from "macros.html" import window, ic, avatar, cross, success, entry_form, entry_row, period_fields, label_field, place_list, map_button, quick_add, remove_button %}
 {% set path = "/contacts/" ~ (k.uid|slug) %}
 {% set short_name = k.first_name or k.name %}
-{% macro value(field, content, empty, index="", type="text", long=False) %}
-<button type="button" class="value{% if not content %} empty{% endif %}" data-field="{{ field }}" data-index="{{ index }}" data-type="{{ type }}"{% if long %} data-long{% endif %} data-value="{{ content }}" data-name="{{ empty }}" aria-label="{% if content %}{{ t("{field}: {text}, change", field=empty, text=content) }}{% else %}{{ t("{field}, change", field=empty) }}{% endif %}">{{ content or empty }}</button>
+{% macro add_here(kind, a) %}
+<details name="add"><summary>{{ ic("plus") }}{{ t(a.name)|capitalized }}</summary>{% call window(t(a.name)|capitalized) %}{{ entry_form(path, kind, a, companions=companions) }}{% endcall %}</details>
 {% endmacro %}
 <article class="person" id="person" data-path="{{ path }}" data-version="{{ k.version }}" aria-label="{{ k.name }}">
   <div class="toolbar">
     <a class="quiet back" href="/people">{{ ic("back") }}{{ t("All") }}</a>
-    {% if k.relationships %}<a class="quiet to-network" href="/network?{{ {"person": k.uid|slug}|urlencode }}">{{ ic("network") }}{{ t("Show in network") }}</a>{% endif %}
     <a class="quiet" href="{{ path }}/edit">{{ ic("pen") }}{{ t("Edit") }}</a>
     <details class="menu">
       <summary class="quiet" aria-label="{{ t("More") }}">{{ ic("more") }}</summary>
@@ -50,6 +49,7 @@
       <h1>{{ k.name }}{{ cross(k) }}{% if k.me %} <span class="you">{{ t("You") }}</span>{% endif %}</h1>
       {% set job = [k.job, k.department, k.company]|select|join(", ") %}
       {% if k.nickname or job %}<p>{% if k.nickname %}{{ t("“{name}”", name=k.nickname) }}{% if job %}, {% endif %}{% endif %}{{ job }}</p>{% endif %}
+      {% if k.last_contact %}<p>{{ k.last_contact|last_contact_line }}</p>{% endif %}
       {% if k.circles %}<p class="tags">{% for name in k.circles %}<a href="/people?{{ {"circle": name}|urlencode }}">{{ name }}</a>{% endfor %}</p>{% endif %}
       {% set message = k|message_link %}
       {% if k.phones or k.emails or k.addresses or message %}
@@ -64,12 +64,34 @@
   </header>
 
   {% if not k.me %}
-  <section class="how-met">{{ ic("heart") }}<div><h2>{{ t("How you know each other") }}</h2>{{ value("how_met", k.how_met, t("Where did you meet?"), long=True) }}
-    <p class="circumstances">{% if k.met_on or k.met_place or k.met_through_name %}
+  <section class="how-met">{{ ic("heart") }}<div><h2>{{ t("How you know each other") }}</h2>
+    {% if k.how_met %}<p class="value">{{ k.how_met }}</p>{% endif %}
+    <p class="circumstances">
       {% if k.met_on %}<span>{{ t("Since {date}", date=k.met_on|format_date) }}</span>{% endif %}
       {% if k.met_place %}<span>{{ t("Place: {place}", place=k.met_place) }}</span>{% endif %}
       {% if k.met_through_name %}<span>{{ t("Through") }} <a data-person href="/contacts/{{ k.met_through|slug }}">{{ k.met_through_name }}</a></span>{% endif %}
-      <a class="add-link" href="{{ path }}/edit#how-met">{{ t("Change") }}</a>{% else %}<a class="add-link" href="{{ path }}/edit#how-met">{{ t("Add date, place and who introduced you") }}</a>{% endif %}</p></div></section>
+      {% if not (k.how_met or k.met_on or k.met_place or k.met_through_name) %}<a class="add-link" href="{{ path }}/edit#how-met">{{ t("Where did you meet?") }}</a>{% endif %}</p></div></section>
+  {% endif %}
+
+  <div class="columns about">
+    <section class="interests">
+      <h2>{{ t("Interests") }}</h2>
+      {% if k.entries.interest %}<ul class="chips">{% for e in k.entries.interest %}<li><a href="/people?{{ {"interest": e.title}|urlencode }}">{{ e.title }}</a>{{ remove_button(path, "interest", entry_kinds.interest, e) }}</li>{% endfor %}</ul>{% endif %}
+      {{ quick_add(path, "interest", t("Add an interest"), interests) }}
+    </section>
+    <section class="facts">
+      <h2>{{ t("Facts") }}</h2>
+      {% if k.entries.fact %}<ul>{% for e in k.entries.fact %}<li><span>{{ e.title }}</span>{{ remove_button(path, "fact", entry_kinds.fact, e) }}</li>{% endfor %}</ul>{% endif %}
+      {{ quick_add(path, "fact", t("Add a fact")) }}
+    </section>
+  </div>
+
+  {% if k.entries.promise or not k.me %}
+  <section class="promises">
+    <h2>{{ t("Promises") }}</h2>
+    {% if k.entries.promise %}<ul class="entries">{% for e in k.entries.promise %}{{ entry_row(path, "promise", entry_kinds.promise, e) }}{% endfor %}</ul>{% endif %}
+    {{ quick_add(path, "promise", t("Add a promise"), dated=True) }}
+  </section>
   {% endif %}
 
   {% set moments, kind = k.entries.moment, entry_kinds.moment %}
@@ -85,20 +107,23 @@
   {% endif %}
 
   <div class="columns">
+    {# Only what is there. It is used here and changed in the form. #}
+    {% if k.phones or k.emails or k.contact_methods or k.addresses or k.birthday or k.death_date or k.food %}
     <section>
       <h2>{{ t("Contact") }}</h2>
       <dl class="data">
-        {% for n in k.phones %}<div><dt>{{ n.label or t("Phone") }}</dt><dd>{{ value("phones", n.value, t("Number"), loop.index0, "tel") }}</dd></div>{% endfor %}
-        <div{% if k.phones %} class="more"{% endif %}><dt>{% if k.phones %}<span class="visually-hidden">{{ t("Another number") }}</span>{% else %}{{ t("Phone") }}{% endif %}</dt><dd>{{ value("phones", "", t("Another number") if k.phones else t("Add a number"), k.phones|length, "tel") }}</dd></div>
-        {% for m in k.emails %}<div><dt>{{ m.label or t("Email") }}</dt><dd>{{ value("emails", m.value, t("Email"), loop.index0, "email") }}</dd></div>{% endfor %}
-        {% if not k.emails %}<div><dt>{{ t("Email") }}</dt><dd>{{ value("emails", "", t("Add an email"), 0, "email") }}</dd></div>{% endif %}
-        {% for method in k.contact_methods %}<div><dt>{{ method.label or t("Website") }}</dt><dd>{% if method.value.startswith(("https://", "http://")) %}<a class="value" href="{{ method.value }}" target="_blank" rel="noreferrer">{{ method.value.split("://", 1)[1].rstrip("/") }}</a>{% else %}<a class="value" href="{{ path }}/edit#contact-methods">{{ method.value }}</a>{% endif %}</dd></div>{% endfor %}
-        {% for a in k.addresses %}<div><dt>{{ a.label or t("Address") }}</dt><dd><a class="value" href="{{ path }}/edit#address">{% for row in ([a.extra, a.po_box] + a.street.split("\n") + [[a.postal_code, a.city]|select|join(" "), a.region, a.country])|select %}{{ row }}{% if not loop.last %}<br>{% endif %}{% endfor %}</a></dd></div>{% else %}<div><dt>{{ t("Address") }}</dt><dd><a class="value empty" href="{{ path }}/edit#address">{{ t("Add an address") }}</a></dd></div>{% endfor %}
-        <div><dt>{{ t("Birthday") if not k.birthday or k.birthday|has_day else t("Born") }}</dt><dd><a class="value{% if not k.birthday %} empty{% endif %}" href="{{ path }}/edit#birthday">{% if k.birthday %}{{ k.birthday|format_date }}{% if not k.deceased and k.birthday|age %} <small>{{ k.birthday|age }}</small>{% endif %}{% else %}{{ t("Add a birthday") }}{% endif %}</a></dd></div>
-        {% if k.death_date %}<div><dt>{{ t("Date of death") }}</dt><dd><a class="value" href="{{ path }}/edit#deceased">{{ k.death_date|format_date }}</a></dd></div>{% endif %}
-        {% if k.food %}<div><dt>{{ t("Food") }}</dt><dd>{{ value("food", k.food, t("Food"), long=True) }}</dd></div>{% endif %}
+        {% for n in k.phones %}<div><dt>{{ n.label or t("Phone") }}</dt><dd>{% if n.value|dialable %}<a class="value" href="tel:{{ n.value|dialable }}">{{ n.value }}</a>{% else %}<span class="value">{{ n.value }}</span>{% endif %}</dd></div>{% endfor %}
+        {% for m in k.emails %}<div><dt>{{ m.label or t("Email") }}</dt><dd><a class="value" href="mailto:{{ m.value }}">{{ m.value }}</a></dd></div>{% endfor %}
+        {% for method in k.contact_methods %}{% set url = method.value|website_url %}<div><dt>{{ method.label or t("Website") }}</dt><dd>{% if url %}<a class="value" href="{{ url }}" target="_blank" rel="noreferrer">{{ method.value.split("://", 1)[-1].rstrip("/") }}</a>{% else %}<span class="value">{{ method.value }}</span>{% endif %}</dd></div>{% endfor %}
+        {% for a in k.addresses %}{% set lines = ([a.extra, a.po_box] + a.street.split("\n") + [[a.postal_code, a.city]|select|join(" "), a.region, a.country])|select|list %}<div><dt>{{ a.label or t("Address") }}</dt><dd>
+          {% if map_service in map_services %}<a class="value" href="{{ a|map_link(map_service) }}" target="_blank" rel="noreferrer">{{ lines|join("\n") }}</a>
+          {% else %}<details class="menu ask"><summary class="value">{{ lines|join("\n") }}</summary><div class="popover">{% for name, (label, _) in map_services.items() %}<a class="row" href="{{ a|map_link(name) }}" target="_blank" rel="noreferrer">{{ label }}</a>{% endfor %}</div></details>{% endif %}</dd></div>{% endfor %}
+        {% if k.birthday %}<div><dt>{{ t("Birthday") if k.birthday|has_day else t("Born") }}</dt><dd><span class="value">{{ k.birthday|format_date }}{% if not k.deceased and k.birthday|age %} <small>{{ k.birthday|age }}</small>{% endif %}</span></dd></div>{% endif %}
+        {% if k.death_date %}<div><dt>{{ t("Date of death") }}</dt><dd><span class="value">{{ k.death_date|format_date }}</span></dd></div>{% endif %}
+        {% if k.food %}<div><dt>{{ t("Food") }}</dt><dd><span class="value">{{ k.food }}</span></dd></div>{% endif %}
       </dl>
     </section>
+    {% endif %}
 
     <section id="relationships">
       <h2>{{ t("Relationships") }}</h2>
@@ -112,7 +137,10 @@
           <details>
             <summary class="remove" aria-label="{{ t("Change relationship with {name}", name=p.name) }}" title="{{ t("Change") }}">{{ ic("pen") }}</summary>
             <div class="field-box">
-              <form class="entry-form" method="post" action="{{ path }}/relationships/{{ p.id }}" data-fragment>{{ period_fields(p) }}<p class="choice"><a class="secondary" href="{{ path }}#relationships" data-cancel>{{ t("Cancel") }}</a><button class="button">{{ t("Save") }}</button></p></form>
+              <form class="entry-form" method="post" action="{{ path }}/relationships/{{ p.id }}" data-fragment>
+                <input type="hidden" name="who" value="{{ p.uid }}">
+                <label class="full">{{ t("{name} is the", name=p.name) }} <select name="kind">{% for title, kinds in kind_groups %}<optgroup label="{{ title }}">{% for kind, name in kinds %}<option value="{{ kind }}"{% if kind == p.kind %} selected{% endif %}>{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select> {{ t("of {name}", name=short_name) }}</label>
+                {{ label_field(p) }}{{ period_fields(p) }}<p class="choice"><a class="secondary" href="{{ path }}#relationships" data-cancel>{{ t("Cancel") }}</a><button class="button">{{ t("Save") }}</button></p></form>
               <form method="post" action="{{ path }}/relationships/{{ p.id }}/delete" data-fragment><button class="remove-entry">{{ t("Remove relationship") }}</button></form>
             </div>
           </details></li>
@@ -120,13 +148,21 @@
       </ul>
       {% if long %}<button type="button" class="more-people add-link" aria-controls="relationships-{{ loop.index }}" aria-expanded="false" data-more="{{ t("{n} more", n=group|length - 5) }}" data-fewer="{{ t("Show fewer") }}">{{ t("{n} more", n=group|length - 5) }}</button>{% endif %}
       {% endfor %}
+      {% if not k.relationships and not k.me %}
+      <form class="alone-choice" method="post" action="{{ path }}/no-relationship" data-fragment>
+        <input type="hidden" name="version" value="{{ k.version }}">
+        {% if k.no_relationship %}<p>{{ t("No relationship needed.") }}</p><button class="add-link" name="needed" value="yes">{{ t("List as not connected again") }}</button>
+        {% else %}<button class="add-link" name="needed" value="no">{{ t("No relationship needed") }}</button>{% endif %}
+      </form>
+      {% endif %}
       {% if others %}
-      <details class="add-relationship">
+      <details class="add-relationship"{% if connect %} open{% endif %}>
         <summary>{{ ic("plus") }}{{ t("Add a relationship") }}</summary>
         <form method="post" action="{{ path }}/relationships" data-fragment>
           <label><span class="visually-hidden">{{ t("Person") }}</span><select name="person" required><option value="">{{ t("Choose a person") }}</option>{% for a in others %}<option value="{{ a.uid }}"{% if a.me and a.uid not in connected %} selected{% endif %}>{{ a.name }}{% if a.me %} ({{ t("you") }}){% endif %}</option>{% endfor %}</select></label>
           <label>{{ t("is the") }} <select name="kind" required aria-label="{{ t("Type of relationship") }}"><option value="">{{ t("Choose a relationship") }}</option>{% for title, kinds in kind_groups %}<optgroup label="{{ title }}">{% for kind, name in kinds %}<option value="{{ kind }}">{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
           <p>{{ t("of {name}", name=short_name) }}</p>
+          {{ label_field() }}
           <div class="period">{{ period_fields() }}</div>
           <p class="choice"><a class="secondary" href="{{ path }}#relationships" data-cancel>{{ t("Cancel") }}</a><button class="button">{{ t("Add") }}</button></p>
         </form>
@@ -134,27 +170,34 @@
       {% endif %}
     </section>
 
-    <section class="wide">
+    {% if k.note or k.entries.note %}
+    <section class="wide listed" id="notes">
       {% set hint = t("You’ll also see this note on your devices.") %}
       <h2>{{ t("Notes") }} <span class="info" role="note" tabindex="0" aria-label="{{ hint }}" data-tip="{{ hint }}">{{ ic("info") }}</span></h2>
-      {{ value("note", k.note, t("Something you want to remember"), long=True) }}
+      {% if k.entries.note %}{{ add_here("note", entry_kinds.note) }}{% endif %}
+      {% if k.note %}<p class="value">{{ k.note }}</p>{% endif %}
       {% if k.entries.note %}<ul class="entries">{% for e in k.entries.note %}{{ entry_row(path, "note", entry_kinds.note, e) }}{% endfor %}</ul>{% endif %}
     </section>
-    {% for kind, a in entry_kinds.items() if kind not in ("note", "moment") and k.entries[kind] %}
-    <section>
+    {% endif %}
+    {% for kind, a in entry_kinds.items() if kind not in ("note", "moment", "fact", "interest", "promise") and k.entries[kind] %}
+    <section class="listed">
       <h2>{{ t(a.plural) }}</h2>
-      <ul class="entries">{% for e in k.entries[kind] %}{{ entry_row(path, kind, a, e) }}{% endfor %}</ul>
+      {{ add_here(kind, a) }}
+      <ul class="entries">{% for e in k.entries[kind] %}{{ entry_row(path, kind, a, e, companions) }}{% endfor %}</ul>
     </section>
     {% endfor %}
   </div>
 
+  {# Lists that don't exist yet. The others have their own way to add. #}
+  {% set missing = [] %}{% for kind in entry_kinds if kind not in ("moment", "fact", "interest", "promise") and not k.entries[kind] %}{% set _ = missing.append(kind) %}{% endfor %}
+  {% if missing %}
   <section class="add">
     <h2>{{ t("Add") }}</h2>
-    {% for kind, a in entry_kinds.items() if kind != "moment" %}
-    <details name="add"><summary>{{ ic(a.icon) }}{{ t(a.name)|capitalized }}</summary><div class="field-box">{{ entry_form(path, kind, a) }}</div></details>
+    {% for kind in missing %}{% set a = entry_kinds[kind] %}
+    <details name="add"><summary>{{ ic(a.icon) }}{{ t(a.name)|capitalized }}</summary><div class="field-box">{{ entry_form(path, kind, a, companions=companions) }}</div></details>
     {% endfor %}
-    {% if not k.food %}<a href="{{ path }}/edit#food">{{ ic("cutlery") }}{{ t("Food") }}</a>{% endif %}
   </section>
+  {% endif %}
 
   <details class="recent">
     <summary>{{ t("Recent changes") }}</summary>

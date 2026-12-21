@@ -3,6 +3,7 @@
 from datetime import date
 
 import pytest
+from helpers import field
 
 from peoplebase.store import BROWSER
 from peoplebase.vcard import InvalidInput
@@ -105,3 +106,35 @@ def test_you_can_not_archive_yourself(service, old):
     service.set_me(old)
     with pytest.raises(InvalidInput):
         service.archive(old, BROWSER)
+
+
+# --- Together with reminders, yearly days, last contact and promises ---
+
+
+def test_yearly_days_follow_the_calendar_choice(pc, service):
+    anna, ben = new(service, "Anna"), new(service, "Ben")
+    service.set_entry(
+        anna, "event", {"title": "Wedding", "date": "2016-12-28", "yearly": True, "people": [ben]}, BROWSER
+    )
+    service.update(anna, {"deceased": True, "death_date": "2020-03-04", "death_yearly": True}, None, BROWSER)
+    assert len(pc.events()) == 2
+    service.archive(ben, BROWSER)
+    titles = [field(text, "SUMMARY") for text in pc.events().values()]
+    assert any("Wedding: Anna" in t and "Ben" not in t for t in titles)
+    service.archive(anna, BROWSER)
+    assert pc.events() == {}
+    service.archive(anna, BROWSER, False)
+    assert len(pc.events()) == 2
+
+
+def test_last_contact_order_and_promises_leave_out_archived(service, old):
+    ben = new(service, "Ben")
+    service.set_entry(ben, "moment", {"value": "meetup", "date": "2025-01-01"}, BROWSER)
+    service.set_entry(ben, "promise", {"title": "Send the photos"}, BROWSER)
+    service.set_entry(old, "promise", {"title": "Call back"}, BROWSER)
+    assert names(service.contacts(by="last_contact")) == ["Ben", "Olga"]
+    assert [p["title"] for p in service.promises()] == ["Call back", "Send the photos"]
+    service.archive(old, BROWSER)
+    assert names(service.contacts(by="last_contact")) == ["Ben"]
+    assert [p["title"] for p in service.promises()] == ["Send the photos"]
+    assert [p["title"] for p in service.home(TODAY)["promises"]] == ["Send the photos"]

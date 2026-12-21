@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "macros.html" import success, promise_list %}
+{% block title %}{{ t("Promises") }} · Peoplebase{% endblock %}
+{% block body_class %}home{% endblock %}
+{% block content %}
+<div class="page">
+  {{ success(notice) }}
+  <header class="top"><h1>{{ t("Promises") }}</h1></header>
+  <section class="all-promises">
+    {% if promises %}{{ promise_list(promises, "/promises") }}{% else %}<p>{{ t("Nothing open.") }}</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

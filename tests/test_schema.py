@@ -123,13 +123,13 @@ def test_conflicts_from_devices_get_a_table_of_their_own(tmp_path):
 
 
 def test_devices_calendar_and_archive_are_remembered_per_contact(tmp_path):
-    """Added in step 8. Whoever was there before is on the devices, in the calendar and not archived."""
+    """Added in step 10. Whoever was there before is on the devices, in the calendar and not archived."""
     file = tmp_path / "peoplebase.sqlite"
     with closing(sqlite3.connect(file, isolation_level=None)) as db:
         db.row_factory = sqlite3.Row
-        for step in schema.STEPS[:7]:
+        for step in schema.STEPS[:9]:
             step(db)
-        db.execute("PRAGMA user_version = 7")
+        db.execute("PRAGMA user_version = 9")
         db.execute("INSERT INTO extras (uid, how_met) VALUES ('a', 'Choir')")
     store = Store(tmp_path)
     extra = store.extras()["a"]

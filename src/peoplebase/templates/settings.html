@@ -175,6 +175,18 @@
   </div>
 </section>
 
+<section aria-labelledby="reminders">
+  <div><h2 id="reminders">{{ t("Reminders") }}</h2>
+    <p>{{ t("Your calendar app announces birthdays at 9 in the morning. Some apps ignore reminders of a calendar like this one.") }}</p></div>
+  <form class="card fields" method="post" action="/settings/reminders">
+    <fieldset class="options"><legend class="visually-hidden">{{ t("Reminders") }}</legend>
+      {% for days in reminder_choices|reverse %}<label><input type="checkbox" name="days" value="{{ days }}"{% if days in reminders %} checked{% endif %}><span>{{ t("On the day") if not days else plural(days, "{n} day before", "{n} days before") }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <button class="secondary">{{ t("Save") }}</button>
+  </form>
+</section>
+
 <section aria-labelledby="maps">
   <div><h2 id="maps">{{ t("Map service") }}</h2>
     <p>{{ t("Where the map button of a contact shows the address.") }}</p></div>

@@ -26,6 +26,9 @@
 <label>{{ t("Until") }} <input name="until" value="{{ (b.until|format_date) if b else "" }}" placeholder="{{ t("only if it’s over") }}" autocomplete="off"></label>
 {% endmacro %}
 
+{# Only shown while "other" is chosen. #}
+{% macro label_field(b=None) %}<label class="custom-label full">{{ t("What are they to each other?") }} <input name="custom_label" value="{{ b.custom_label if b else "" }}" maxlength="40" placeholder="{{ t("For example doctor or piano teacher") }}" autocomplete="off"></label>{% endmacro %}
+
 {# Places that were used before, as suggestions while typing. Once per page or person view. #}
 {% macro place_list(id, places) %}<datalist id="{{ id }}">{% for place in places %}<option value="{{ place }}">{% endfor %}</datalist>{% endmacro %}
 
@@ -46,7 +49,7 @@
   {% elif a.choices and field == "value" %}<fieldset class="full choices"><legend>{{ name }}</legend><div>{% for choice, label in a.choices.items() %}<label><input type="radio" name="value" value="{{ choice }}"{% if ((e.value == choice) if e and e.value is defined else loop.first) %} checked{% endif %}><span>{{ ic(moment_icons[choice]) }}{{ t(label) }}</span></label>{% endfor %}</div></fieldset>
   {% elif field == "text" %}<label class="full">{{ name }} <textarea name="text" rows="3"{% if loop.first %} required{% endif %}>
 {{ e.text if e and e.text is defined else "" }}</textarea></label>
-  {% elif field == "done" %}<label class="check full"><input type="checkbox" name="done" value="yes"{% if e and e.done %} checked{% endif %}> {{ name }}</label>
+  {% elif field in ("done", "yearly") %}<label class="check full"><input type="checkbox" name="{{ field }}" value="yes"{% if e and e[field] %} checked{% endif %}> {{ name }}</label>
   {% elif field == "date" %}<label>{{ name }} <input name="date" value="{{ e.date_text if e and e.date_text is defined else (e.date|format_date) if e else "" }}" placeholder="{{ t("today") if kind in ("note", "moment") else t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
   {% else %}<label{% if loop.first or field == "place" %} class="full"{% endif %}>{{ name }} <input name="{{ field }}" value="{{ e[field] if e and e[field] is defined else "" }}"{% if loop.first or kind == "link" %} required{% endif %}{% if field == "place" %} list="{{ "home-places" if action else "places" }}" placeholder="{{ t("For example Lake Rursee") }}"{% elif kind == "moment" %} placeholder="{{ t("For example barbecue by the lake") }}"{% endif %}{% if kind == "link" and field == "value" %} type="url" placeholder="https://"{% endif %} autocomplete="off"></label>{% endif %}
   {% endfor %}
@@ -57,6 +60,7 @@
 {% macro entry_row(path, kind, a, e, companions=()) %}
 <li class="entry-row{% if e.done %} done{% endif %}">
   {% if kind == "moment" %}<span class="moment-icon">{{ ic(moment_icons[e.value]) }}</span>{% endif %}
+  {% if kind == "promise" %}{{ tick(path, e.id, e.title, e.done) }}{% endif %}
   <div>
     {% if kind == "moment" %}
     {% set type = t(a.choices[e.value]) %}
@@ -64,11 +68,13 @@
     <small>{{ [type if e.title else "", e.date|recent_day, e.place]|select|join(", ") }}</small>
     {% if e.with %}<p class="with">{{ t("with") }} {% for name in e.with %}<a data-person href="/contacts/{{ e.people[loop.index0]|slug }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
     {% if e.text %}<p>{{ e.text }}</p>{% endif %}
+    {% elif kind == "promise" %}<strong class="title">{{ e.title }}</strong>{{ due(e, e|overdue) }}{% if e.text %}<p>{{ e.text }}</p>{% endif %}
     {% elif kind == "link" %}<a class="title" href="{{ e.value }}" target="_blank" rel="noreferrer">{{ e.title }}</a><small>{{ e.value|hostname }}</small>
     {% else %}
     {% if e.title %}<strong class="title">{{ e.title }}</strong>{% endif %}
-    {% set facts = [e.value, e.date|format_date, t("given") if e.done else ""]|select|join(", ") %}
+    {% set facts = [e.value, e.date|format_date, t("every year") if e.yearly else "", t("given") if e.done else ""]|select|join(", ") %}
     {% if facts and kind != "note" %}<small>{{ facts }}</small>{% endif %}
+    {% if e.with is defined and e.with %}<p class="with">{{ t("with") }} {% for name in e.with %}<a data-person href="/contacts/{{ e.people[loop.index0]|slug }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
     {% if e.text %}<p>{{ e.text }}</p>{% endif %}
     {% if kind == "note" %}<small>{{ e.date|format_date }}</small>{% endif %}
     {% endif %}
@@ -77,10 +83,40 @@
     <summary class="remove" aria-label="{{ t("Edit {entry}: {text}", entry=t(a.name), text=e|summary) }}" title="{{ t("Change") }}">{{ ic("pen") }}</summary>
     <div class="field-box">
       {{ entry_form(path, kind, a, e, companions) }}
-      <form method="post" action="{{ path }}/entries/{{ e.id }}/delete" data-fragment><button class="remove-entry">{{ t("Remove {entry}", entry=t(a.name)) }}</button>{% if kind == "moment" and e.with %} <small>{{ t("Removes it for {names} too.", names=e.with|join(", ")) }}</small>{% endif %}</form>
+      <form method="post" action="{{ path }}/entries/{{ e.id }}/delete" data-fragment><button class="remove-entry">{{ t("Remove {entry}", entry=t(a.name)) }}</button>{% if e.with is defined and e.with %} <small>{{ t("Removes it for {names} too.", names=e.with|join(", ")) }}</small>{% endif %}</form>
     </div>
   </details>
 </li>
+{% endmacro %}
+
+{# One line added right on the page, without opening a form. #}
+{% macro quick_add(path, kind, label, suggestions=(), dated=False) %}
+<form class="quick-add {{ kind }}" method="post" action="{{ path }}/entries" data-fragment>
+  <input type="hidden" name="kind" value="{{ kind }}">
+  <input name="title" required aria-label="{{ label }}" placeholder="{{ label }}" autocomplete="off"{% if suggestions %} list="{{ kind }}-suggestions"{% endif %}>
+  {% if dated %}<input class="due" name="date" aria-label="{{ t("Due") }}" placeholder="{{ t("Due (optional)") }}" autocomplete="off">{% endif %}
+  <button class="secondary">{{ t("Add") }}</button>
+  {% if suggestions %}<datalist id="{{ kind }}-suggestions">{% for name in suggestions %}<option value="{{ name }}">{% endfor %}</datalist>{% endif %}
+</form>
+{% endmacro %}
+
+{# Ticks a promise off with one click, or takes the tick away. #}
+{% macro tick(path, id, title, done=False, back="") %}
+<form method="post" action="{{ path }}/entries/{{ id }}/done"{% if not back %} data-fragment{% endif %}>
+  <input type="hidden" name="done" value="{{ "" if done else "yes" }}">{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+  {% set label = t("Not done yet: {text}", text=title) if done else t("Done: {text}", text=title) %}<button class="tick" aria-label="{{ label }}" title="{{ label }}">{% if done %}{{ ic("check") }}{% endif %}</button>
+</form>
+{% endmacro %}
+
+{% macro due(e, late) %}{% if e.date %}<small{% if late %} class="overdue"{% endif %}>{{ t("Overdue since {date}", date=e.date|format_date) if late else t("Due {date}", date=e.date|format_date) }}</small>{% endif %}{% endmacro %}
+
+{# Open promises of several people. `back` is the page to return to. #}
+{% macro promise_list(promises, back) %}
+<ul class="promise-list">{% for p in promises %}<li data-key="p{{ p.id }}">{{ tick("/contacts/" ~ (p.uid|slug), p.id, p.title, back=back) }}<a class="tap" data-person href="/contacts/{{ p.uid|slug }}"><span><strong>{{ p.title }}</strong><small>{{ p.name }}</small>{{ due(p, p.overdue) }}</span></a></li>{% endfor %}</ul>
+{% endmacro %}
+
+{% macro remove_button(path, kind, a, e) %}
+<form method="post" action="{{ path }}/entries/{{ e.id }}/delete" data-fragment>{% set label = t("Remove {entry}: {text}", entry=t(a.name), text=e|summary) %}<button class="remove" aria-label="{{ label }}" title="{{ label }}">{{ ic("x") }}</button></form>
 {% endmacro %}
 
 {# The map button of an address: straight to the chosen service, or a menu of all of them. #}

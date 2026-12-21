@@ -50,11 +50,23 @@ NO_EXTRAS = {
     "gender": "",
     "deceased": False,
     "death_date": "",
+    "death_yearly": False,
     "skipped": False,
     "on_devices": "",  # "", "always" or "never", see presence.py
     "no_birthday_event": False,
     "archived": False,
+    "no_relationship": False,
 }
+
+
+def _compact(relationship) -> dict:
+    """Without an empty `custom_label`: the history from before there were labels has none, and undoing
+    compares it with what is stored."""
+    return {f: w for f, w in dict(relationship).items() if f != "custom_label" or w}
+
+
+# Entries in the history from before these fields existed don't have them.
+ADDED_LATER = {"people": [], "place": "", "yearly": False}
 
 
 def to_json(value) -> str:
@@ -74,6 +86,11 @@ class Change:
 MAP_CHOICES = ("ask", "openstreetmap", "google", "apple")  # where the map button of a contact leads
 
 
+# How many days before a date the calendar on the devices can announce it, 0 is the day itself.
+REMINDER_CHOICES = (14, 7, 3, 1, 0)
+DEFAULT_REMINDERS = (7, 0)
+
+
 class Store:
     def __init__(self, folder: Path):
         folder.mkdir(parents=True, exist_ok=True)
@@ -83,6 +100,7 @@ class Store:
         self.name = self._setting("name")  # what the identity provider calls the owner
         self.username = self._setting("username") or "me"  # for setting up devices, they ask for one
         self.map_service = self._setting("map_service") or "ask"
+        self.reminders = self._reminders()
         i18n.select_language(self.language)
 
     @contextmanager
@@ -122,6 +140,16 @@ class Store:
     def set_map_service(self, name: str) -> None:
         self._set("map_service", name)
         self.map_service = name
+
+    def _reminders(self) -> tuple[int, ...]:
+        stored = self._setting("reminders")
+        if not stored:  # never chosen, which is something else than none
+            return DEFAULT_REMINDERS
+        return tuple(json.loads(stored))
+
+    def set_reminders(self, days: tuple[int, ...]) -> None:
+        self._set("reminders", to_json(days))
+        self.reminders = days
 
     def me(self) -> str:
         """The UID of the contact that is the owner, or nothing."""
@@ -254,11 +282,12 @@ class Store:
 
     @staticmethod
     def _entry(row) -> dict:
-        return {**dict(row), "done": bool(row["done"]), "people": json.loads(row["people"])}
+        flags = {f: bool(row[f]) for f in ("done", "yearly")}
+        return {**dict(row), **flags, "people": json.loads(row["people"])}
 
     def set_entry(self, new: dict, actor: str) -> None:
         """Adds or replaces. Without an `id` a new entry is created."""
-        new = {"people": [], "place": "", **new}  # older entries in the history don't have them
+        new = {**ADDED_LATER, **new}
         with self.db() as db:
             old = db.execute("SELECT * FROM entry WHERE id = ?", (new.get("id"),)).fetchone()
             old = old and self._entry(old)
@@ -271,9 +300,9 @@ class Store:
     @staticmethod
     def _put_entry(db, new: dict) -> int:
         return db.execute(
-            "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, people, place)"
-            " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :people, :place)",
-            {"id": None, **new, "people": to_json(new["people"])},
+            "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, yearly, people, place)"
+            " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :yearly, :people, :place)",
+            {"id": None, **ADDED_LATER, **new, "people": to_json(new.get("people", []))},
         ).lastrowid
 
     def remove_entry(self, number: int, actor: str) -> None:
@@ -287,13 +316,21 @@ class Store:
 
     def relationships(self) -> list[dict]:
         with self.db() as db:
-            return [dict(z) for z in db.execute("SELECT * FROM relationship ORDER BY id")]
+            return [_compact(z) for z in db.execute("SELECT * FROM relationship ORDER BY id")]
 
     def set_relationship(
-        self, a: str, kind: str, b: str, actor: str, since: str = "", until: str = ""
+        self,
+        a: str,
+        kind: str,
+        b: str,
+        actor: str,
+        since: str = "",
+        until: str = "",
+        custom_label: str = "",
     ) -> None:
-        """Adds a relationship, or changes the period of an existing one."""
-        new = {"a": a, "kind": kind, "b": b, "since": since, "until": until}
+        """Adds a relationship, or changes the details of an existing one."""
+        values = {"a": a, "kind": kind, "b": b, "since": since, "until": until, "custom_label": custom_label}
+        new = _compact(values)
         with self.db() as db:
             old = self._relationship(db, a, kind, b)
             if old == new:
@@ -304,10 +341,28 @@ class Store:
     @staticmethod
     def _put_relationship(db, new: dict) -> None:
         db.execute(
-            "INSERT INTO relationship (a, kind, b, since, until) VALUES (:a, :kind, :b, :since, :until)"
-            " ON CONFLICT (a, kind, b) DO UPDATE SET since = :since, until = :until",
-            {"since": "", "until": "", **new},
+            "INSERT INTO relationship (a, kind, b, since, until, custom_label)"
+            " VALUES (:a, :kind, :b, :since, :until, :custom_label)"
+            " ON CONFLICT (a, kind, b) DO UPDATE"
+            " SET since = :since, until = :until, custom_label = :custom_label",
+            {"since": "", "until": "", "custom_label": "", **new},
         )
+
+    def replace_relationship(self, old: dict, new: dict, actor: str) -> bool:
+        """Changes the kind, as one change. The number stays. False if `old` isn't there any more or
+        `new` already is."""
+        with self.db() as db:
+            stored = self._relationship(db, old["a"], old["kind"], old["b"])
+            if not stored or self._relationship(db, new["a"], new["kind"], new["b"]):
+                return False
+            new = _compact({f: w for f, w in new.items() if f != "id"})
+            db.execute(
+                "UPDATE relationship SET a = :a, kind = :kind, b = :b, since = :since, until = :until,"
+                " custom_label = :custom_label WHERE a = :old_a AND kind = :old_kind AND b = :old_b",
+                {"custom_label": "", **new, **{f"old_{f}": stored[f] for f in ("a", "kind", "b")}},
+            )
+            self._record(db, actor, "relationship", new["a"], to_json(stored), to_json(new))
+            return True
 
     def remove_relationship(self, a: str, kind: str, b: str, actor: str) -> None:
         with self.db() as db:
@@ -318,10 +373,11 @@ class Store:
     @staticmethod
     def _relationship(db, a: str, kind: str, b: str) -> dict | None:
         row = db.execute(
-            "SELECT a, kind, b, since, until FROM relationship WHERE a = ? AND kind = ? AND b = ?",
+            "SELECT a, kind, b, since, until, custom_label FROM relationship"
+            " WHERE a = ? AND kind = ? AND b = ?",
             (a, kind, b),
         ).fetchone()
-        return row and dict(row)
+        return row and _compact(row)
 
     # --- Not the same person ---
 
@@ -389,7 +445,10 @@ class Store:
         else:
             row = db.execute("SELECT value FROM setting WHERE name = 'me'").fetchone()
             stored = row["value"] if row else ""
-        return stored == (None if expected is None else json.loads(expected))
+        if expected is None:
+            return stored is None
+        expected = json.loads(expected)
+        return stored == ({**ADDED_LATER, **expected} if c.kind == "entry" else expected)
 
     def action(self, number: int) -> tuple[dict, list[Change]]:
         """What an action is, and its changes in the order they were made."""
@@ -441,7 +500,7 @@ class Store:
         where, values = "", []
         if uid:
             where = (
-                "WHERE uid = ? OR (kind = 'relationship' AND json_extract(coalesce(before, after), '$.b') = ?)"
+                "WHERE uid = ? OR (kind = 'relationship' AND json_extract(coalesce(after, before), '$.b') = ?)"
                 " OR (kind = 'entry' AND (json_extract(before, '$.uid') = ? OR EXISTS ("
                 "SELECT 1 FROM json_each(coalesce(before, '{}'), '$.people') WHERE value = ?"
                 " UNION SELECT 1 FROM json_each(coalesce(after, '{}'), '$.people') WHERE value = ?)))"
@@ -528,7 +587,7 @@ class Store:
         db.execute("DELETE FROM history WHERE uid = ? AND kind NOT IN ('entry', 'distinct')", (uid,))
         db.execute(
             "DELETE FROM history WHERE kind = 'relationship'"
-            " AND json_extract(coalesce(before, after), '$.b') = ?",
+            " AND json_extract(coalesce(after, before), '$.b') = ?",
             (uid,),
         )
         for row in db.execute("SELECT * FROM history WHERE kind IN ('entry', 'extras')").fetchall():
