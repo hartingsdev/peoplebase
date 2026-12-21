@@ -338,10 +338,6 @@ def test_filter_and_circle(browser, family):  # noqa: F811
     browser.goto("/network")
     bright = browser.locator("#network .node:not(.gone, .dimmed)")
     expect(bright).to_have_count(27)
-    browser.locator("#network-filter button", has_text="Work").click()
-    expect(bright).to_have_count(3)
-    browser.keyboard.press("Escape")
-    expect(bright).to_have_count(27)
     browser.keyboard.press("/")
     browser.keyboard.type("choir")
     expect(browser.locator("#network-results [role=option]")).to_have_count(1)
@@ -710,3 +706,423 @@ def test_an_ended_marriage_is_not_drawn_as_a_couple(browser, service):  # noqa: 
     expect(browser.locator("#network .line.pair")).to_have_count(0)
     expect(browser.locator("#network .line.tree")).to_have_count(1)
     expect(browser.locator("#network .line.thread.g2")).to_have_count(1)
+
+
+# --- Hiding lines ---
+
+ME = "Ada Me"
+
+
+@pytest.fixture
+def circle_of_friends(service):
+    """The owner and two friends who know each other, a colleague from before and a child of the owner."""
+    uid = {n: service.create({"first_name": n}, "Test") for n in ("Ada", "Bo", "Cy", "Dee", "Kit")}
+    service.set_me(uid["Ada"])
+    for a, kind, b, *period in (
+        ("Bo", "friend", "Ada"),
+        ("Cy", "friend", "Ada"),
+        ("Bo", "friend", "Cy"),
+        ("Dee", "colleague", "Bo", "2018", "2019"),
+        ("Ada", "parent", "Kit"),
+    ):
+        service.set_relationship(uid[a], kind, uid[b], "Test", *period)
+    return uid
+
+
+def drawn(page):
+    """What is drawn between the people: the shape of every line."""
+    wait_until_still(page)
+    return sorted(
+        page.locator("#network .background .line").evaluate_all("l => l.map(e => e.getAttribute('d'))")
+    )
+
+
+def places(page):
+    return page.locator("#network .node").evaluate_all("l => l.map(e => e.getAttribute('transform'))")
+
+
+def chip(page, name):
+    return page.locator("#network-filter").get_by_role("button", name=name, exact=True)
+
+
+def test_everything_is_shown_until_it_is_switched_off(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    before, where = drawn(browser), places(browser)
+    for name in ("Family", "Friendship", "Work", "Lines to me", "Ended"):
+        expect(chip(browser, name)).to_have_attribute("aria-pressed", "true")
+    expect(chip(browser, "Love")).to_have_count(0)  # there is nothing of that kind
+    chip(browser, "Friendship").click()
+    expect(browser.locator("#network .background .line.g1")).to_have_count(0)
+    expect(browser.locator("#network .background .line.g0")).not_to_have_count(0)
+    assert places(browser) == where  # nobody moves
+    expect(browser.locator("#network .node.dimmed")).to_have_count(0)
+    chip(browser, "Friendship").click()
+    assert drawn(browser) == before
+
+
+@pytest.mark.parametrize("name, left", [("Lines to me", 2), ("Ended", 4), ("Family", 4), ("Work", 4)])
+def test_each_switch_hides_its_lines(browser, circle_of_friends, name, left):  # noqa: F811
+    browser.goto("/network")
+    assert len(drawn(browser)) == 5
+    where = places(browser)
+    chip(browser, name).click()
+    expect(chip(browser, name)).to_have_attribute("aria-pressed", "false")
+    expect(browser.locator("#network .background .line")).to_have_count(left)
+    assert places(browser) == where
+
+
+def test_a_hidden_tie_is_not_named_when_pointing_at_someone(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    wait_until_still(browser)
+    chip(browser, "Friendship").click()
+    person(browser, "Bo").focus()
+    browser.keyboard.press("Shift")  # focus from the keyboard points like a mouse
+    person(browser, "Bo").hover()
+    expect(browser.locator("#network .spokes path")).to_have_count(1)  # the colleague from before
+    assert roles(browser) == ["Colleague"]
+
+
+def test_without_an_owner_and_ended_ties_there_is_nothing_to_switch_off(browser, family):  # noqa: F811
+    browser.goto("/network")
+    expect(chip(browser, "Work")).to_have_count(1)
+    expect(chip(browser, "Lines to me")).to_have_count(0)
+    expect(chip(browser, "Ended")).to_have_count(0)
+
+
+def test_what_is_hidden_stays_hidden_after_a_new_relationship(browser, service, circle_of_friends):  # noqa: F811
+    uid = circle_of_friends
+    browser.goto(f"/network?person={uid['Cy']}&with={uid['Dee']}")
+    browser.locator("#network-all").wait_for()
+    browser.goto("/network")
+    wait_until_still(browser)
+    chip(browser, "Work").click()
+    person(browser, "Cy").click()
+    browser.locator("#network-content .add-relationship summary").click()
+    browser.locator("#network-content .add-relationship select[name=person]").select_option(uid["Dee"])
+    browser.locator("#network-content .add-relationship select[name=kind]").select_option("friend")
+    browser.locator("#network-content .add-relationship .button").click()
+    browser.locator("#network-all").click()
+    expect(chip(browser, "Work")).to_have_attribute("aria-pressed", "false")
+    expect(browser.locator("#network .background .line.g3")).to_have_count(0)
+
+
+# --- Until the drawing is there ---
+
+
+def loading(page):
+    return page.locator("#network-loading")
+
+
+def hold_back(page, pattern="**/static/network.js"):
+    """Keeps a script waiting. Returns a list that gets the held request, `resume()` lets it go."""
+    held = []
+    page.route(pattern, held.append)
+    return held
+
+
+@pytest.mark.parametrize("query", ["", "?person={Emil}", "?person={Emil}&with={Tom}"])
+def test_a_spinner_is_there_until_the_drawing_is(browser, family, query):  # noqa: F811
+    held = hold_back(browser)
+    browser.goto("/network" + query.format(**family), wait_until="commit")
+    expect(loading(browser)).to_be_visible()
+    expect(loading(browser)).to_contain_text("Drawing the network")
+    expect(loading(browser)).to_have_attribute("role", "status")
+    expect(browser.locator("#network-filter")).to_be_hidden()  # nothing to operate yet
+    # Turned by CSS, so it goes on while the layout keeps the browser busy.
+    assert loading(browser).locator(".spinner").evaluate(
+        "e => e.getAnimations().map(a => Object.keys(a.effect.getKeyframes()[0]).includes('transform'))"
+    ) == [True]
+    held[0].continue_()
+    wait_until_still(browser)
+    expect(loading(browser)).to_be_hidden()
+
+
+def test_the_browser_can_paint_the_spinner_before_the_layout_starts(browser, family):  # noqa: F811
+    # DOMContentLoaded comes right after the module has run up to its first pause.
+    browser.add_init_script(
+        "addEventListener('DOMContentLoaded', () => "
+        "(window.drawnTooEarly = document.querySelectorAll('#network .node').length))"
+    )
+    browser.goto("/network")
+    wait_until_still(browser)
+    assert browser.evaluate("window.drawnTooEarly") == 0
+
+
+def test_with_reduced_motion_the_spinner_stands_still(browser, family):  # noqa: F811
+    browser.emulate_media(reduced_motion="reduce")
+    held = hold_back(browser)
+    browser.goto("/network", wait_until="commit")
+    expect(loading(browser)).to_contain_text("Drawing the network")
+    assert loading(browser).locator(".spinner").evaluate("e => e.getAnimations().length") == 0
+    held[0].continue_()
+    wait_until_still(browser)
+
+
+@pytest.mark.parametrize(
+    "script, body",
+    [("network.js", None), ("network-layout.js", None), ("network-lines.js", "export nonsense(")],
+)
+def test_a_failed_script_gives_the_list_instead_of_an_endless_spinner(browser, family, script, body):  # noqa: F811
+    browser.allowed_errors = ("Failed to load resource", "SyntaxError", "Unexpected")
+    browser.route(
+        f"**/static/{script}",
+        lambda route: (
+            route.abort() if body is None else route.fulfill(body=body, content_type="text/javascript")
+        ),
+    )
+    browser.goto("/network")
+    expect(browser.get_by_text("The network couldn’t be drawn.")).to_be_visible()
+    expect(browser.locator("#network-list")).to_be_visible()
+    expect(loading(browser)).to_be_hidden()
+
+
+def test_with_nothing_to_draw_there_is_no_spinner(browser, service):  # noqa: F811
+    browser.goto("/network")
+    expect(browser.locator(".empty-state")).to_be_visible()
+    expect(loading(browser)).to_have_count(0)
+
+
+def test_without_any_kind_the_additions_rest_and_one_click_shows_all(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    before = drawn(browser)
+    extras = [chip(browser, "Lines to me"), chip(browser, "Ended")]
+    show_all = chip(browser, "Show all")
+    expect(show_all).to_be_hidden()
+    extras[0].click()
+    for name in ("Family", "Friendship"):
+        chip(browser, name).click()
+    for extra in extras:
+        expect(extra).to_be_enabled()
+    expect(show_all).to_be_hidden()
+    chip(browser, "Work").click()
+    for extra in extras:
+        expect(extra).to_be_disabled()
+    # What was chosen is kept for when a kind comes back.
+    expect(extras[0]).to_have_attribute("aria-pressed", "false")
+    expect(extras[1]).to_have_attribute("aria-pressed", "true")
+    chip(browser, "Family").click()
+    expect(extras[0]).to_be_enabled()
+    expect(extras[0]).to_have_attribute("aria-pressed", "false")
+    chip(browser, "Family").click()
+    show_all.click()
+    expect(show_all).to_be_hidden()
+    expect(chip(browser, "Family")).to_be_focused()
+    for name in ("Family", "Friendship", "Work", "Lines to me", "Ended"):
+        expect(chip(browser, name)).to_have_attribute("aria-pressed", "true")
+        expect(chip(browser, name)).to_be_enabled()
+    assert drawn(browser) == before
+
+
+# --- Room between families ---
+
+
+def two_families():
+    """Two families of three generations that know each other well, so that they are drawn close."""
+    edges = []
+    for f in ("A", "B"):
+        edges += [(f"{f}Gran", "spouse", f"{f}Grandpa"), (f"{f}Gran", "parent", f"{f}Mum")]
+        edges += [(f"{f}Grandpa", "parent", f"{f}Mum"), (f"{f}Mum", "spouse", f"{f}Dad")]
+        for child in ("Kim", "Lou"):
+            edges += [(f"{f}Mum", "parent", f"{f}{child}"), (f"{f}Dad", "parent", f"{f}{child}")]
+    return [*edges, ("AKim", "friend", "BKim"), ("AMum", "friend", "BMum"), ("ADad", "colleague", "BDad")]
+
+
+def room_between(result):
+    """For every two family trees: how far apart they are sideways and in height."""
+    boxes = []
+    for group in result["groups"]:
+        if rows := group["rows"]:
+            left = group["label"]["x"] - group["label"]["width"] if group["label"] else group["left"]
+            boxes.append((left, group["right"], rows[0]["y"], rows[-1]["y"]))
+    return [(max(b[0] - a[1], a[0] - b[1]), max(b[2] - a[3], a[2] - b[3])) for a, b in combinations(boxes, 2)]
+
+
+@pytest.mark.parametrize("tall", [False, True])
+@pytest.mark.parametrize("owner", [None, "AKim"])
+def test_families_stand_well_apart(arrange, tall, owner):
+    edges = two_families()
+    result = arrange(edges, tall=tall, owner=owner)
+    ((sideways, height),) = room_between(result)
+    assert sideways >= 390 or height >= 310, (sideways, height)
+
+
+def test_families_that_stood_close_before_move_apart(arrange):
+    edges = two_families()
+    position = arrange(edges)["position"]
+    close = {name: [x, y] for name, (x, y) in position.items()}
+    for name in close:
+        if name.startswith("B"):
+            close[name] = [position["A" + name[1:]][0] + 450, position["A" + name[1:]][1] + 78]
+    ((sideways, height),) = room_between(arrange(edges, previous=close))
+    assert sideways >= 390 or height >= 310, (sideways, height)
+
+
+# --- Switches that don't fit beside the search ---
+
+
+def toggle(page):
+    return page.locator("#network-filter-toggle")
+
+
+def switches(page):
+    return page.locator("#network-switches")
+
+
+def one_row(page):
+    """Whether what is at the top of the network stands in one row."""
+    tops = page.locator("#network-search, #network-filter-toggle, #network-switches button").evaluate_all(
+        "l => l.filter(e => e.checkVisibility()).map(e => Math.round(e.getBoundingClientRect().top))"
+    )
+    return max(tops) - min(tops) < 4
+
+
+def test_switches_that_fit_stand_beside_the_search(browser, circle_of_friends):  # noqa: F811
+    browser.set_viewport_size({"width": 1600, "height": 900})
+    browser.goto("/network")
+    wait_until_still(browser)
+    expect(toggle(browser)).to_be_hidden()
+    expect(chip(browser, "Family")).to_be_visible()
+    assert one_row(browser)
+
+
+@pytest.mark.parametrize("width", [700, 390])
+def test_switches_without_room_are_behind_a_button(browser, circle_of_friends, width):  # noqa: F811
+    browser.set_viewport_size({"width": width, "height": 800})
+    browser.goto("/network")
+    wait_until_still(browser)
+    expect(toggle(browser)).to_have_attribute("aria-expanded", "false")
+    expect(switches(browser)).to_be_hidden()
+    assert one_row(browser)
+    toggle(browser).click()
+    expect(toggle(browser)).to_have_attribute("aria-expanded", "true")
+    chip(browser, "Family").click()
+    chip(browser, "Work").click()
+    expect(switches(browser)).to_be_visible()  # stays open for the next one
+    expect(toggle(browser)).to_have_accessible_name("Filter 2 hidden")
+    box = switches(browser).bounding_box()
+    assert box["x"] >= 0 and box["x"] + box["width"] <= width
+    chip(browser, "Friendship").click()
+    chip(browser, "Show all").click()
+    expect(toggle(browser)).to_have_accessible_name("Filter")
+    browser.keyboard.press("Escape")
+    expect(switches(browser)).to_be_hidden()
+    expect(toggle(browser)).to_be_focused()
+
+
+def test_the_switches_close_on_a_click_beside_them_or_leaving_with_the_keyboard(browser, circle_of_friends):  # noqa: F811
+    browser.set_viewport_size({"width": 700, "height": 800})
+    browser.goto("/network")
+    wait_until_still(browser)
+    toggle(browser).click()
+    browser.mouse.click(350, 650)
+    expect(switches(browser)).to_be_hidden()
+    toggle(browser).focus()
+    browser.keyboard.press("Enter")
+    browser.keyboard.press("Tab")
+    expect(chip(browser, "Family")).to_be_focused()
+    for _ in range(5):
+        browser.keyboard.press("Tab")
+    expect(switches(browser)).to_be_hidden()
+
+
+def test_the_switches_move_behind_the_button_when_the_window_gets_narrow(browser, circle_of_friends):  # noqa: F811
+    browser.set_viewport_size({"width": 1600, "height": 900})
+    browser.goto("/network")
+    wait_until_still(browser)
+    browser.set_viewport_size({"width": 950, "height": 900})
+    expect(toggle(browser)).to_be_visible()
+    browser.set_viewport_size({"width": 1600, "height": 900})
+    expect(toggle(browser)).to_be_hidden()
+    expect(chip(browser, "Family")).to_be_visible()
+
+
+# --- The card of a person ---
+
+
+def card(page):
+    return page.locator("#network-card")
+
+
+def point_at(page, name):
+    """A mouse that moves onto a person, which is what brings the card."""
+    box = person(page, name).locator(".disc").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x - 4, y - 4)
+    page.mouse.move(x, y)
+
+
+def boxes_apart(a, b):
+    return (
+        a["x"] + a["width"] <= b["x"]
+        or b["x"] + b["width"] <= a["x"]
+        or a["y"] + a["height"] <= b["y"]
+        or b["y"] + b["height"] <= a["y"]
+    )
+
+
+@pytest.fixture
+def friend_in_a_circle(service, circle_of_friends):
+    service.update(circle_of_friends["Bo"], {"last_name": "Berg", "circles": ["Choir"]}, None, "Test")
+    return circle_of_friends
+
+
+def test_pointing_at_someone_shows_their_card(browser, friend_in_a_circle):  # noqa: F811
+    browser.goto("/network")
+    wait_until_still(browser)
+    expect(card(browser)).to_be_hidden()
+    point_at(browser, "Bo")
+    expect(card(browser)).to_be_visible()
+    for part in ("Bo Berg", "Friend", "Choir", "BB"):
+        expect(card(browser)).to_contain_text(part)
+    assert boxes_apart(card(browser).bounding_box(), person(browser, "Bo").bounding_box())
+    expect(browser.locator("#network .node title")).to_have_count(0)  # no second tooltip
+    point_at(browser, "Dee")
+    expect(card(browser)).to_contain_text("Dee")
+    expect(card(browser)).not_to_contain_text("Colleague")  # not tied to me
+    browser.mouse.move(5, 400)
+    expect(card(browser)).to_be_hidden()
+
+
+def test_the_card_comes_with_keyboard_focus_and_stays_in_the_picture(browser, friend_in_a_circle):  # noqa: F811
+    browser.set_viewport_size({"width": 390, "height": 700})
+    browser.goto("/network")
+    wait_until_still(browser)
+    stage = browser.locator("#stage").bounding_box()
+    browser.locator('#network .node[tabindex="0"]').focus()
+    for key in ("ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"):
+        browser.keyboard.press(key)
+        wait_until_still(browser)
+        focused = browser.locator("#network .node:focus")
+        expect(card(browser)).to_be_visible()
+        expect(focused).to_have_attribute("aria-describedby", "network-card")
+        box = card(browser).bounding_box()
+        assert box["x"] >= stage["x"] and box["x"] + box["width"] <= stage["x"] + stage["width"]
+        assert box["y"] >= stage["y"] and box["y"] + box["height"] <= stage["y"] + stage["height"]
+        assert boxes_apart(box, focused.bounding_box())
+    browser.keyboard.press("Escape")
+    expect(card(browser)).to_be_hidden()
+
+
+def test_tapping_shows_no_card(new_page, server, friend_in_a_circle):
+    page = new_page(viewport={"width": 390, "height": 700}, base_url=server, has_touch=True, is_mobile=True)
+    page.goto("/login")
+    page.goto("/network")
+    wait_until_still(page)
+    person(page, "Bo").tap()
+    page.locator("#network-content h1").wait_for()
+    wait_until_still(page)
+    expect(card(page)).to_be_hidden()
+
+
+@pytest.mark.parametrize("width", [1000, 390])
+def test_the_card_keeps_clear_of_the_person_view(browser, friend_in_a_circle, width):  # noqa: F811
+    browser.set_viewport_size({"width": width, "height": 700})
+    browser.goto(f"/network?person={friend_in_a_circle['Ada']}")
+    wait_until_still(browser)
+    panel = browser.locator("#network-person").bounding_box()
+    nodes = browser.locator("#network .node:not(.gone, .bead)")
+    for n in range(nodes.count()):
+        nodes.nth(n).evaluate("e => { e.blur(); e.focus({ focusVisible: true }); }")
+        if card(browser).is_visible():
+            assert boxes_apart(card(browser).bounding_box(), panel)
+    expect(card(browser)).to_be_visible()

@@ -48,6 +48,8 @@ FAMILY = (
     *("parent", "step_parent", "sibling", "spouse", "engaged", "partner", "child", "step_child"),
     *("grandparent", "grandchild", "aunt_uncle", "niece_nephew", "cousin", "godparent", "godchild"),
 )
+# Who stands side by side as a couple, as in network-layout.js
+COUPLES = ("spouse", "engaged", "partner")
 GROUPS = (
     (q("Family"), FAMILY),
     (q("Friendship"), ("best_friend", "friend")),
@@ -78,6 +80,7 @@ SENTENCES = {
 }
 # All texts that network.js fills in itself. The others are in network.html.
 NETWORK_TEXTS = {
+    "hidden": q("{n} hidden"),
     "connect": q("Connect"),
     "choose": q("Who belongs to {name}?"),
     "not_connected": q("Not connected yet."),
@@ -856,7 +859,19 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
                 text = f"{role}, {k['period']}" if k["period"] else role
                 neighbors[one].append((text, people[index[other]]))
         groups = [(t(title), kinds) for title, kinds in GROUPS]
-        existing = {k["kind"] for k in data["edges"]}
+        # A couple that is over is drawn as an ex, so that is the switch for it.
+        existing = {"ex" if k["ended"] and k["kind"] in COUPLES else k["kind"] for k in data["edges"]}
+        switches = [(n, title) for n, (title, kinds) in enumerate(groups) if existing & set(kinds)]
+        if len(switches) < 2:
+            switches = []
+        kinds_shown = len(switches)
+        owner = {p["uid"] for p in data["people"] if p["me"]}
+        if any(owner & {k["a"], k["b"]} for k in data["edges"]):
+            switches.append(("me", t("Lines to me")))
+        if any(k["ended"] for k in data["edges"]):
+            switches.append(("ended", t("Ended")))
+        # Where the switches that only add to the kinds begin, to set them apart.
+        extras = switches[kinds_shown][0] if 0 < kinds_shown < len(switches) else None
         return view(
             "network.html",
             "network",
@@ -876,7 +891,8 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
                 "groups": [{"title": title, "kinds": kinds} for title, kinds in groups],
                 "texts": {name: t(text) for name, text in NETWORK_TEXTS.items()},
             },
-            filter=[(n, title) for n, (title, kinds) in enumerate(groups) if existing & set(kinds)],
+            switches=switches,
+            extras=extras,
             items=[(p, neighbors[p["uid"]]) for p in data["people"]],
             alone=data["alone"],
             show_alone="alone" in request.query_params,

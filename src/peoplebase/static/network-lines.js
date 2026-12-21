@@ -457,11 +457,21 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
   /** Does a person stand on the name of a generation, or would they after zooming out, when letters are largest? */
   const covers = (x, y, label, lx, ly) => Math.abs(x - lx) < label.half + 50 && ly - 8 > y - 50 && ly - 8 < y + 95;
 
+  // Two families stay clearly apart, sideways or in height. Otherwise one looks like part of the other's generations.
+  const ROOM = { x: 390, y: 2 * rowHeight };
+  /** What a tree covers with its people, the lines of its generations and their names. */
+  const area = ({ generations: { rows, left, right, label }, dx: x, dy: y }, dx, dy) => ({
+    left: x + dx + (label ? label.x - label.width : left), right: x + dx + right,
+    top: y + dy + rows[0].y, bottom: y + dy + rows.at(-1).y,
+  });
+  const crowds = (a, b) => a.left - b.right < ROOM.x && b.left - a.right < ROOM.x && a.top - b.bottom < ROOM.y && b.top - a.bottom < ROOM.y;
+
   /** May everyone of `group` stand there, moved by dx, dy? */
   function isFree(group, dx, dy) {
     for (const block of group) {
       if (isTree(block)) {
         for (const other of loose) if (placed.has(other) && isLevel(other, 0, 0, block, dx, dy)) return false;
+        for (const tree of trees) if (tree !== block && placed.has(tree) && crowds(area(block, dx, dy), area(tree, 0, 0))) return false;
       } else for (const tree of trees) if (placed.has(tree) && isLevel(block, dx, dy, tree, 0, 0)) return false;
       for (const sign of block.signs) {
         if (!sign.label) continue;

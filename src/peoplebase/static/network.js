@@ -22,7 +22,9 @@ const text = (template, values = {}) => template.replace(/\{(\w+)\}/g, (_, name)
 
 let data, layout; // what the server sends, and where everyone is in the whole network
 let state = { kind: "all" }; // all | person (i) | choose (i) | pair (i, j)
-let filter = null; // { group } or { circle }
+let filter = null; // { circle }: who stays bright
+// Lines that are switched off: the number of a group of relationships, "me" or "ended". Nobody moves for it.
+const hidden = new Set();
 let nodes = []; // per person: data, element and position (now, from, to)
 let view = { x: 0, y: 0, s: 1 };
 
@@ -54,6 +56,22 @@ function layOut() {
 /** The owner, who is in the picture even without any connection. */
 const me = () => data.nodes.findIndex((k) => k.me);
 const isConnected = (i) => data.nodes[i].me || data.edges.some((k) => k.a === i || k.b === i);
+
+// --- What is switched off ---
+
+/** Whether a tie between `a` and `b` is to be seen. */
+const shown = ({ a, b, group, ended }) =>
+  !hidden.has(String(group)) && !(ended && hidden.has("ended")) && !(hidden.has("me") && (a === me() || b === me()));
+const shownEdges = () => data.edges.filter((k) => shown({ ...k, group: groupOf(asDrawn(k).kind) }));
+
+/** The lines of the whole network. With something switched off, they are put together from single ties. */
+function lines() {
+  if (!hidden.size) return layout.lines;
+  const ties = layout.segments.filter(shown), tree = ties.filter((s) => s.line === "tree");
+  // One path for a family tree, so that the parts its lines share don't get darker.
+  const trees = tree.length ? [{ d: [...new Set(tree.map((s) => s.d))].join(""), kind: "tree", group: 0 }] : [];
+  return [...trees, ...ties.filter((s) => s.line !== "tree").map((s) => ({ d: s.d, kind: s.line, group: s.group }))];
+}
 
 // --- Drawing ---
 
@@ -126,7 +144,7 @@ function drawBackground() {
     label.addEventListener("blur", () => { if (hovered?.group === group) hover(null); });
     familyNames.push(label);
   }
-  background.append(...generationLines, ...generationNames.map((g) => g.e), ...layout.lines.map((l) => el("path", { d: l.d, class: `line ${l.kind} g${l.group}` })), ...familyNames);
+  background.append(...generationLines, ...generationNames.map((g) => g.e), ...lines().map((l) => el("path", { d: l.d, class: `line ${l.kind} g${l.group}` })), ...familyNames);
 }
 
 function buildNodes() {
@@ -134,7 +152,7 @@ function buildNodes() {
   nodes = data.nodes.map((k, i) => {
     const caption = el("g", { class: "caption" }, el("text", { class: "name" }), el("text", { class: "role" }));
     const e = el("a", { href: k.path, class: `node ${k.color}${k.me ? " me" : ""}${k.archived ? " archived" : ""}`, tabindex: -1, draggable: "false" },
-      el("title"), el("circle", { r: R + 12, class: "hit-area" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "disc" }),
+      el("circle", { r: R + 12, class: "hit-area" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "disc" }),
       el("text", { class: "initials", y: 1 }, k.initials));
     if (k.photo) e.append(el("image", { href: `${k.path}/photo`, x: -R, y: -R, width: 2 * R, height: 2 * R, preserveAspectRatio: "xMidYMid slice" }));
     e.append(caption);
@@ -147,11 +165,15 @@ function buildNodes() {
     e.addEventListener("pointermove", (ev) => {
       const position = `${ev.clientX},${ev.clientY}`, moved = mouse !== null && mouse !== position;
       mouse = position;
-      if (ev.pointerType === "mouse" && moved && hovered?.i !== i) hover(i);
+      if (ev.pointerType !== "mouse" || !moved) return;
+      if (hovered?.i !== i) hover(i);
+      if (carded !== i && !pointers.size) showCard(i);
     });
-    e.addEventListener("pointerleave", () => hover(null));
-    e.addEventListener("focus", () => { if (e.matches(":focus-visible")) hover(i); });
-    e.addEventListener("blur", () => hover(null));
+    const leave = () => { hover(null); hideCard(); };
+    e.addEventListener("pointerleave", leave);
+    e.addEventListener("pointerdown", hideCard);
+    e.addEventListener("focus", () => { if (e.matches(":focus-visible")) { hover(i); showCard(i); } });
+    e.addEventListener("blur", leave);
     return { ...k, i, e, caption, now: earlier.get(k.slug) ?? { ...layout.positions[i], k: 0.4, o: 0 }, role: "", width: 84 };
   });
   people.replaceChildren(...nodes.map((k) => k.e), plus);
@@ -201,11 +223,12 @@ function paint() {
     k.e.setAttribute("transform", `translate(${x} ${y}) scale(${g})`);
     k.e.setAttribute("opacity", o);
     // Only the circle grows too, the text has its own scale.
-    if (k.paintedScale !== k.factor) for (const part of k.e.querySelectorAll(":scope > :not(.caption, title)")) part.setAttribute("transform", `scale(${k.factor})`);
+    if (k.paintedScale !== k.factor) for (const part of k.e.querySelectorAll(":scope > :not(.caption)")) part.setAttribute("transform", `scale(${k.factor})`);
     k.paintedScale = k.factor;
   }
   const p = plusState.now;
   plus.setAttribute("transform", `translate(${p.x} ${p.y}) scale(${p.k})`);
+  placeCard();
   plus.setAttribute("opacity", p.o);
   plus.classList.toggle("gone", p.o < 0.02);
   for (const s of spokes) if (s.a !== undefined) s.el.setAttribute("d", arc(nodes[s.a].now, s.b === null ? p : nodes[s.b].now, s.bend));
@@ -353,7 +376,7 @@ function render(instant = false) {
   background.classList.toggle("away", !whole);
   spokeLayer.classList.toggle("faint", whole);
   for (const k of nodes) k.e.setAttribute("aria-label", [k.name, k.role].filter(Boolean).join(", "));
-  for (const k of nodes) k.e.firstChild.textContent = k.name;
+  hideCard();
   highlight();
   updateLabels(true);
   moveTo(fitToView(inView, kind === "person" ? 1.3 : 1.2), instant);
@@ -375,25 +398,22 @@ function highlight() {
   if (whole && filter && !hovered) bright = matching();
   if (whole && hovered) bright = new Set(hovered.group?.people ?? [hovered.i, ...hovered.neighbors.map((n) => n.i)]);
   for (const k of nodes) k.e.classList.toggle("dimmed", !!bright && !bright.has(k.i));
-  background.classList.toggle("muted", whole && (!!hovered || filter?.circle !== undefined));
-  background.dataset.only = whole && !hovered ? (filter?.group ?? "") : "";
+  background.classList.toggle("muted", whole && (!!hovered || !!filter));
   for (const e of document.querySelectorAll("#network-alone li a[data-person]:not([data-connect])"))
     e.classList.toggle("dimmed", !!filter && !hovered && !matching().has(nodeByPath(e.href)));
 }
-const matching = () => new Set(nodes.filter((k) => (filter.circle !== undefined
-  ? k.circles.includes(filter.circle)
-  : neighborsOf(k.i, data.edges).some((n) => n.edges.some((x) => groupOf(x.kind) === filter.group)))).map((k) => k.i));
+const matching = () => new Set(nodes.filter((k) => k.circles.includes(filter.circle)).map((k) => k.i));
 
 const canHover = () => (state.kind === "all" || state.kind === "choose") && !pointers.size;
 function hover(i) {
   if (!canHover() || (i === null && !hovered)) return;
   for (const k of nodes) k.role = "";
   spokes = [];
-  hovered = i === null ? null : { i, neighbors: neighborsOf(i, data.edges) };
+  hovered = i === null ? null : { i, neighbors: neighborsOf(i, shownEdges()) };
   for (const n of hovered?.neighbors ?? []) {
     nodes[n.i].role = roleOf(n.edges, i);
     // Only existing lines light up. People whose relation is only derived get their label.
-    for (const s of layout.segments)
+    for (const s of layout.segments.filter(shown))
       if ((s.a === i && s.b === n.i) || (s.b === i && s.a === n.i)) spokes.push({ el: el("path", { d: s.d }) });
   }
   showHovered();
@@ -403,8 +423,8 @@ function hoverFamily(group) {
   if (!canHover()) return;
   for (const k of nodes) k.role = "";
   hovered = { group };
-  const people = new Set(group.people), related = data.edges.filter((k) => groupOf(k.kind) === 0);
-  spokes = layout.segments
+  const people = new Set(group.people), related = shownEdges().filter((k) => groupOf(k.kind) === 0);
+  spokes = layout.segments.filter(shown)
     .filter((s) => people.has(s.a) && people.has(s.b) && related.some((k) => (k.a === s.a && k.b === s.b) || (k.a === s.b && k.b === s.a)))
     .map((s) => ({ el: el("path", { d: s.d }) }));
   showHovered();
@@ -414,6 +434,60 @@ function showHovered() {
   highlight();
   updateLabels(true);
   paint();
+}
+
+// --- The card of a person ---
+
+const card = $("#network-card");
+let carded = null; // whose card is open
+
+const html = (tag, className, ...children) => {
+  const e = Object.assign(document.createElement(tag), { className });
+  e.append(...children);
+  return e;
+};
+function showCard(i) {
+  const k = nodes[i], owner = me();
+  const mine = owner < 0 || owner === i ? [] : data.edges.filter((q) => (q.a === owner && q.b === i) || (q.b === owner && q.a === i));
+  const relation = k.me ? data.texts.you : mine.length ? roleOf(mine, owner) : "";
+  const face = html("span", `avatar l ${k.color}`, k.initials);
+  face.setAttribute("aria-hidden", "true");
+  if (k.photo) face.append(Object.assign(document.createElement("img"), { src: `${k.path}/photo`, alt: "" }));
+  const about = html("div", "", html("strong", "", k.name));
+  if (relation) about.append(html("p", "relation", relation));
+  if (k.circles.length) about.append(html("ul", "", ...k.circles.map((c) => html("li", "", c))));
+  card.replaceChildren(face, about);
+  nodes[carded]?.e.removeAttribute("aria-describedby");
+  carded = i;
+  k.e.setAttribute("aria-describedby", card.id);
+  card.hidden = false;
+  placeCard();
+}
+function hideCard() {
+  if (carded === null) return;
+  nodes[carded]?.e.removeAttribute("aria-describedby");
+  carded = null;
+  card.hidden = true;
+}
+/** Beside the person, so that neither circle nor name is covered. Without room there, above or below. */
+function placeCard() {
+  if (carded === null) return;
+  const frame = stage.getBoundingClientRect(), r = nodes[carded].e.getBoundingClientRect();
+  // The person view covers a side of the picture, on a phone the bottom.
+  const sheet = panel.hidden ? null : panel.getBoundingClientRect();
+  const width = sheet && !narrow.matches ? sheet.left - frame.left : frame.width;
+  const height = sheet && narrow.matches ? sheet.top - frame.top : frame.height;
+  const w = card.offsetWidth, h = card.offsetHeight, gap = 10;
+  const left = r.left - frame.left, right = r.right - frame.left, top = r.top - frame.top, bottom = r.bottom - frame.top;
+  const within = (value, size, room) => clamp(value, 8, Math.max(8, room - size - 8));
+  let x = right + gap, y = within((top + bottom - h) / 2, h, height);
+  if (x + w > width - 8) x = left - gap - w;
+  if (x < 8) {
+    x = within((left + right - w) / 2, w, width);
+    y = top - gap - h >= 8 ? top - gap - h : bottom + gap;
+  }
+  card.style.left = `${x}px`;
+  card.style.top = `${y}px`;
 }
 
 // --- Selecting ---
@@ -443,6 +517,8 @@ async function go(next, { instant = false, pushHistory = true } = {}) {
   $("#network-all").hidden = kind === "all" || kind === "choose";
   $("#network-question").hidden = kind !== "choose";
   $("#network-filter").hidden = kind !== "all";
+  openSwitches(false);
+  fitSwitches();
   $("#network-empty")?.toggleAttribute("hidden", kind !== "all");
   if (kind === "choose") $("#network-question span").textContent = text(data.texts.choose, { name: nodes[i].short });
   pairCard.hidden = kind !== "pair";
@@ -472,6 +548,7 @@ function moveFocus() {
   else if (kind === "all") canvas.querySelector('.node[tabindex="0"]')?.focus({ preventScroll: true });
 }
 function back() {
+  if (!layout) return; // still loading
   if (state.kind === "all") return setFilter(null);
   const previous = state.i;
   if (state.kind !== "person") return go({ kind: "person", i: previous });
@@ -521,18 +598,81 @@ $("#network-grip").addEventListener("click", () => {
 
 function setFilter(next) {
   filter = next;
-  for (const button of document.querySelectorAll("#network-filter [data-group]"))
-    button.setAttribute("aria-pressed", next?.group === +button.dataset.group);
   const chip = $("#network-filter [data-circle]");
-  chip.hidden = next?.circle === undefined;
+  chip.hidden = !next;
   chip.firstElementChild.textContent = next?.circle ?? "";
+  fitSwitches();
+  highlight();
+}
+function showSwitches() {
+  const buttons = [...document.querySelectorAll("#network-filter [data-hide]")];
+  for (const button of buttons) button.setAttribute("aria-pressed", !hidden.has(button.dataset.hide));
+  // "Lines to me" and "Ended" only narrow down the kinds, without one they have nothing to do.
+  const kinds = buttons.filter((b) => b.querySelector(".swatch"));
+  const none = kinds.length > 0 && kinds.every((b) => hidden.has(b.dataset.hide));
+  for (const button of buttons) button.disabled = none && !kinds.includes(button);
+  $("#network-filter [data-show-all]").hidden = !none;
+  const off = buttons.filter((b) => hidden.has(b.dataset.hide)).length;
+  const [count, spoken] = $("#network-filter-toggle").querySelectorAll("span");
+  count.textContent = off;
+  count.hidden = !off;
+  count.setAttribute("aria-hidden", "true");
+  spoken.textContent = off ? ` ${text(data.texts.hidden, { n: off })}` : "";
+}
+
+/** The switches stand beside the search if they fit there, otherwise they are behind the button "Filter". */
+function fitSwitches() {
+  const filterBox = $("#network-filter"), list = $("#network-switches"), toggle = $("#network-filter-toggle");
+  if (filterBox.hidden) return;
+  const showAll = $("[data-show-all]", list), chip = $("[data-circle]", filterBox), wasHidden = showAll.hidden;
+  filterBox.classList.remove("collapsed");
+  showAll.hidden = false; // Room for it from the start, so that switching off doesn't fold the row away.
+  const beside = stage.clientWidth - (narrow.matches ? 24 + 220 : 36 + $("#network-search").offsetWidth) - 10;
+  const needed = list.scrollWidth + (chip.hidden ? 0 : chip.offsetWidth + 6);
+  showAll.hidden = wasHidden;
+  const collapsed = !!$("[data-hide]", list) && needed > beside;
+  filterBox.classList.toggle("collapsed", collapsed);
+  toggle.hidden = !collapsed;
+  if (!collapsed) openSwitches(false);
+}
+function openSwitches(open) {
+  $("#network-filter").classList.toggle("open", open);
+  $("#network-filter-toggle").setAttribute("aria-expanded", open);
+}
+const switchesOpen = () => $("#network-filter").classList.contains("open");
+document.addEventListener("pointerdown", (e) => {
+  if (!$("#network-filter").contains(e.target)) openSwitches(false);
+}, true);
+$("#network-filter").addEventListener("focusout", (e) => {
+  if (e.relatedTarget && !$("#network-filter").contains(e.relatedTarget)) openSwitches(false);
+});
+$("#network-filter").addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !switchesOpen()) return;
+  e.preventDefault();
+  openSwitches(false);
+  $("#network-filter-toggle").focus();
+});
+new ResizeObserver(() => fitSwitches()).observe(stage);
+function redraw() {
+  showSwitches();
+  hover(null);
+  drawBackground();
+  updateLabels(true);
   highlight();
 }
 $("#network-filter").addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
-  const pressed = button.getAttribute("aria-pressed") === "true";
-  setFilter(pressed ? null : { group: +button.dataset.group });
+  if (button.id === "network-filter-toggle") return openSwitches(!switchesOpen());
+  const { hide, showAll } = button.dataset;
+  if (showAll !== undefined) {
+    hidden.clear();
+    redraw();
+    return $("#network-filter [data-hide]").focus(); // the button is gone
+  }
+  if (hide === undefined) return setFilter(null); // the circle
+  if (!hidden.delete(hide)) hidden.add(hide);
+  redraw();
 });
 
 // --- Searching ---
@@ -642,7 +782,7 @@ $("form", pairCard).elements.kind.addEventListener("change", showInverse);
 // Change relationships, here and in the person view, without leaving the network.
 panel.addEventListener("submit", async (e) => {
   const form = e.target.closest('form[action*="/relationships"], form[action$="/no-relationship"]');
-  if (!form) return;
+  if (!form || !layout) return;
   e.preventDefault();
   const i = state.i, button = $("button:not([type=button])", form);
   $(".error", form)?.remove();
@@ -672,6 +812,7 @@ async function reload() {
     else if (next) $(part === "#network-alone" ? "#network-footer" : "#stage").append(next);
   }
   filter = null;
+  showSwitches();
   layOut();
   buildNodes();
   drawBackground();
@@ -749,7 +890,8 @@ canvas.addEventListener("keydown", (e) => {
   if (dx || dy) moveTo({ ...view, x: view.x + dx, y: view.y + dy });
 });
 document.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!layout || e.defaultPrevented || e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Escape") hideCard();
   const alone = $("#network-alone[open]");
   if (e.key === "Escape" && alone) {
     alone.open = false;
@@ -767,6 +909,21 @@ $("#as-list").addEventListener("click", () => showList(!stage.classList.contains
 
 // --- Start ---
 
+data = JSON.parse($("#network-data").textContent);
+plus.lastChild.firstChild.textContent = data.texts.connect;
+plus.setAttribute("aria-label", data.texts.connect);
+// The layout keeps the browser busy for a while, the spinner has to be on the screen before.
+await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+layOut();
+buildNodes();
+drawBackground();
+const otherIndex = data.nodes.findIndex((k) => k.slug === new URLSearchParams(location.search).get("with"));
+const initial = data.selected === null ? { kind: "all" } : otherIndex >= 0 && otherIndex !== data.selected ? { kind: "pair", i: data.selected, j: otherIndex } : { kind: "person", i: data.selected };
+go(initial, { instant: true, pushHistory: false });
+stage.classList.add("ready");
+fitSwitches();
+document.fonts?.ready.then(() => updateLabels(true));
+
 let previousWidth = innerWidth;
 addEventListener("resize", () => {
   // The on-screen keyboard only changes the height. Nothing should jump then.
@@ -779,15 +936,3 @@ narrow.addEventListener("change", () => {
   drawBackground();
   render(true);
 });
-
-data = JSON.parse($("#network-data").textContent);
-stage.classList.add("ready");
-plus.lastChild.firstChild.textContent = data.texts.connect;
-plus.setAttribute("aria-label", data.texts.connect);
-layOut();
-buildNodes();
-drawBackground();
-const otherIndex = data.nodes.findIndex((k) => k.slug === new URLSearchParams(location.search).get("with"));
-const initial = data.selected === null ? { kind: "all" } : otherIndex >= 0 && otherIndex !== data.selected ? { kind: "pair", i: data.selected, j: otherIndex } : { kind: "person", i: data.selected };
-go(initial, { instant: true, pushHistory: false });
-document.fonts?.ready.then(() => updateLabels(true));

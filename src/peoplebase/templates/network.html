@@ -2,7 +2,7 @@
 {% from "macros.html" import ic, avatar, period_fields, label_field %}
 {% block title %}{{ t("Network") }} · Peoplebase{% endblock %}
 {% block body_class %}network-page{% if k %} with-person{% endif %}{% endblock %}
-{% block scripts %}{% if network.nodes %}<script src="/static/network.js" type="module"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if network.nodes %}<script src="/static/network-loading.js"></script><script src="/static/network.js" type="module"></script>{% endif %}{% endblock %}
 {% block content %}
 <div class="network-stage" id="stage">
   <h1 class="visually-hidden">{{ t("Network") }}</h1>
@@ -10,6 +10,8 @@
   <svg id="network" role="group" aria-label="{{ t("Who is connected to whom. Use the arrow keys to move from person to person and Enter to open one.") }}"></svg>
   <script type="application/json" id="network-data">{{ network|tojson }}</script>
   <p class="visually-hidden" id="network-status" role="status"></p>
+  <div class="network-loading" id="network-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>{{ t("Drawing the network…") }}</p></div>
+  <p class="network-failed empty-state" role="alert">{{ t("The network couldn’t be drawn. Here it is as a list.") }}</p>
   <noscript><p class="empty-state">{{ t("The drawn network needs JavaScript. Here it is as a list.") }}</p></noscript>
 
   <div class="network-header">
@@ -18,11 +20,17 @@
     </form>
     <button type="button" class="network-button" id="network-all" hidden>{{ ic("back") }}{{ t("Whole network") }}</button>
     <p class="network-question" id="network-question" hidden><span></span><button type="button">{{ t("Cancel") }}</button></p>
-    <div class="network-filter" id="network-filter" role="group" aria-label="{{ t("Highlight") }}">
-      {% if filter|length > 1 %}{% for number, title in filter %}<button type="button" aria-pressed="false" data-group="{{ number }}"><i class="swatch g{{ number }}"></i>{{ title }}</button>{% endfor %}{% endif %}
+    <div class="network-filter" id="network-filter">
+      <button type="button" class="network-button" id="network-filter-toggle" aria-expanded="false" aria-controls="network-switches" hidden>{{ t("Filter") }}<span class="count" hidden></span><span class="visually-hidden"></span></button>
+      <div class="switches" id="network-switches" role="group" aria-label="{{ t("Show") }}">
+        <button type="button" data-show-all hidden>{{ t("Show all") }}</button>
+        {% for key, title in switches %}{% if key == extras %}<span class="divider" aria-hidden="true"></span>{% endif %}<button type="button" aria-pressed="true" data-hide="{{ key }}">{% if key is number %}<i class="swatch g{{ key }}"></i>{% endif %}{{ title }}</button>{% endfor %}
+      </div>
       <button type="button" aria-pressed="true" data-circle hidden><span></span>{{ ic("x") }}</button>
     </div>
   </div>
+
+  <div class="network-card glass" id="network-card" role="tooltip" hidden></div>
 
   {% if not network.edges and not network.nodes|selectattr("me")|list %}<div class="empty-state network-empty" id="network-empty">{{ ic("network") }}<p>{{ t("Nobody is connected yet. Pick a person and say who belongs to them.") }}</p></div>{% endif %}
 

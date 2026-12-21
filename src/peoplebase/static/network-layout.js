@@ -405,7 +405,7 @@ function drawTree(positions, gen, edges, families, v, tall) {
       k.ps.forEach((p, n) => {
         const fromParent = k.pair ? polyline([[p.x, k.y], [center, k.y]]) + down
           : n ? sides[n] + polyline(Math.abs(child.x - center) < 1 ? [[center, yBus], [center, child.y - R]] : [[center, yBus], [child.x, yBus], [child.x, child.y - R]]) : down;
-        segments.push({ a: p.i, b: child.i, d: fromParent });
+        segments.push({ a: p.i, b: child.i, d: fromParent, line: "tree", group: 0 });
       });
     }
     d += sides.join("");
@@ -422,7 +422,7 @@ function drawTree(positions, gen, edges, families, v, tall) {
       line = { d: polyline([[a.x, a.y - R], [a.x, a.y - R - 16], [b.x, a.y - R - 16], [b.x, b.y - R]]), group, kind: "tree" };
     else { open.push(k); continue; }
     lines.push(line);
-    segments.push({ a: k.a, b: k.b, d: line.d });
+    segments.push({ a: k.a, b: k.b, d: line.d, line: line.kind, group, ended: !!k.ended });
   }
   return { lines, segments, strokes, open };
 }
@@ -517,9 +517,9 @@ export function arrange(nodes, edges, { tall = false, previous = {}, center = -1
     points: positions, names: positions.map((_, i) => name(i)), edges: open.map((k) => [k.a, k.b]), obstacles: strokes,
     signs: groups.filter((g) => g.family).flatMap((g) => [headingOf(g.people, positions, tall) ?? [], labelSigns(g)].flat()), used: involved, tall,
   });
-  open.forEach(({ a, b, kind }, i) => {
+  open.forEach(({ a, b, kind, ended }, i) => {
     lines.push({ d: curves[i], group: groupOf(kind), kind: "thread" });
-    segments.push({ a, b, d: curves[i] });
+    segments.push({ a, b, d: curves[i], line: "thread", group: groupOf(kind), ended: !!ended });
   });
   return {
     positions: nodes.map((_, i) => positions[placeOf[i]]),
