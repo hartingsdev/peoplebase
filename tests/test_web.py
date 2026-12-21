@@ -118,6 +118,17 @@ def test_adding_and_removing_a_relationship(me, service):
     assert service.contact(anna)["relationships"] == []
 
 
+def test_relationship_forms_can_be_cancelled_without_javascript(me, service):
+    anna = service.create({"first_name": "Anna"}, "Test")
+    ben = service.create({"first_name": "Ben"}, "Test")
+    service.set_relationship(ben, "child", anna, "Test")
+    page = me.get(f"/contacts/{anna}").text
+    cancel = f'<a class="secondary" href="/contacts/{anna}#relationships" data-cancel>Cancel</a>'
+    changing = page.split('<ul class="surroundings">', 1)[1].split("</ul>", 1)[0]
+    adding = page.split('<details class="add-relationship">', 1)[1].split("</details>", 1)[0]
+    assert cancel in changing and cancel in adding
+
+
 def test_photo(me, pc):
     image = base64.b64encode(PNG).decode()
     pc.put("a1.vcf", vcard("a1", "Anna", "Muster", f"PHOTO;ENCODING=b;TYPE=PNG:{image}"), new=True)

@@ -12,10 +12,12 @@ const ROW_GAP = { wide: 156, tall: 178 }; // Distance between generations, a pho
 
 // `a is the kind of b`: how many generations older a is, and how reliable that is (small first).
 const FAMILY = {
-  parent: [1, 0], child: [-1, 0], spouse: [0, 1], partner: [0, 1], sibling: [0, 2],
+  parent: [1, 0], child: [-1, 0], spouse: [0, 1], engaged: [0, 1], partner: [0, 1], sibling: [0, 2],
   step_parent: [1, 3], step_child: [-1, 3], grandparent: [2, 4], grandchild: [-2, 4],
   aunt_uncle: [1, 5], niece_nephew: [-1, 5], cousin: [0, 6],
 };
+// Couples stand side by side in a family tree.
+export const COUPLES = ["spouse", "engaged", "partner"];
 const WORK = ["colleague", "manager", "report", "mentor", "mentee"];
 const LOVE = ["date", "lover", "in_love_with", "loved_by", "ex"];
 const GODPARENTS = { godparent: 1, godchild: -1 };
@@ -42,7 +44,7 @@ function kinship(n, edges) {
     if (kind === "parent") { v.parents[b].add(a); v.children[a].add(b); }
     if (kind === "step_parent") v.stepParents[b].add(a);
     if (kind === "sibling") { v.siblings[a].add(b); v.siblings[b].add(a); }
-    if (kind === "spouse" || kind === "partner") { v.partners[a].add(b); v.partners[b].add(a); }
+    if (COUPLES.includes(kind)) { v.partners[a].add(b); v.partners[b].add(a); }
   }
   const overlap = (x, y) => [...x].some((e) => y.has(e));
   // Parents through siblings count too: Jan's sister has the same grandparents as Jan.
@@ -413,7 +415,7 @@ function drawTree(positions, gen, edges, families, v, tall) {
     if (v.isDerived(k) || drawnPairs.has(`${k.a}>${k.b}`)) continue;
     const sameRow = a.y === b.y && gen[k.a]?.[0] === gen[k.b]?.[0];
     let line;
-    if (sameRow && (k.kind === "spouse" || k.kind === "partner") && Math.abs(a.x - b.x) < PAIR_GAP + 1)
+    if (sameRow && COUPLES.includes(k.kind) && Math.abs(a.x - b.x) < PAIR_GAP + 1)
       line = { d: polyline([[a.x, a.y], [b.x, b.y]]), group, kind: "pair" };
     else if (sameRow && k.kind === "sibling")
       line = { d: polyline([[a.x, a.y - R], [a.x, a.y - R - 16], [b.x, a.y - R - 16], [b.x, b.y - R]]), group, kind: "tree" };
@@ -558,7 +560,7 @@ export function surroundings(center, edges, positions, aspect = 1) {
   };
   const plus = { i: null };
   const above = frame(family(1), family(2)), below = frame(family(-1), family(-2)).reverse();
-  const isPair = (p) => p.kind === "spouse" || p.kind === "partner";
+  const isPair = (p) => COUPLES.includes(p.kind);
   const right = family(0).filter(isPair), left = family(0).filter((p) => !isPair(p));
   const rest = [1, 2, 3].flatMap((g) => all.filter((p) => p.group === g));
   // Make both sides equally long: friends go to the right first, work to the left.

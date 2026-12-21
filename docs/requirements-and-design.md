@@ -60,12 +60,13 @@ Rules:
 - Tools and field names of the MCP endpoint are the same in every language, their descriptions are in English.
 - The map button of a contact asks which map service to open (OpenStreetMap, Google Maps, Apple Maps), unless the account has chosen one in the settings. The choice is a setting of the account like the language, not of the browser. Asking is a `<details>` with plain links, so it works without JavaScript.
 - A relationship can have a period (`since`, `until`), both as imprecise as any other date. There is one relationship of a kind per pair, so adding it again changes its period. One that is over stays, after the current ones and quieter. "Until" a year or month that is still running counts as over, "until" a day only after that day.
-- The day a couple (spouse or partner) got together counts as an anniversary like the day you met, if the full date is known, it isn't over and both are alive.
+- On a person's page the relationships are grouped (family, friendship, love, work). Within a group the closest come first: parents, step-parents, siblings, spouse, engaged, partner, children, stepchildren, grandparents, grandchildren, aunts and uncles, nieces and nephews, cousins, godparents, godchildren (`FAMILY` in `web.py`, which also orders the picker). Two people shown who are together now (spouse, engaged or partner of each other) stand side by side, the second right after the first. Otherwise by name.
+- The day a couple (spouse or partner, not engaged) got together counts as an anniversary like the day you met, if the full date is known, it isn't over and both are alive.
 - Relationships that can't be true are refused with a reason, in the browser and over MCP (`contradiction` in `relationships.py`). Only what is certain, everything else is allowed, also a second spouse:
   - parent, grandparent, aunt or uncle in both directions, the same for step-parents and for godparents;
   - being one's own ancestor through several people (parents and grandparents);
-  - parent, grandparent or sibling together with spouse, partner, date, lover or ex, and parent or grandparent together with sibling;
-  - ex together with spouse or partner, unless one can have ended before the other began;
+  - parent, grandparent or sibling together with spouse, engaged, partner, date, lover or ex, and parent or grandparent together with sibling;
+  - ex together with spouse, engaged or partner, unless one can have ended before the other began. Engaged, partner and spouse with the same person are allowed together, as a couple goes through them one after the other;
   - a parent who is less than 12 years older than the child, if both full birthdays are known.
 - Contradictions that already exist can be changed and removed, and restoring from the history is never refused.
 - The database knows its version (`PRAGMA user_version`, the number of steps in `schema.py`). To change the format, append a function to `STEPS` and never change an older one. Each step runs in one transaction, before the first one a copy of the file is kept, and a database from a newer app stops the start.

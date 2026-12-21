@@ -312,8 +312,21 @@ document.addEventListener("click", (e) => {
   else if (e.target.closest("[data-cancel]")) {
     // Without JavaScript the link loads the page again, which closes the question too.
     e.preventDefault();
-    e.target.closest("details").open = false;
+    cancel(e.target.closest("details"));
   }
+});
+// Cancel and Escape leave a question or editor as if it had never been opened.
+function cancel(details) {
+  details.open = false;
+  for (const form of details.querySelectorAll("form")) form.reset();
+  $(":scope > summary", details).focus();
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented) return;
+  const details = e.target.closest?.("details[open]");
+  if (!details?.querySelector(":scope [data-cancel]")) return;
+  e.preventDefault(); // also keeps a window around it open
+  cancel(details);
 });
 for (const details of document.querySelectorAll("details[open]:has(> dialog)")) openWindow(details);
 

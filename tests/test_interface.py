@@ -28,11 +28,59 @@ def test_every_relationship_has_exactly_one_place_in_selection_and_display():
     assert sorted(p["kind"] for _, group in shown for p in group) == sorted(KINDS)
 
 
-def test_family_is_ordered_by_generation():
-    kinds = ("child", "parent", "spouse", "grandparent")
+def shown(*relationships, couples=()):
+    """`grouped_relationships` for (name, kind) pairs, each name a person of their own."""
+    people = {name: {"name": name} for name, _ in relationships}
+    found = grouped_relationships(
+        [{"uid": name, "kind": kind, "ended": False} for name, kind in relationships], people, couples
+    )
+    return [(group, [p["name"] for p in members]) for group, members in found]
+
+
+def test_family_is_ordered_by_closeness():
+    kinds = ("cousin", "grandparent", "child", "aunt_uncle", "spouse", "sibling", "parent", "godchild")
     ((name, group),) = grouped_relationships([{"uid": "x", "kind": a} for a in kinds], {"x": {"name": "X"}})
     assert name == "Family"
-    assert [p["kind"] for p in group] == ["grandparent", "parent", "spouse", "child"]
+    assert [p["kind"] for p in group] == [
+        *("parent", "sibling", "spouse", "child", "grandparent", "aunt_uncle", "cousin", "godchild")
+    ]
+
+
+def test_engaged_sits_with_spouse_and_partner():
+    family = dict(kind_groups())["Family"]
+    kinds = [kind for kind, _ in family]
+    assert kinds.index("spouse") < kinds.index("engaged") < kinds.index("partner")
+
+
+def test_people_of_the_same_kind_are_ordered_by_name():
+    assert shown(("Émile", "sibling"), ("Zoe", "sibling"), ("anna", "sibling")) == [
+        ("Family", ["anna", "Émile", "Zoe"])
+    ]
+
+
+def test_couples_stand_together():
+    grandparents = [("Zelda", "grandparent"), ("Bruno", "grandparent"), ("Carla", "grandparent")]
+    grandparents.append(("Albert", "grandparent"))
+    couples = {frozenset(("Zelda", "Albert")), frozenset(("Bruno", "Carla"))}
+    assert shown(*grandparents, couples=couples) == [("Family", ["Albert", "Zelda", "Bruno", "Carla"])]
+
+
+def test_a_couple_of_different_kinds_stands_together():
+    # Anna's husband is a step-parent: he follows her, before the other parent and the siblings.
+    people = [("Zeno", "parent"), ("Bert", "step_parent"), ("Anna", "parent"), ("Ida", "sibling")]
+    couples = {frozenset(("Anna", "Bert"))}
+    assert shown(*people, couples=couples) == [("Family", ["Anna", "Bert", "Zeno", "Ida"])]
+
+
+def test_whoever_is_over_stays_last_even_in_a_couple():
+    people = {n: {"name": n} for n in ("Anna", "Bert", "Ida")}
+    relationships = [
+        {"uid": "Bert", "kind": "step_parent", "ended": True},
+        {"uid": "Ida", "kind": "sibling", "ended": False},
+        {"uid": "Anna", "kind": "parent", "ended": False},
+    ]
+    ((_, group),) = grouped_relationships(relationships, people, {frozenset(("Anna", "Bert"))})
+    assert [p["name"] for p in group] == ["Anna", "Ida", "Bert"]
 
 
 def test_notice_appears_exactly_once(me):
@@ -353,3 +401,38 @@ def test_coming_back_to_the_start_page_and_the_history(browser, service, anna):
     service.create({"first_name": "Mia"}, "Phone")
     come_back(browser)
     expect(browser.locator(".day").first).to_contain_text("Mia")
+
+
+def test_relationship_forms_close_with_cancel_and_escape(browser, service, anna):
+    ben = service.create({"first_name": "Ben"}, "Test")
+    service.set_relationship(ben, "child", anna, "Test")
+    browser.goto(f"/contacts/{anna}")
+    row = browser.locator(".surroundings li", has_text="Ben")
+    pen = row.locator("summary")
+    for close in ("Cancel", "Escape"):
+        row.hover()
+        pen.click()
+        since = row.locator("[name=since]")
+        expect(since).to_be_focused()
+        since.fill("2014")
+        if close == "Cancel":
+            row.get_by_role("link", name="Cancel").click()
+        else:
+            browser.keyboard.press("Escape")
+        expect(row.locator("details")).not_to_have_attribute("open", "")
+        expect(pen).to_be_focused()
+        expect(since).to_have_value("")  # what was typed is gone when it opens again
+
+    adding = browser.locator("details.add-relationship")
+    for close in ("Cancel", "Escape"):
+        adding.locator("summary").click()
+        adding.locator("[name=kind]").select_option("parent")
+        adding.locator("[name=since]").fill("2014")
+        if close == "Cancel":
+            adding.get_by_role("link", name="Cancel").click()
+        else:
+            adding.locator("[name=since]").press("Escape")
+        expect(adding).not_to_have_attribute("open", "")
+        expect(adding.locator("summary")).to_be_focused()
+    (b,) = service.contact(anna)["relationships"]
+    assert (b["name"], b["since"]) == ("Ben", "")

@@ -193,6 +193,14 @@ class ContactService:
     def _connected(self, everyone: dict) -> list[dict]:
         return [b for b in self.store.relationships() if b["a"] in everyone and b["b"] in everyone]
 
+    def couples(self) -> set[frozenset[str]]:
+        """Pairs of uids who are together now: spouses, engaged or partners."""
+        return {
+            frozenset((b["a"], b["b"]))
+            for b in self.store.relationships()
+            if b["kind"] in rel.TOGETHER and not _has_ended(b)
+        }
+
     def contacts_to_complete(self) -> list[dict]:
         """Contacts where it isn't known yet how you met. The newest first."""
         everyone, created = self._everyone(), self.store.created()

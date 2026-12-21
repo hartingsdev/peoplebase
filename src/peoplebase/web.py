@@ -6,6 +6,7 @@ import secrets
 import time
 import zlib
 from collections import Counter
+from collections.abc import Collection
 from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from itertools import groupby
@@ -42,11 +43,10 @@ SESSION_DURATION = timedelta(days=30)
 ACTOR = BROWSER
 MAX_PHOTO_SIZE = 20_000_000
 SECRET_SHOWN_WITHIN = 300  # seconds
-# By generation, the oldest first.
+# By closeness, the closest first.
 FAMILY = (
-    *("grandparent", "parent", "step_parent", "aunt_uncle", "godparent"),
-    *("spouse", "partner", "sibling", "cousin"),
-    *("child", "step_child", "niece_nephew", "godchild", "grandchild"),
+    *("parent", "step_parent", "sibling", "spouse", "engaged", "partner", "child", "step_child"),
+    *("grandparent", "grandchild", "aunt_uncle", "niece_nephew", "cousin", "godparent", "godchild"),
 )
 GROUPS = (
     (q("Family"), FAMILY),
@@ -59,6 +59,7 @@ SENTENCE = q("{a} is the {relationship} of {b}")
 SENTENCES = {
     "sibling": q("{a} and {b} are siblings"),
     "spouse": q("{a} is married to {b}"),
+    "engaged": q("{a} and {b} are engaged"),
     "partner": q("{a} and {b} are partners"),
     "friend": q("{a} and {b} are friends"),
     "best_friend": q("{a} and {b} are close friends"),
@@ -335,20 +336,40 @@ def time_of_day(value: str) -> str:
 
 
 def grouped_relationships(
-    relationships: list[dict], contacts: dict[str, dict]
+    relationships: list[dict], contacts: dict[str, dict], couples: Collection[frozenset[str]] = ()
 ) -> list[tuple[str, list[dict]]]:
-    """Sorts relationships into groups. The family starts with the oldest generation, what is over comes last."""
+    """Sorts relationships into groups: the closest first, couples side by side, then by name.
+
+    `couples` are pairs of uids who are together now. What is over comes last."""
     people = [{**contacts[b["uid"]], **b} for b in relationships if b["uid"] in contacts]
-    return [
-        (t(name), group)
-        for name, kinds in GROUPS
-        if (
-            group := sorted(
-                (p for p in people if p["kind"] in kinds),
-                key=lambda p: (p.get("ended", False), kinds.index(p["kind"])),
-            )
+    groups = []
+    for name, kinds in GROUPS:
+        group = sorted(
+            (p for p in people if p["kind"] in kinds),
+            key=lambda p: (p.get("ended", False), kinds.index(p["kind"]), searchable(p["name"])),
         )
-    ]
+        if group:
+            groups.append((t(name), _couples_together(group, couples)))
+    return groups
+
+
+def _couples_together(people: list[dict], couples: Collection[frozenset[str]]) -> list[dict]:
+    """Whoever is together with someone before them follows that person directly."""
+    left, ordered = list(people), []
+    while left:
+        waiting = [left.pop(0)]
+        while waiting:
+            p = waiting.pop(0)
+            ordered.append(p)
+            joined = [
+                o
+                for o in left
+                if frozenset((p["uid"], o["uid"])) in couples
+                and o.get("ended", False) == p.get("ended", False)
+            ]
+            left = [o for o in left if o not in joined]
+            waiting += joined
+    return ordered
 
 
 def kind_groups() -> list[tuple[str, list[tuple[str, str]]]]:
@@ -574,7 +595,9 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
                 for p in pair["contacts"]
                 if p["uid"] != uid
             ],
-            "surroundings": grouped_relationships(k["relationships"], {a["uid"]: a for a in others}),
+            "surroundings": grouped_relationships(
+                k["relationships"], {a["uid"]: a for a in others}, service.couples()
+            ),
             "kind_groups": kind_groups(),
             "entry_kinds": ENTRY_KINDS,
             "places": service.place_suggestions(),
