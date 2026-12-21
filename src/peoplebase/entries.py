@@ -8,11 +8,20 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 
-from .dates import parse_date
+from .dates import parse_date, parse_yearly
 from .i18n import capitalized, q, t
 from .vcard import InvalidInput, check
 
-EMPTY = {"title": "", "date": "", "value": "", "place": "", "text": "", "done": False, "people": []}
+EMPTY = {
+    "title": "",
+    "date": "",
+    "value": "",
+    "place": "",
+    "text": "",
+    "done": False,
+    "yearly": False,
+    "people": [],
+}
 
 
 @dataclass(frozen=True)
@@ -52,7 +61,13 @@ KINDS = {
         q("event"),
         q("Events"),
         "flag",
-        {"title": q("What happened?"), "date": q("When"), "text": q("More details")},
+        {
+            "title": q("What happened?"),
+            "date": q("When"),
+            "yearly": q("Every year"),
+            "people": q("Who else is it about?"),
+            "text": q("More details"),
+        },
     ),
     "promise": EntryKind(
         q("promise"),
@@ -113,7 +128,13 @@ def checked(kind: str, details: dict) -> dict:
         e["value"] = e["value"] or next(iter(choices))
         if e["value"] not in choices:
             raise InvalidInput(t("Unknown type. Choose one of: {types}.", types=", ".join(choices)))
-    e["date"] = parse_date(details.get("date"))
+    e["yearly"] = bool(details.get("yearly"))
+    if e["yearly"]:
+        e["date"] = parse_yearly(details.get("date"))
+        if not e["date"]:
+            raise InvalidInput(t("{entry}: every year needs a day and month, like 6 May.", entry=name))
+    else:
+        e["date"] = parse_date(details.get("date"))
     e["done"] = bool(details.get("done"))
     e["people"] = list(details.get("people") or [])
     required = next(iter(fields))
@@ -154,7 +175,7 @@ def last_contact(moments: list[dict], today: str) -> dict | None:
 
 
 def participants(e: dict) -> set[str]:
-    """Everyone an entry belongs to. Only moments can have more than one."""
+    """Everyone an entry belongs to. Only moments and events can have more than one."""
     return {e["uid"], *e.get("people", ())}
 
 
