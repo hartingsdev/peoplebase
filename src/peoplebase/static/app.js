@@ -527,3 +527,12 @@ if ($("[data-refresh]")) {
   addEventListener("focus", comeBack);
   document.addEventListener("visibilitychange", () => (document.hidden ? leave() : comeBack()));
 }
+
+// A long group of relationships shows five; the button below it shows the rest and hides it again.
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(".more-people");
+  if (!button) return;
+  const open = document.getElementById(button.getAttribute("aria-controls")).classList.toggle("open");
+  button.setAttribute("aria-expanded", String(open));
+  button.textContent = open ? button.dataset.fewer : button.dataset.more;
+});

@@ -436,3 +436,20 @@ def test_relationship_forms_close_with_cancel_and_escape(browser, service, anna)
         expect(adding.locator("summary")).to_be_focused()
     (b,) = service.contact(anna)["relationships"]
     assert (b["name"], b["since"]) == ("Ben", "")
+
+
+def test_the_rest_of_a_long_group_opens_and_closes_below_the_list(browser, service, anna):
+    for name in ("Ben", "Cleo", "David", "Emil", "Fritz", "Greta", "Hanna"):
+        service.set_relationship(service.create({"first_name": name}, "Test"), "cousin", anna, "Test")
+    browser.goto(f"/contacts/{anna}")
+    hanna = browser.locator(".surroundings li", has_text="Hanna")
+    more = browser.get_by_role("button", name="2 more")
+    expect(hanna).to_be_hidden()
+    more.click()
+    expect(hanna).to_be_visible()
+    less = browser.get_by_role("button", name="Show fewer")
+    expect(less).to_have_attribute("aria-expanded", "true")
+    assert less.bounding_box()["y"] > hanna.bounding_box()["y"]  # the button stays below the list
+    less.click()
+    expect(hanna).to_be_hidden()
+    expect(browser.get_by_role("button", name="2 more")).to_be_focused()

@@ -728,5 +728,7 @@
   "Software it uses": "Verwendete Software",
   "Peoplebase is built with the open source software below. Each keeps its own licence and copyright notice.": "Peoplebase ist mit der folgenden Open-Source-Software gebaut. Jede behält ihre eigene Lizenz und ihren Urheberrechtshinweis.",
   "{n} package": "{n} Paket",
-  "{n} packages": "{n} Pakete"
+  "{n} packages": "{n} Pakete",
+  "{n} more": "{n} weitere zeigen",
+  "Show fewer": "Weniger zeigen"
 }

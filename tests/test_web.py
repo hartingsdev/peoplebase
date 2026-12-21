@@ -124,7 +124,7 @@ def test_relationship_forms_can_be_cancelled_without_javascript(me, service):
     service.set_relationship(ben, "child", anna, "Test")
     page = me.get(f"/contacts/{anna}").text
     cancel = f'<a class="secondary" href="/contacts/{anna}#relationships" data-cancel>Cancel</a>'
-    changing = page.split('<ul class="surroundings">', 1)[1].split("</ul>", 1)[0]
+    changing = page.split('<ul class="surroundings', 1)[1].split("</ul>", 1)[0]
     adding = page.split('<details class="add-relationship">', 1)[1].split("</details>", 1)[0]
     assert cancel in changing and cancel in adding
 
@@ -202,3 +202,22 @@ def test_files_of_the_page_are_checked_again_after_an_update(guest):
     assert first.headers["Cache-Control"] == "no-cache" and first.headers["ETag"]
     again = guest.get("/static/icons.svg", headers={"If-None-Match": first.headers["ETag"]})
     assert again.status_code == 304
+
+
+def test_a_long_group_of_relationships_shows_five_and_a_button_for_the_rest(me, service):
+    anna = service.create({"first_name": "Anna"}, "Test")
+    for name in ("Ben", "Cleo", "David", "Emil", "Fritz", "Greta", "Hanna"):
+        service.set_relationship(service.create({"first_name": name}, "Test"), "cousin", anna, "Test")
+    page = me.get(f"/contacts/{anna}").text
+    family = page.split('<ul class="surroundings', 1)[1].split("</ul>", 1)[0]
+    assert family.count("<li") == 7  # without JavaScript all of them are there
+    assert family.count('class="extra"') == 2
+    assert 'aria-expanded="false"' in page and "2 more" in page
+
+
+def test_a_group_of_six_is_shown_whole(me, service):
+    anna = service.create({"first_name": "Anna"}, "Test")
+    for name in ("Ben", "Cleo", "David", "Emil", "Fritz", "Greta"):
+        service.set_relationship(service.create({"first_name": name}, "Test"), "cousin", anna, "Test")
+    page = me.get(f"/contacts/{anna}").text
+    assert 'class="extra"' not in page and "more-people" not in page

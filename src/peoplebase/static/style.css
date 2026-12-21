@@ -195,6 +195,10 @@ a.value { cursor: pointer; }
 .surroundings { margin: 0 -8px; }
 .surroundings li { display: flex; flex-wrap: wrap; align-items: center; }
 .surroundings a[data-person] { flex: 1; min-width: 0; }
+.more-people { margin: 2px 0 6px; padding: 0 8px; border: 0; background: none; font: inherit; cursor: pointer; }
+/* Without JavaScript every relationship is shown, the button would do nothing. */
+@media (scripting: none) { .more-people { display: none; } }
+@media (scripting: enabled) { .surroundings.long:not(.open) > .extra { display: none; } }
 .surroundings details { margin-right: 4px; }
 .surroundings details[open] { flex-basis: 100%; margin: 0 8px 10px; } .surroundings details[open] > summary { display: none; }
 .surroundings .ended a { color: var(--text-2); } .surroundings .ended strong { font-weight: 500; } .surroundings .ended .avatar { opacity: .6; }
