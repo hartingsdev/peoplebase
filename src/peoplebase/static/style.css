@@ -132,7 +132,8 @@ main { min-width: 0; overflow: auto; }
 .list-item strong, .surroundings strong { display: block; font-weight: 570; overflow-wrap: anywhere; line-height: 1.35; }
 .list-item small, .surroundings small { display: block; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
 .list-item small { white-space: nowrap; }
-.results li:has(> .skip) { position: relative; } .results li:has(> .skip) .list-item { padding-right: 48px; }
+/* Also holds what is hidden for the eye: placed by the page, it would stretch the page below the list */
+.results li { position: relative; } .results li:has(> .skip) .list-item { padding-right: 48px; }
 .results .skip { position: absolute; top: 50%; right: 6px; translate: 0 -50%; }
 .results .skip .round { width: 34px; height: 34px; background: none; color: var(--text-2); } .results .skip .round:hover { background: var(--line); color: var(--text); }
 .add-me { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-radius: 10px; color: var(--accent); font-weight: 570; text-decoration: none; }
@@ -570,7 +571,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .conflict-alert > span { flex: 1; }
 .conflict-alert a { flex: none; padding: 7px 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 24%, transparent); color: var(--text); font-weight: 620; text-decoration: none; }
 .conflict-alert a:hover { background: color-mix(in srgb, var(--warn) 34%, transparent); }
-.results li:has(> .warn-mark) { position: relative; } .results li:has(> .warn-mark) .list-item { padding-right: 48px; }
+.results li:has(> .warn-mark) .list-item { padding-right: 48px; }
 .results .warn-mark { position: absolute; top: 50%; right: 14px; display: inline-flex; translate: 0 -50%; color: var(--warn); pointer-events: none; } .warn-mark .ic { width: 18px; height: 18px; }
 .nav-item.conflicts > .ic { color: var(--warn); } .nav-item.conflicts b.new { background: var(--warn); color: #1d1500; }
 .maybe-same a { margin-left: 4px; color: var(--accent); font-weight: 570; text-decoration: none; }

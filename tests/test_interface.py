@@ -223,3 +223,11 @@ def test_the_hint_on_notes_is_behind_an_info_icon(browser, service):
     assert "also see this note" not in tip
     info.focus()
     assert "also see this note" in info.evaluate("e => getComputedStyle(e, '::after').content")
+
+
+def test_only_the_list_scrolls_not_the_whole_page(browser, service):
+    """A hidden "(deceased)" far down the list once stretched the page and added a second scroll bar."""
+    for n in range(40):
+        service.create({"first_name": f"Zed{n:02}", "deceased": n == 39}, "Test")
+    browser.goto("/people")
+    assert browser.evaluate("document.documentElement.scrollHeight <= innerHeight")
