@@ -327,3 +327,42 @@ def test_removing_the_photo_in_the_form_keeps_what_was_typed(browser, service, a
     browser.get_by_role("button", name="Save", exact=True).click()
     browser.wait_for_url(f"**/contacts/{anna}")
     assert service.contact(anna)["first_name"] == "Anne"
+
+
+def stored_colors(browser, service, anna):  # noqa: F811
+    browser.locator(".photo [data-save]").click()
+    expect(browser.locator("#person .avatar img")).to_have_count(1)
+    stored = Image.open(io.BytesIO(service.photo(anna))).convert("RGB")
+    return stored.getpixel((10, 256)), stored.getpixel((500, 256))
+
+
+def test_dragging_moves_the_picture(browser, service, anna):  # noqa: F811
+    choose(browser, anna, halves())
+    box = browser.locator(".photo canvas").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    browser.mouse.move(x, y)
+    browser.mouse.down()
+    browser.mouse.move(x - box["width"], y, steps=5)  # the picture goes left, its right half shows
+    browser.mouse.up()
+    left, right = stored_colors(browser, service, anna)
+    assert left[2] > 200 and right[2] > 200
+
+
+@pytest.mark.parametrize("way", ["drop", "paste"])
+def test_a_picture_can_be_dropped_or_pasted(browser, service, anna, way):  # noqa: F811
+    browser.goto(f"/contacts/{anna}")
+    browser.locator("#person .photo-open").click()
+    browser.evaluate(
+        """([way, data]) => {
+            const files = new DataTransfer();
+            files.items.add(new File([new Uint8Array(data)], "p.png", { type: "image/png" }));
+            const event = way === "drop"
+              ? new DragEvent("drop", { dataTransfer: files, bubbles: true, cancelable: true })
+              : new ClipboardEvent("paste", { clipboardData: files, bubbles: true });
+            document.querySelector("dialog.photo .photo-drop").dispatchEvent(event);
+        }""",
+        [way, list(halves())],
+    )
+    expect(browser.locator(".photo canvas")).to_be_visible()
+    left, right = stored_colors(browser, service, anna)
+    assert left[0] > 200 and right[2] > 200
