@@ -125,10 +125,10 @@ main { min-width: 0; overflow: auto; }
 .list-header h1 { font-size: 19px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; }
 .list .results { flex: 1; overflow: auto; padding: 0 8px 24px; }
 .results h2 { position: sticky; top: 0; z-index: 1; padding: 10px 8px 4px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--bg); }
-.list-item, .surroundings a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 7px 8px; border-radius: 11px; text-decoration: none; }
-.list-item:hover, .surroundings a:hover { background: var(--hover); }
+.list-item, .surroundings a[data-person] { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 7px 8px; border-radius: 11px; text-decoration: none; }
+.list-item:hover, .surroundings a[data-person]:hover { background: var(--hover); }
 .list-item[aria-current] { background: var(--accent-fill); }
-.list-item > span:last-child, .surroundings a > span:last-child { min-width: 0; flex: 1; }
+.list-item > span:last-child, .surroundings a[data-person] > span:last-child { min-width: 0; flex: 1; }
 .list-item strong, .surroundings strong { display: block; font-weight: 570; overflow-wrap: anywhere; line-height: 1.35; }
 .list-item small, .surroundings small { display: block; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
 .list-item small { white-space: nowrap; }
@@ -194,7 +194,11 @@ a.value { cursor: pointer; }
 .error { margin: 6px 0; color: var(--danger); font-size: 13px; font-weight: 550; }
 .surroundings { margin: 0 -8px; }
 .surroundings li { display: flex; flex-wrap: wrap; align-items: center; }
-.surroundings a { flex: 1; min-width: 0; }
+.surroundings a[data-person] { flex: 1; min-width: 0; }
+.more-people { margin: 2px 0 6px; padding: 0 8px; border: 0; background: none; font: inherit; cursor: pointer; }
+/* Without JavaScript every relationship is shown, the button would do nothing. */
+@media (scripting: none) { .more-people { display: none; } }
+@media (scripting: enabled) { .surroundings.long:not(.open) > .extra { display: none; } }
 .surroundings details { margin-right: 4px; }
 .surroundings details[open] { flex-basis: 100%; margin: 0 8px 10px; } .surroundings details[open] > summary { display: none; }
 .surroundings .ended a { color: var(--text-2); } .surroundings .ended strong { font-weight: 500; } .surroundings .ended .avatar { opacity: .6; }
@@ -239,6 +243,7 @@ section:not(.wide) > .entries > .entry-row:first-child { border-top: 0; padding-
 .entry-form .full, .entry-form .button, .entry-form .error, .pairs .full { grid-column: 1 / -1; }
 .entry-form .check { display: flex; align-items: center; gap: 9px; }
 .entry-form .button { justify-self: start; }
+.entry-form .choice, .add-relationship .choice { grid-column: 1 / -1; margin: 0; }
 .entry-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .entry-form legend { padding: 0 0 5px; font-weight: 550; }
 .choices div { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -721,9 +726,9 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .network-pair .error { color: var(--danger); }
 
 .network-list { display: none; }
-.network-stage:not(.ready) { overflow: auto; } .network-stage:not(.ready) :is(#network, .network-header, .network-footer) { display: none; }
-.network-stage:is(.as-list, :not(.ready)) .network-list { display: block; }
-.as-list .network-list { position: absolute; z-index: 2; inset: 80px 0 0; overflow: auto; padding: 4px 18px 160px; }
+/* The drawing has its place from the first moment on, so the list doesn't flash up while network.js loads. Without JavaScript the list is all there is. */
+@media (scripting: none) { .network-stage { overflow: auto; } .network-stage :is(#network, .network-header, .network-footer) { display: none; } .network-stage .network-list { display: block; } }
+.as-list .network-list { display: block; position: absolute; z-index: 2; inset: 80px 0 0; overflow: auto; padding: 4px 18px 160px; }
 .with-person .as-list .network-list { right: 420px; }
 .as-list #network { visibility: hidden; } .as-list [data-zoom] { display: none !important; }
 .network-list > ul { columns: 260px; column-gap: 28px; max-width: 1000px; margin: 0 auto; }

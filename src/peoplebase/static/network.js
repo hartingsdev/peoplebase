@@ -1,6 +1,6 @@
 // The network: drawing, moving, selecting, connecting. network-layout.js works out who stands where.
 // All texts come from network.html or from NETWORK_TEXTS and SENTENCES in web.py.
-import { R, arrange, arc, groupOf, chain, neighborsOf, surroundings, findPath } from "./network-layout.js";
+import { R, COUPLES, arrange, arc, groupOf, chain, neighborsOf, surroundings, findPath } from "./network-layout.js";
 
 const $ = (selector, in_ = document) => in_.querySelector(selector);
 const NS = "http://www.w3.org/2000/svg";
@@ -45,7 +45,7 @@ function savedLayout() {
   try { return JSON.parse(localStorage.getItem(storageKey())) ?? {}; } catch { return {}; }
 }
 // A marriage that is over is drawn like any other bond, not as a couple standing side by side.
-const asDrawn = (k) => (k.ended && (k.kind === "spouse" || k.kind === "partner") ? { ...k, kind: "ex" } : k);
+const asDrawn = (k) => (k.ended && COUPLES.includes(k.kind) ? { ...k, kind: "ex" } : k);
 function layOut() {
   layout = arrange(data.nodes, data.edges.map(asDrawn), { tall: narrow.matches, previous: savedLayout(), center: me() });
   const places = data.nodes.map((k, i) => [k.slug, [layout.positions[i].x, layout.positions[i].y]]).filter((_, i) => isConnected(i));

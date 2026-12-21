@@ -58,6 +58,14 @@ def test_family_stands_by_generation_and_couples_side_by_side(arrange, tall):
             assert not between and abs(position[a][0] - position[b][0]) < 100
 
 
+def test_an_engaged_couple_stands_side_by_side(arrange):
+    edges = [("Ada", "parent", "Cy"), ("Bo", "parent", "Dina"), ("Cy", "engaged", "Dina")]
+    edges += [("Ada", "parent", "Eve"), ("Bo", "parent", "Finn")]
+    position = arrange(edges)["position"]
+    assert position["Cy"][1] == position["Dina"][1]
+    assert abs(position["Cy"][0] - position["Dina"][0]) < 100
+
+
 def test_generations_are_counted_from_the_owner(arrange):
     result = arrange(samples.RELATIONSHIPS, owner="Jan")
     (family,) = (g for g in result["groups"] if g["rows"])
@@ -367,6 +375,44 @@ def test_list_instead_of_picture(browser, family):  # noqa: F811
     emil.locator("a").click()
     browser.locator("#network-content h1", has_text="Emil").wait_for()
     expect(browser.locator("#network-list")).to_be_hidden()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_page_opens_with_the_drawing_not_the_list(browser, family, width):  # noqa: F811
+    browser.set_viewport_size({"width": width, "height": 800})
+    held = []
+    browser.route("**/static/network.js", held.append)
+    browser.goto("/network", wait_until="commit")
+    browser.locator("#network-list").wait_for(state="attached")
+    # While the script is still on its way, the place of the drawing is kept and the list waits.
+    browser.wait_for_timeout(300)
+    expect(browser.locator("#network-list")).to_be_hidden()
+    expect(browser.locator("#network")).to_be_visible()
+    held[0].continue_()
+    wait_until_still(browser)
+    expect(browser.locator("#network-list")).to_be_hidden()
+    drawing = browser.locator("#network").bounding_box()
+    assert drawing["y"] < 80 and drawing["height"] > 400
+    for name in ("Emil", "Walter", "Cem"):
+        disc = person(browser, name).locator(".disc").bounding_box()
+        assert (
+            0 <= disc["x"] and disc["x"] + disc["width"] <= width and 0 <= disc["y"] <= 800 - disc["height"]
+        )
+    browser.locator("#as-list").click()
+    expect(browser.locator("#network-list")).to_be_visible()
+
+
+def test_without_javascript_the_list_is_there(browser, family):  # noqa: F811
+    context = browser.context.browser.new_context(
+        java_script_enabled=False,
+        base_url=browser.url.split("/login")[0],
+        storage_state=browser.context.storage_state(),
+    )
+    page = context.new_page()
+    page.goto("/network")
+    expect(page.locator("#network-list a", has_text="Emil Sommer")).to_be_visible()
+    expect(page.locator("#network")).to_be_hidden()
+    context.close()
 
 
 def test_names_are_only_text(browser, service):  # noqa: F811
