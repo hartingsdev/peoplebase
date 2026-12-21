@@ -419,11 +419,11 @@ def test_adding_refusing_and_changing_on_the_page(browser, service, people, rela
     assert form.locator("[name=since]").input_value() == "2015"
     form.locator("[name=kind]").select_option("colleague")
     form.get_by_role("button", name="Add").click()
-    row = browser.locator(".surroundings li", has_text="Colleague")
+    row = browser.locator(".surroundings li", has=browser.locator("small", has_text="Colleague"))
     expect(row).to_contain_text("Colleague, since 2015")
     row.hover()
     row.locator("summary").click()
-    expect(row.get_by_label("Since")).to_be_focused()
+    expect(row.locator("[name=kind]")).to_be_focused()
     row.get_by_label("Until").fill("Mar 2021")
     row.get_by_role("button", name="Save").click()
     expect(browser.locator(".surroundings .ended")).to_contain_text("Colleague, 2015 to March 2021")

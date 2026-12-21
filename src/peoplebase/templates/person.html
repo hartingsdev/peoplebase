@@ -103,7 +103,10 @@
           <details>
             <summary class="remove" aria-label="{{ t("Change relationship with {name}", name=p.name) }}" title="{{ t("Change") }}">{{ ic("pen") }}</summary>
             <div class="field-box">
-              <form class="entry-form" method="post" action="{{ path }}/relationships/{{ p.id }}" data-fragment>{{ period_fields(p) }}<p class="choice"><a class="secondary" href="{{ path }}#relationships" data-cancel>{{ t("Cancel") }}</a><button class="button">{{ t("Save") }}</button></p></form>
+              <form class="entry-form" method="post" action="{{ path }}/relationships/{{ p.id }}" data-fragment>
+                <input type="hidden" name="who" value="{{ p.uid }}">
+                <label class="full">{{ t("{name} is the", name=p.name) }} <select name="kind">{% for title, kinds in kind_groups %}<optgroup label="{{ title }}">{% for kind, name in kinds %}<option value="{{ kind }}"{% if kind == p.kind %} selected{% endif %}>{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select> {{ t("of {name}", name=short_name) }}</label>
+                {{ label_field(p) }}{{ period_fields(p) }}<p class="choice"><a class="secondary" href="{{ path }}#relationships" data-cancel>{{ t("Cancel") }}</a><button class="button">{{ t("Save") }}</button></p></form>
               <form method="post" action="{{ path }}/relationships/{{ p.id }}/delete" data-fragment><button class="remove-entry">{{ t("Remove relationship") }}</button></form>
             </div>
           </details></li>

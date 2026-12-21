@@ -761,5 +761,8 @@
   "For example doctor or piano teacher": "Zum Beispiel Ärztin oder Klavierlehrer",
   "Connect them, or say that they need no relationship.": "Verbinde sie oder lege fest, dass keine Beziehung nötig ist.",
   "Connect {name}": "{name} verbinden",
-  "{name} needs no relationship": "{name} braucht keine Beziehung"
+  "{name} needs no relationship": "{name} braucht keine Beziehung",
+  "“{text}” is already there.": "„{text}“ gibt es schon.",
+  "This relationship has been changed since. Undo the later change first.": "Diese Beziehung wurde seitdem geändert. Mach zuerst die spätere Änderung rückgängig.",
+  "{name} is the": "{name} ist"
 }

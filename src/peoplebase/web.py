@@ -912,8 +912,14 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         local = back.startswith("/") and not back.startswith("//")
         return redirect(back if local else f"/contacts/{slug(uid)}#relationships")
 
-    def set_period(request, f):
-        service.set_period(request.path_params["number"], f.get("since", ""), f.get("until", ""), ACTOR)
+    def change_relationship(request, f):
+        number, since, until = request.path_params["number"], f.get("since", ""), f.get("until", "")
+        if "kind" in f:
+            uid = uid_from(request.path_params["uid"])
+            label = f.get("custom_label", "") if f["kind"] == rel.OWN_WORDS else None
+            service.set_relationship(f["who"], f["kind"], uid, ACTOR, since, until, label, replaces=number)
+        else:  # only the period
+            service.set_period(number, since, until, ACTOR)
         return redirect(f"/contacts/{request.path_params['uid']}#relationships")
 
     def delete_relationship(request, _):
@@ -1097,7 +1103,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route(contact_url + "/photo", endpoint(set_photo), methods=["POST"]),
         Route(contact_url + "/relationships", endpoint(add_relationship), methods=["POST"]),
         Route(contact_url + "/no-relationship", endpoint(set_alone), methods=["POST"]),
-        Route(contact_url + "/relationships/{number:int}", endpoint(set_period), methods=["POST"]),
+        Route(contact_url + "/relationships/{number:int}", endpoint(change_relationship), methods=["POST"]),
         Route(
             contact_url + "/relationships/{number:int}/delete",
             endpoint(delete_relationship),

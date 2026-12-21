@@ -285,7 +285,7 @@ document.addEventListener("submit", async (e) => {
 document.addEventListener("toggle", (e) => {
   if (e.target.open && e.target.matches?.(".add details, .entry-row details, .surroundings details, .moments > .older")) {
     for (const picker of e.target.querySelectorAll(".people-picker")) showChosen(picker);
-    e.target.querySelector("input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
+    e.target.querySelector("select[name=kind], input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
   }
 }, true);
 
