@@ -291,6 +291,17 @@ MESSENGERS = {
 }
 
 
+# A domain name, maybe with a port and a path, as people type the address of a website
+DOMAIN = re.compile(r"(?:[\w-]+\.)+[^\W\d_]{2,}(?::\d+)?(?:[/?#]\S*)?")
+
+
+def website_url(value: str) -> str | None:
+    """Where a contact method leads in the browser, if it is a website."""
+    if value.startswith(("https://", "http://")):
+        return value
+    return f"https://{value}" if DOMAIN.fullmatch(value) else None
+
+
 def message_link(k: dict) -> str | None:
     """Where to write to someone: the first messenger in the contact, otherwise a text message."""
     for method in k["contact_methods"]:
@@ -421,6 +432,7 @@ TEMPLATES.filters |= {
     "dialable": dialable,
     "message_link": message_link,
     "map_link": map_link,
+    "website_url": website_url,
     "since": since,
     "subtitle": subtitle,
     "capitalized": capitalized,
@@ -657,18 +669,6 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         if request.headers.get("x-fragment") == "person":
             return page("person.html", notice=None, **values)
         return view("people.html", "people", w=selection(request), notice=notice(request), **values)
-
-    def set_field(request, f):
-        """A value changed right on the page. Responds with the new person view."""
-        uid = uid_from(request.path_params["uid"])
-        new = forms.single_value(
-            service.contact(uid), f.get("field", ""), f.get("index", ""), f.get("value", "")
-        )
-        try:
-            service.update(uid, new, f["version"], ACTOR)
-        except (InvalidInput, Conflict) as error:
-            return PlainTextResponse(str(error), 409 if isinstance(error, Conflict) else 400)
-        return page("person.html", notice=None, **person_data(uid))
 
     def set_entry(request, f):
         uid = uid_from(request.path_params["uid"])
@@ -1136,7 +1136,6 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/promises", endpoint(promises)),
         Route("/network", endpoint(network)),
         Route(contact_url, endpoint(contact)),
-        Route(contact_url + "/field", endpoint(set_field), methods=["POST"]),
         Route(contact_url + "/entries", endpoint(set_entry), methods=["POST"]),
         Route(contact_url + "/entries/{number:int}/delete", endpoint(delete_entry), methods=["POST"]),
         Route(contact_url + "/entries/{number:int}/done", endpoint(set_done), methods=["POST"]),

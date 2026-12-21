@@ -1,5 +1,5 @@
-// Turns the pages into an app: open people without changing the page, search while typing, change
-// values in place. Without JavaScript all links and forms keep working.
+// Turns the pages into an app: open people without changing the page, search while typing, add to
+// lists in place. Without JavaScript all links and forms keep working.
 const $ = (selector, in_ = document) => in_.querySelector(selector);
 const isWide = () => innerWidth > 900;
 // All texts come from the server, in the language that is set. Without a connection fetch throws a TypeError.
@@ -166,90 +166,6 @@ document.addEventListener("keydown", (e) => {
   (items[next] ?? (next < 0 ? $("input[type=search]") : items[now]))?.focus();
 });
 
-// --- Changing values in place ---
-
-function edit(button) {
-  const { field, index, type, value } = button.dataset;
-  const long = "long" in button.dataset;
-  const person = button.closest("#person");
-  const input = document.createElement(long ? "textarea" : "input");
-  // type="email" would rewrite addresses with umlauts and refuse unusual ones.
-  if (type === "email") input.inputMode = "email";
-  else if (!long) input.type = type;
-  input.value = value;
-  const before = input.value.trim(); // without line breaks, for example
-  input.className = "input";
-  input.dataset.editing = "";
-  input.setAttribute("aria-label", button.dataset.name);
-  input.autocomplete = "off";
-  button.replaceWith(input);
-  const fitHeight = () => {
-    if (!long) return;
-    input.style.height = "auto";
-    input.style.height = `${input.scrollHeight + 2}px`;
-  };
-  fitHeight();
-  input.focus();
-  let finished = false;
-
-  const back = () => {
-    finished = true;
-    showError();
-    input.replaceWith(button);
-  };
-  const showError = (text) => {
-    input.parentNode?.querySelector(".error")?.remove();
-    if (!text) return;
-    const notice = Object.assign(document.createElement("p"), { className: "error", textContent: text });
-    notice.setAttribute("role", "alert");
-    input.after(notice);
-  };
-  const save = async (keepFocus) => {
-    if (finished) return;
-    if (input.value.trim() === before) {
-      back();
-      if (keepFocus) button.focus();
-      return;
-    }
-    finished = true;
-    input.readOnly = true;
-    const details = new URLSearchParams({ version: person.dataset.version, field, index, value: input.value });
-    try {
-      const response = await fetch(`${person.dataset.path}/field`, { method: "POST", body: details });
-      if (response.redirected) return location.reload();
-      const text = await response.text();
-      if (!response.ok) throw new Error(text);
-      changed = true;
-      const wrapper = document.createElement("div");
-      wrapper.innerHTML = text;
-      const fresh = $("#person", wrapper);
-      person.replaceWith(fresh);
-      refreshAround();
-      if (keepFocus) $(`[data-field="${field}"][data-index="${index}"]`, fresh)?.focus();
-    } catch (error) {
-      finished = false;
-      input.readOnly = false;
-      showError(readable(error));
-    }
-  };
-  input.addEventListener("input", fitHeight);
-  input.addEventListener("blur", () => save(false));
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      back();
-      button.focus();
-    } else if (e.key === "Enter" && (!long || e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      save(true);
-    }
-  });
-}
-document.addEventListener("click", (e) => {
-  const button = e.target.closest("button[data-field]");
-  if (button) edit(button);
-});
 document.addEventListener("change", (e) => {
   if (e.target.matches("[data-autosubmit]") && e.target.files.length) e.target.form.submit();
 });
@@ -466,7 +382,7 @@ let leftAt = null;
 function busy() {
   if (running || document.hidden) return true;
   if (document.activeElement?.matches("input, textarea, select, [contenteditable]")) return true;
-  if ($("[data-editing], dialog:modal, details[open]:not(.day), .people-picker.open")) return true;
+  if ($("dialog:modal, details[open]:not(.day), .people-picker.open")) return true;
   if (getSelection()?.type === "Range") return true;
   return [...document.querySelectorAll("form:not([data-search])")].some((form) =>
     [...form.elements].some((field) =>
