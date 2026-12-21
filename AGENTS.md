@@ -81,6 +81,9 @@ The tests in the browser need `uv run playwright install chromium` once.
 
 - Commit subjects: `feat: …`, `fix: …`, `docs: …`, `test: …`, `ci: …`, `chore: …`. A `!` marks a change that forces whoever runs the app to act.
 - Small changes may go straight to `main`, larger ones go through a pull request. Never rewrite what has been pushed. Push or merge only if the person you work for has said so.
+- Use `gh` for everything on GitHub (issues, pull requests, CI), not the browser. After a push, check the run and fix red CI before you report the work as done.
+- Sign commits with the owner's own SSH key from their agent (`SSH_AUTH_SOCK=$HOME/.ssh/wsl2-ssh-agent.sock`). Never create a key or switch agents; if signing fails, stop and say so.
+- The preview uses the fixed port 8000. Check that it is free before you start it, stop only a preview you started yourself, and restart it after changing code so that you look at the current version.
 - **Never create a release branch or push to one unless the owner has said so for exactly this release.** Every push to `release/x.y` becomes a version at once.
 - A fix goes to `main` first, then `git cherry-pick -x` to the release branch. It must not touch `schema.py` and needs no new required variable.
 - Nobody sets tags by hand. Nothing is deployed from this repository.
