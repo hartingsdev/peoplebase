@@ -71,7 +71,7 @@ The tests in the browser need `uv run playwright install chromium` once.
 **Privacy**
 - Secrets, real contacts, exports and databases never get into the repository, an issue or a log.
 - Never use the live app or its connector for trying something out. Use the preview.
-- In documents and tests the address is `example.org`. Only `docs/deployment-plan.md` names the real one, until it is deleted.
+- In documents and tests the address is `example.org`. The repository is public: no real host names, servers or addresses of an installation.
 
 ## Language and style
 
