@@ -911,3 +911,47 @@ def test_without_any_kind_the_additions_rest_and_one_click_shows_all(browser, ci
         expect(chip(browser, name)).to_have_attribute("aria-pressed", "true")
         expect(chip(browser, name)).to_be_enabled()
     assert drawn(browser) == before
+
+
+# --- Room between families ---
+
+
+def two_families():
+    """Two families of three generations that know each other well, so that they are drawn close."""
+    edges = []
+    for f in ("A", "B"):
+        edges += [(f"{f}Gran", "spouse", f"{f}Grandpa"), (f"{f}Gran", "parent", f"{f}Mum")]
+        edges += [(f"{f}Grandpa", "parent", f"{f}Mum"), (f"{f}Mum", "spouse", f"{f}Dad")]
+        for child in ("Kim", "Lou"):
+            edges += [(f"{f}Mum", "parent", f"{f}{child}"), (f"{f}Dad", "parent", f"{f}{child}")]
+    return [*edges, ("AKim", "friend", "BKim"), ("AMum", "friend", "BMum"), ("ADad", "colleague", "BDad")]
+
+
+def room_between(result):
+    """For every two family trees: how far apart they are sideways and in height."""
+    boxes = []
+    for group in result["groups"]:
+        if rows := group["rows"]:
+            left = group["label"]["x"] - group["label"]["width"] if group["label"] else group["left"]
+            boxes.append((left, group["right"], rows[0]["y"], rows[-1]["y"]))
+    return [(max(b[0] - a[1], a[0] - b[1]), max(b[2] - a[3], a[2] - b[3])) for a, b in combinations(boxes, 2)]
+
+
+@pytest.mark.parametrize("tall", [False, True])
+@pytest.mark.parametrize("owner", [None, "AKim"])
+def test_families_stand_well_apart(arrange, tall, owner):
+    edges = two_families()
+    result = arrange(edges, tall=tall, owner=owner)
+    ((sideways, height),) = room_between(result)
+    assert sideways >= 390 or height >= 310, (sideways, height)
+
+
+def test_families_that_stood_close_before_move_apart(arrange):
+    edges = two_families()
+    position = arrange(edges)["position"]
+    close = {name: [x, y] for name, (x, y) in position.items()}
+    for name in close:
+        if name.startswith("B"):
+            close[name] = [position["A" + name[1:]][0] + 450, position["A" + name[1:]][1] + 78]
+    ((sideways, height),) = room_between(arrange(edges, previous=close))
+    assert sideways >= 390 or height >= 310, (sideways, height)
