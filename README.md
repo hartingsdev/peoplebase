@@ -31,7 +31,9 @@ Peoplebase is a small contact manager you host yourself. It works in the browser
 | 🤝 **How you know each other** | Where and when you met and who introduced you, so that you still know in ten years. |
 | 🕸️ **Who belongs to whom** | Relationships read correctly from both sides, and families appear as family trees in the network. |
 | 🎂 **Birthdays** | A calendar on your devices, also without a year or on 29 February. Anniversaries show up too. |
-| 📅 **Moments** | What you did together: met up, called or wrote, with date, place and everyone who was there. |
+| 📅 **Moments** | What you did together: met up, called or wrote, with date, place and everyone who was there. The last contact with someone is on their page, and the list can be sorted by it. |
+| 🧩 **Facts and interests** | Short lines such as “allergic to cats”, and keywords that lead to everyone who shares them. |
+| ✅ **Promises** | What you said you would do, with an optional date, ticked off with one click. |
 | 📱 **On your devices** | Two-way sync, tried with DAVx5 on Android and with eM Client. |
 | 🤖 **An AI can help** | Ask Claude or another AI who has a birthday soon, or let it enter what you tell it. |
 | ↩️ **Nothing gets lost** | Every change is in the history and can be undone. Duplicates are found and can be merged. |

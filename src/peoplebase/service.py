@@ -84,7 +84,7 @@ class ContactService:
             for uid in entry_types.participants(e) & entries.keys():
                 seen = entry_types.shared(e, uid, cards)
                 entries[uid][e["kind"]].append({**seen, "version": version})
-        result = {}
+        result, today = {}, _today().isoformat()
         for uid, (_, etag, text) in cards.items():
             extra = extras.get(uid, NO_EXTRAS)
             version = hashlib.sha256((etag + to_json(extra)).encode()).hexdigest()[:16]
@@ -94,14 +94,21 @@ class ContactService:
                 "birthday": parsed[uid, etag, language]["birthday"] or extra["born"],
                 "entries": {kind: entry_types.ordered(kind, e) for kind, e in entries[uid].items()},
                 "me": uid == me,
+                # There is no contact with yourself.
+                "last_contact": None
+                if uid == me
+                else entry_types.last_contact(entry_types.ordered("moment", entries[uid]["moment"]), today),
                 "version": version,
                 "_etag": etag,
                 "_text": text,
             }
         return result
 
-    def contacts(self, search: str = "") -> list[dict]:
-        """Contacts by name. Every word of the search has to appear somewhere."""
+    def contacts(self, search: str = "", by: str = "name", interest: str = "") -> list[dict]:
+        """Contacts by name. Every word of the search has to appear somewhere.
+
+        By "last_contact" the longest without contact come first, those without any moment last. Whoever
+        has died is not in this order, and neither are you."""
         matches = []
         for k in self._everyone().values():
             texts = (
@@ -130,9 +137,18 @@ class ContactService:
                 for variant in (number["value"], number["value"].replace("(0)", ""))
             )
             words = searchable(search).split()
-            if all(w in haystack or (w.isdigit() and w in numbers) for w in words):
+            shared = not interest or any(
+                e["title"].casefold() == interest.casefold() for e in k["entries"]["interest"]
+            )
+            if shared and all(w in haystack or (w.isdigit() and w in numbers) for w in words):
                 matches.append(self._public(k))
-        return sorted(matches, key=lambda k: searchable(k["name"]))
+        matches.sort(key=lambda k: searchable(k["name"]))
+        if by == "name":
+            return matches
+        matches = [k for k in matches if not (k["deceased"] or k["me"])]
+        return sorted(
+            matches, key=lambda k: (not k["last_contact"], (k["last_contact"] or {}).get("date", ""))
+        )
 
     def contact(self, uid: str) -> dict:
         everyone = self._everyone()
@@ -231,10 +247,36 @@ class ContactService:
         ]
         return sorted(incomplete, key=lambda k: -k["number"])
 
+    def interests(self) -> list[str]:
+        """All interests in use, the most frequent first, as suggestions while typing."""
+        entries = (k["entries"]["interest"] for k in self._everyone().values())
+        counts = Counter(e["title"] for items in entries for e in items)
+        return sorted(counts, key=lambda name: (-counts[name], searchable(name)))
+
     def place_suggestions(self) -> list[str]:
         """Where moments have been so far, the most frequent places first, then the latest."""
         places = Counter(e["place"] for e in reversed(self.store.entries()) if e["place"])
         return [place for place, _ in places.most_common()]
+
+    def promises(self, today: date | None = None) -> list[dict]:
+        """Everything promised and not ticked off yet, to contacts that exist. Those due first come first,
+        those without a date last."""
+        return self._promises(self._everyone(), today or _today())
+
+    @staticmethod
+    def _promises(everyone: dict, today: date) -> list[dict]:
+        found = [
+            {
+                **{f: e[f] for f in ("id", "title", "date", "text", "version")},
+                "uid": uid,
+                "name": k["name"],
+                "overdue": entry_types.overdue(e, today.isoformat()),
+            }
+            for uid, k in everyone.items()
+            for e in k["entries"]["promise"]
+            if not e["done"]
+        ]
+        return sorted(found, key=lambda p: (entry_types.due_order(p), searchable(p["name"]), p["id"]))
 
     def network(self) -> dict:
         everyone = self._everyone()
@@ -287,7 +329,8 @@ class ContactService:
         return sorted(result, key=lambda g: (g["in_days"], searchable(g["name"])))
 
     def home(self, today: date | None = None) -> dict:
-        """The time around today: what was, what is coming, who hasn't been around, this day in other years."""
+        """The time around today: what was, what is coming, who hasn't been around, this day in other years,
+        and what is still promised."""
         today = today or _today()
         with_me = self._everyone()
         everyone = {uid: k for uid, k in with_me.items() if not k["me"]}
@@ -327,6 +370,7 @@ class ContactService:
             "look_back": look_back,
             "quiet": quiet[:3],
             "coming": self._coming(with_me, today, person),
+            "promises": self._promises(with_me, today),
         }
 
     def _coming(self, everyone: dict, today: date, person) -> list[dict]:
@@ -591,7 +635,18 @@ class ContactService:
                 )
                 owner = stored["uid"] if stored["uid"] in everybody else uid
                 new = entry_types.shared({**new, "people": everybody}, owner, everybody)
+            if kind == "interest":
+                self._spell_interest(new, k)
             self.store.set_entry(new, actor)
+
+    def _spell_interest(self, new: dict, k: dict) -> None:
+        """ "climbing" and "Climbing" are one interest, written the way somebody else already has it."""
+        others = [e for e in self.store.entries() if e["id"] != new.get("id") and e["kind"] == "interest"]
+        new["title"] = next((e["title"] for e in others if entry_types.same(e, new)), new["title"])
+        if any(e["id"] != new.get("id") and entry_types.same(e, new) for e in k["entries"]["interest"]):
+            raise InvalidInput(
+                t("{name} already has the interest “{interest}”.", name=k["name"], interest=new["title"])
+            )
 
     def add_moment(self, people: list[str], details: dict, actor: str) -> None:
         """A moment that isn't added from one person's page."""
@@ -603,6 +658,15 @@ class ContactService:
         if not any(e["id"] == number and uid in entry_types.participants(e) for e in self.store.entries()):
             raise NotFound(t("That entry doesn’t exist."))
         self.store.remove_entry(number, actor)
+
+    def set_done(self, uid: str, number: int, done: bool, actor: str) -> None:
+        """Ticks a promise off, or takes the tick away."""
+        with self.dav.lock:
+            e = next((e for e in self._existing(uid)["entries"]["promise"] if e["id"] == number), None)
+            if e is None:
+                raise NotFound(t("That entry doesn’t exist."))
+            details = {f: e[f] for f in entry_types.KINDS["promise"].fields}
+            self.set_entry(uid, "promise", {**details, "done": done}, actor, number)
 
     def delete(self, uid: str, actor: str) -> None:
         """Extras and relationships stay, hidden, so that restoring brings back everything."""
@@ -1020,7 +1084,11 @@ class ContactService:
         everyone = self._everyone()
         contacts = sorted(everyone.values(), key=lambda k: searchable(k["name"]))
         data = {
-            "contacts": [{f: w for f, w in self._public(k).items() if f != "version"} for k in contacts],
+            # Without what is only calculated from the rest.
+            "contacts": [
+                {f: w for f, w in self._public(k).items() if f not in ("version", "last_contact")}
+                for k in contacts
+            ],
             "relationships": [
                 {"person": b["a"], "is": b["kind"], "of": b["b"], "since": b["since"], "until": b["until"]}
                 for b in self._connected(everyone)

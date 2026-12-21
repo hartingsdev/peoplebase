@@ -77,6 +77,16 @@ def test_addresses_of_somebody_else_lead_nowhere(me, ben, service, store):
     assert "Anna" not in ben.get("/history").text and "Anna" not in ben.get("/about").text
 
 
+def test_promises_of_somebody_else_stay_theirs(me, ben, service):
+    add(me, "Anna")
+    uid = service.contacts()[0]["uid"]
+    service.set_entry(uid, "promise", {"title": "Send the photos"}, "Test")
+    number = service.promises()[0]["id"]
+    assert "Send the photos" not in ben.get("/promises").text + ben.get("/").text
+    assert ben.post(f"/contacts/{uid}/entries/{number}/done", data={"done": "yes"}).status_code == 404
+    assert service.promises()
+
+
 def test_the_session_of_one_account_does_not_open_another(me, ben, accounts):
     secret = accounts.known("ben").store.start_session("ben", timedelta(days=1))
     assert accounts.known("the-owner").store.session_subject(secret) is None
