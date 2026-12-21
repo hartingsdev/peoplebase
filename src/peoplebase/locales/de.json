@@ -730,5 +730,13 @@
   "{n} package": "{n} Paket",
   "{n} packages": "{n} Pakete",
   "{n} more": "{n} weitere zeigen",
-  "Show fewer": "Weniger zeigen"
+  "Show fewer": "Weniger zeigen",
+  "Last contact in {year}, {what}": "Letzter Kontakt {year}, {what}",
+  "Last contact in {month}, {what}": "Letzter Kontakt im {month}, {what}",
+  "Last contact today, {what}": "Letzter Kontakt heute, {what}",
+  "Last contact yesterday, {what}": "Letzter Kontakt gestern, {what}",
+  "Last contact {n} days ago, {what}": "Letzter Kontakt vor {n} Tagen, {what}",
+  "By name": "Nach Name",
+  "Longest without contact": "Am längsten ohne Kontakt",
+  "Order": "Reihenfolge"
 }

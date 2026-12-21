@@ -173,9 +173,14 @@ def create_mcp_server(
         return get_access_token().client_id
 
     @tool()
-    def search_contacts(search: str = "") -> list[dict[str, Any]]:
-        """Finds contacts by name, number, email, address, company, note or how they met. Empty returns all."""
-        return service().contacts(search)
+    def search_contacts(
+        search: str = "", sort: Literal["name", "last_contact"] = "name"
+    ) -> list[dict[str, Any]]:
+        """Finds contacts by name, number, email, address, company, note or how they met. Empty returns all.
+        `last_contact` is the latest moment with someone that isn't in the future: date, type and title.
+        Sorted by it, the longest without contact come first and those without any moment last. People who
+        have died and the owner are not in that order."""
+        return service().contacts(search, by=sort)
 
     @tool()
     def get_contact(uid: str) -> dict[str, Any]:

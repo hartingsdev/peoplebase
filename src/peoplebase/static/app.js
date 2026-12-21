@@ -118,6 +118,7 @@ for (const form of document.querySelectorAll("form[data-search]")) {
     const url = `${form.action}?${new URLSearchParams(new FormData(form))}`;
     const fresh = new DOMParser().parseFromString(await fetchPage(url), "text/html");
     if (thisRun !== latestRun) return;
+    $(".order", form.parentElement)?.replaceWith($(".order", fresh)); // its links keep what is searched for
     target.replaceChildren(...$("#results", fresh).childNodes);
     if (isPopup) target.hidden = false;
   };

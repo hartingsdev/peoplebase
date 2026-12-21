@@ -254,6 +254,23 @@ def weekday_of(iso: str) -> str:
     return t(WEEKDAYS[date.fromisoformat(iso).weekday()])
 
 
+def last_contact_line(last: dict, today: date | None = None) -> str:
+    """ "Last contact 12 days ago, board game night", only as precise as the date is."""
+    today = today or datetime.now(TIMEZONE).date()
+    what = last["title"] or t(ENTRY_KINDS["moment"].choices.get(last["type"], last["type"]))
+    when = last["date"]
+    if len(when) == 4:
+        return t("Last contact in {year}, {what}", year=when, what=what)
+    if len(when) == 7:
+        return t("Last contact in {month}, {what}", month=format_date(when), what=what)
+    days = (today - date.fromisoformat(when)).days
+    if days == 0:
+        return t("Last contact today, {what}", what=what)
+    if days == 1:
+        return t("Last contact yesterday, {what}", what=what)
+    return t("Last contact {n} days ago, {what}", n=days, what=what)
+
+
 def dialable(number: str) -> str:
     """A phone number for links: `+49 (0) 171 23-45` becomes `+491712345`."""
     digits = re.sub(r"[^\d+*#]", "", number.replace("(0)", ""))
@@ -397,6 +414,7 @@ TEMPLATES.filters |= {
     "plus_days": lambda day, days: day + timedelta(days=days),
     "local_day": local_day,
     "summary": summary,
+    "last_contact_line": last_contact_line,
     "recent_day": recent_day,
     "period": lambda b: rel.period(b["since"], b["until"]),
     "dialable": dialable,
@@ -472,6 +490,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         """Who is in the list: by search, circle or one of the fixed views."""
         q = request.query_params
         search, circle, view = q.get("search", "").strip(), q.get("circle", ""), q.get("view", "")
+        sort = "last_contact" if q.get("sort") == "last_contact" else ""
         if view == "to-complete":
             title, contacts = t("To complete"), service.contacts_to_complete()
         elif view == "birthdays":
@@ -480,18 +499,24 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             open_ones = {c["uid"] for c in service.open_conflicts()}
             title, contacts = t("Conflicts"), [k for k in service.contacts() if k["uid"] in open_ones]
         else:
-            view, title, contacts = "", circle or t("Everyone"), service.contacts(search)
+            view, title = "", circle or t("Everyone")
+            contacts = service.contacts(search, by=sort or "name")
+        if view:  # the fixed views have an order of their own
+            sort = ""
         if circle:
             contacts = [k for k in contacts if circle in k["circles"]]
         if search and view:
             found = {k["uid"] for k in service.contacts(search)}
             contacts = [k for k in contacts if k["uid"] in found]
-        groups = [("", contacts)] if view else by_letter([k for k in contacts if not k["me"]])
-        if not view and (me := [k for k in contacts if k["me"]]):
+        groups = [("", contacts)] if view or sort else by_letter([k for k in contacts if not k["me"]])
+        if not (view or sort) and (me := [k for k in contacts if k["me"]]):
             groups.insert(0, (t("You"), me))
-        query_string = urlencode(
-            [(n, w) for n, w in (("view", view), ("circle", circle), ("search", search)) if w]
-        )
+
+        def address(**values) -> str:
+            query = urlencode([(n, w) for n, w in values.items() if w])
+            return f"?{query}" if query else ""
+
+        query_string = address(view=view, circle=circle, search=search, sort=sort)
         return {
             "search": search,
             "circle": circle,
@@ -500,8 +525,15 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "groups": groups,
             "count": len(contacts),
             "duplicates": 0 if circle or search or view == "birthdays" else len(service.duplicates()),
-            "add_me": not (view or circle or search or any(k["me"] for k in contacts)),
-            "query_string": f"?{query_string}" if query_string else "",
+            "sort": sort,
+            "orders": []
+            if view
+            else [
+                (name, "/people" + address(circle=circle, search=search, sort=order), order == sort)
+                for name, order in ((t("By name"), ""), (t("Longest without contact"), "last_contact"))
+            ],
+            "add_me": not (view or circle or search or sort or any(k["me"] for k in contacts)),
+            "query_string": query_string,
         }
 
     def with_contact(birthdays: list[dict]) -> list[dict]:

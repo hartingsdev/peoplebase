@@ -109,6 +109,15 @@ def ordered(kind: str, items: list[dict]) -> list[dict]:
     return sorted(items, key=lambda e: e["done"])
 
 
+def last_contact(moments: list[dict], today: str) -> dict | None:
+    """The latest of the moments, newest first, that isn't in the future. A month or year counts as soon as
+    it has begun."""
+    for m in moments:
+        if m["date"] <= today[: len(m["date"])]:
+            return {"date": m["date"], "type": m["value"], "title": m["title"]}
+    return None
+
+
 def participants(e: dict) -> set[str]:
     """Everyone an entry belongs to. Only moments can have more than one."""
     return {e["uid"], *e.get("people", ())}

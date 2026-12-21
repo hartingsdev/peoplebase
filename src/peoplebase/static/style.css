@@ -138,6 +138,10 @@ main { min-width: 0; overflow: auto; }
 .results .skip .round { width: 34px; height: 34px; background: none; color: var(--text-2); } .results .skip .round:hover { background: var(--line); color: var(--text); }
 .add-me { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-radius: 10px; color: var(--accent); font-weight: 570; text-decoration: none; }
 .add-me:hover { background: var(--accent-fill); }
+.order { display: flex; flex-wrap: wrap; gap: 4px; margin-top: -4px; }
+.order a { padding: 3px 10px; border-radius: 20px; color: var(--text-2); font-size: 12.5px; font-weight: 550; text-decoration: none; }
+.order a:hover { background: var(--hover); }
+.order a[aria-current] { background: var(--fill); color: var(--text); }
 .you { display: inline-block; padding: 2px 9px; border-radius: 12px; background: var(--accent-fill); color: var(--accent); font-size: 12px; font-weight: 620; letter-spacing: 0; vertical-align: middle; }
 .detail { overflow: auto; padding: 0 40px 60px; container-type: inline-size; }
 

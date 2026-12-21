@@ -78,7 +78,7 @@ class ContactService:
             for uid in entry_types.participants(e) & entries.keys():
                 seen = entry_types.shared(e, uid, cards)
                 entries[uid][e["kind"]].append({**seen, "version": version})
-        result = {}
+        result, today = {}, _today().isoformat()
         for uid, (_, etag, text) in cards.items():
             extra = extras.get(uid, NO_EXTRAS)
             version = hashlib.sha256((etag + to_json(extra)).encode()).hexdigest()[:16]
@@ -88,14 +88,21 @@ class ContactService:
                 "birthday": parsed[uid, etag, language]["birthday"] or extra["born"],
                 "entries": {kind: entry_types.ordered(kind, e) for kind, e in entries[uid].items()},
                 "me": uid == me,
+                # There is no contact with yourself.
+                "last_contact": None
+                if uid == me
+                else entry_types.last_contact(entry_types.ordered("moment", entries[uid]["moment"]), today),
                 "version": version,
                 "_etag": etag,
                 "_text": text,
             }
         return result
 
-    def contacts(self, search: str = "") -> list[dict]:
-        """Contacts by name. Every word of the search has to appear somewhere."""
+    def contacts(self, search: str = "", by: str = "name") -> list[dict]:
+        """Contacts by name. Every word of the search has to appear somewhere.
+
+        By "last_contact" the longest without contact come first, those without any moment last. Whoever
+        has died is not in this order, and neither are you."""
         matches = []
         for k in self._everyone().values():
             texts = (
@@ -126,7 +133,13 @@ class ContactService:
             words = searchable(search).split()
             if all(w in haystack or (w.isdigit() and w in numbers) for w in words):
                 matches.append(self._public(k))
-        return sorted(matches, key=lambda k: searchable(k["name"]))
+        matches.sort(key=lambda k: searchable(k["name"]))
+        if by == "name":
+            return matches
+        matches = [k for k in matches if not (k["deceased"] or k["me"])]
+        return sorted(
+            matches, key=lambda k: (not k["last_contact"], (k["last_contact"] or {}).get("date", ""))
+        )
 
     def contact(self, uid: str) -> dict:
         everyone = self._everyone()
@@ -1003,7 +1016,11 @@ class ContactService:
         everyone = self._everyone()
         contacts = sorted(everyone.values(), key=lambda k: searchable(k["name"]))
         data = {
-            "contacts": [{f: w for f, w in self._public(k).items() if f != "version"} for k in contacts],
+            # Without what is only calculated from the rest.
+            "contacts": [
+                {f: w for f, w in self._public(k).items() if f not in ("version", "last_contact")}
+                for k in contacts
+            ],
             "relationships": [
                 {"person": b["a"], "is": b["kind"], "of": b["b"], "since": b["since"], "until": b["until"]}
                 for b in self._connected(everyone)
