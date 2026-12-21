@@ -112,6 +112,7 @@ def visit(http, uid: dict[str, str]) -> dict[str, object]:
         "people": "/people",
         "person": z,
         "network": "/network",
+        "calendar": "/calendar",
         "new": "/new",
         "new_me": "/new?me=yes",
         "selected": f"/network?person={uid['zora']}",
@@ -293,5 +294,5 @@ def twins(http, v, uid: dict[str, str]) -> dict[str, object]:
 def empty_pages(http) -> dict[str, object]:
     """What there is to see before the first contact."""
     paths = ("/", "/people", "/network", "/history", "/settings", "/people?view=to-complete")
-    paths += ("/people?view=birthdays", "/new")
+    paths += ("/people?view=birthdays", "/new", "/calendar")
     return {f"empty {p}": http.get(p) for p in paths}

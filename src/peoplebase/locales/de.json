@@ -814,5 +814,14 @@
   "Zoom": "Zoom",
   "Move the picture with the mouse or your finger, zoom with the slider.": "Bild mit Maus oder Finger verschieben, mit dem Regler zoomen.",
   "Choose another": "Anderes wählen",
-  "Save photo": "Foto speichern"
+  "Save photo": "Foto speichern",
+  "Calendar": "Kalender",
+  "Previous month": "Voriger Monat",
+  "Next month": "Nächster Monat",
+  "Show the deceased": "Verstorbene anzeigen",
+  "Hide the deceased": "Verstorbene ausblenden",
+  "No birthdays this month.": "In diesem Monat hat niemand Geburtstag.",
+  "Previous year": "Voriges Jahr",
+  "Next year": "Nächstes Jahr",
+  "Show": "Anzeigen"
 }

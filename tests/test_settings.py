@@ -203,7 +203,7 @@ def test_every_label_fits_into_the_small_menu(browser, service, width):  # noqa:
     browser.set_viewport_size({"width": width, "height": 800})
     browser.goto("/settings")
     items = browser.locator(".sidebar .nav-item:visible")
-    assert items.count() == 5
+    assert items.count() == 6
     cut = items.locator("span").evaluate_all(
         "es => es.filter(e => e.scrollWidth > e.clientWidth).map(e => e.innerText)"
     )
