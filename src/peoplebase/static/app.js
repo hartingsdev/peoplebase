@@ -6,6 +6,16 @@ const isWide = () => innerWidth > 900;
 const readable = (error) =>
   error instanceof TypeError ? document.body.dataset.noConnection : error.message;
 
+// Requests still running, so that coming back to the page doesn't replace what they are about to show.
+let running = 0;
+{
+  const plainFetch = window.fetch;
+  window.fetch = (...details) => {
+    running++;
+    return plainFetch(...details).finally(() => running--);
+  };
+}
+
 async function fetchPage(url, headers = {}) {
   const response = await fetch(url, { headers });
   if (response.redirected || !response.ok) {
@@ -168,6 +178,7 @@ function edit(button) {
   input.value = value;
   const before = input.value.trim(); // without line breaks, for example
   input.className = "input";
+  input.dataset.editing = "";
   input.setAttribute("aria-label", button.dataset.name);
   input.autocomplete = "off";
   button.replaceWith(input);
@@ -424,3 +435,82 @@ for (const [type, on] of [["mouseover", true], ["mouseout", false], ["focusin", 
     for (const part of document.querySelectorAll(".lit")) part.classList.remove("lit");
     if (key && on) for (const part of document.querySelectorAll(`[data-key="${CSS.escape(key)}"]`)) part.classList.add("lit");
   });
+
+// --- Coming back: what changed on a phone meanwhile appears, without disturbing anything ---
+
+// Pages for reading mark the parts that may be replaced with data-refresh. Others are never fetched again:
+// a form being filled in, or a password that is shown only once.
+const AWAY = 30_000;
+let leftAt = null;
+
+/** Whether the person is in the middle of something that a fresh page would take away. */
+function busy() {
+  if (running || document.hidden) return true;
+  if (document.activeElement?.matches("input, textarea, select, [contenteditable]")) return true;
+  if ($("[data-editing], dialog:modal, details[open]:not(.day), .people-picker.open")) return true;
+  if (getSelection()?.type === "Range") return true;
+  return [...document.querySelectorAll("form:not([data-search])")].some((form) =>
+    [...form.elements].some((field) =>
+      field.type === "checkbox" || field.type === "radio" ? field.checked !== field.defaultChecked
+        : field.tagName === "SELECT" ? changedChoice(field)
+        : "defaultValue" in field && field.type !== "hidden" && field.type !== "file" ? field.value !== field.defaultValue
+        : field.type === "file" && field.files.length > 0));
+}
+
+/** Without a preselected option a list shows its first one. */
+function changedChoice(select) {
+  const chosen = [...select.options].map((option) => option.defaultSelected);
+  if (!select.multiple && !chosen.includes(true) && chosen.length) chosen[0] = true;
+  return [...select.options].some((option, i) => option.selected !== chosen[i]);
+}
+
+async function refresh() {
+  const url = new URL(location.href);
+  // The search typed into the list counts, not the one the page was loaded with.
+  const search = $("form[data-search]:not([data-popup]) [name=search]");
+  if (search) search.value.trim() ? url.searchParams.set("search", search.value) : url.searchParams.delete("search");
+  const before = location.href;
+  const text = await fetchPage(url);
+  if (busy() || location.href !== before) return; // something started meanwhile, that wins
+  const fresh = new DOMParser().parseFromString(text, "text/html");
+  const parts = [...document.querySelectorAll("[data-refresh]")];
+  if (parts.some((part) => !$(`[data-refresh="${part.dataset.refresh}"]`, fresh))) return location.reload();
+
+  const scrolled = [document.scrollingElement, $("main"), ...parts].map((e) => [e, e.scrollTop]);
+  const focused = document.activeElement?.closest("[data-refresh]") && document.activeElement.getAttribute("href");
+  for (const part of parts) part.replaceChildren(...$(`[data-refresh="${part.dataset.refresh}"]`, fresh).childNodes);
+  refreshMenu(fresh);
+  for (const [element, top] of scrolled) element.scrollTop = top;
+  if (focused) $(`[data-refresh] [href="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  const person = $("#person:not(#sheet *)");
+  if (person) document.title = `${person.ariaLabel} · Peoplebase`;
+}
+
+/** The numbers and circles in the menu. The button that folds the circles stays, it remembers its state. */
+function refreshMenu(fresh) {
+  for (const group of document.querySelectorAll(".sidebar :is(.primary-nav, .more-nav, .bottom)")) {
+    const now = $(`.sidebar .${group.classList[0]}`, fresh);
+    if (!now) continue;
+    const toggle = $("#circles-toggle", group);
+    if (toggle) $("#circles-toggle", now)?.replaceWith(toggle);
+    group.replaceChildren(...now.childNodes);
+  }
+  const folded = document.documentElement.dataset.menu === "folded";
+  for (const item of document.querySelectorAll(".sidebar .nav-item")) item.title = folded ? $("span", item).textContent : "";
+  rememberPerson($("#person:not(#sheet *)")?.dataset.path.split("/").pop() ?? (() => {
+    try { return sessionStorage.getItem("person"); } catch { return null; }
+  })());
+}
+
+if ($("[data-refresh]")) {
+  const leave = () => (leftAt ??= Date.now());
+  const comeBack = () => {
+    if (document.hidden || leftAt === null) return;
+    const away = Date.now() - leftAt;
+    leftAt = null;
+    if (away >= AWAY && !busy()) refresh();
+  };
+  addEventListener("blur", leave);
+  addEventListener("focus", comeBack);
+  document.addEventListener("visibilitychange", () => (document.hidden ? leave() : comeBack()));
+}

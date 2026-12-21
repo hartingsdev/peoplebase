@@ -12,7 +12,7 @@
       <button class="visually-hidden">{{ t("Search") }}</button>
     </form>
   </div>
-  <div class="results" id="results">
+  <div class="results" id="results" data-refresh="list">
     <p class="visually-hidden" role="status">{{ t("{n} found", n=w.count) }}</p>
     {% if w.add_me %}<a class="add-me" href="/settings#you">{{ ic("plus") }}{{ t("Add yourself") }}</a>{% endif %}
     {% if w.duplicates %}<a class="add-me" href="/duplicates">{{ ic("people") }}{{ plural(w.duplicates, "{n} possible duplicate", "{n} possible duplicates") }}</a>{% endif %}
@@ -40,7 +40,7 @@
     {% endif %}
   </div>
 </section>
-<div class="detail" id="detail">
+<div class="detail" id="detail" data-refresh="person">
   {% if k %}{% include "person.html" %}{% else %}
   {{ success(notice) }}
   <div class="empty-state centered">{{ ic("people") }}<p>{{ t("Choose a person on the left.") }}</p></div>{% endif %}

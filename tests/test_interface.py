@@ -231,3 +231,125 @@ def test_only_the_list_scrolls_not_the_whole_page(browser, service):
         service.create({"first_name": f"Zed{n:02}", "deceased": n == 39}, "Test")
     browser.goto("/people")
     assert browser.evaluate("document.documentElement.scrollHeight <= innerHeight")
+
+
+def come_back(page, after_seconds=60):
+    """Leaves the window and comes back later, as somebody does who used their phone meanwhile."""
+    page.evaluate(
+        """seconds => {
+            dispatchEvent(new Event("blur"));
+            const now = Date.now;
+            Date.now = () => now() + seconds * 1000;
+            dispatchEvent(new Event("focus"));
+        }""",
+        after_seconds,
+    )
+
+
+def test_coming_back_shows_what_changed_elsewhere(browser, service, anna):
+    browser.goto(f"/contacts/{anna}")
+    browser.evaluate("window.samePage = true")
+    service.update(anna, {"phones": [{"value": "+49 999", "label": "Mobile"}]}, None, "Phone")
+    service.create({"first_name": "Carla"}, "Phone")
+    come_back(browser, after_seconds=5)  # only a moment away: nothing is fetched
+    browser.wait_for_timeout(300)
+    expect(browser.locator("[data-field=phones]").first).to_have_text("+49 111")
+
+    come_back(browser)
+    expect(browser.locator("[data-field=phones]").first).to_have_text("+49 999")
+    expect(browser.locator(".list-item", has_text="Carla")).to_have_count(1)
+    expect(browser.locator(".list-item[aria-current] strong")).to_have_text("Anna")
+    assert browser.evaluate("window.samePage")
+    # The pane knows the new version, so changing a value right after doesn't conflict.
+    browser.locator("[data-field=how_met]").click()
+    browser.keyboard.type(" and sports")
+    browser.locator("#person h1").click()  # leaving the field saves
+    expect(browser.locator("[data-field=how_met]")).to_have_text("Choir and sports")
+
+
+def test_coming_back_keeps_search_and_scroll(browser, service):
+    for n in range(40):
+        service.create({"first_name": f"Person {n:02}"}, "Test")
+    service.create({"first_name": "Other"}, "Test")
+    browser.goto("/people")
+    browser.locator("input[type=search]").fill("person")
+    expect(browser.locator("#results .list-item")).to_have_count(40)
+    browser.locator(".list-header h1").click()
+    browser.locator("#results").evaluate("e => e.scrollTop = 500")
+    service.create({"first_name": "Person new"}, "Phone")
+    come_back(browser)
+    expect(browser.locator("#results .list-item")).to_have_count(41)
+    assert browser.locator("input[type=search]").input_value() == "person"
+    assert browser.locator("#results").evaluate("e => e.scrollTop") == 500
+
+
+def test_coming_back_leaves_unfinished_work_alone(browser, service, anna):
+    browser.goto(f"/contacts/{anna}")
+
+    def changed_elsewhere_meanwhile(number):
+        service.update(anna, {"phones": [{"value": number, "label": "Mobile"}]}, None, "Phone")
+        come_back(browser)
+        browser.wait_for_timeout(400)
+        expect(browser.locator("[data-field=phones]").first).to_have_text("+49 111")
+
+    # A value being changed in place
+    browser.locator("[data-field=how_met]").click()
+    browser.keyboard.type(" XX")
+    changed_elsewhere_meanwhile("+49 201")
+    expect(browser.locator("#person [data-editing]")).to_have_value("Choir XX")
+    browser.keyboard.press("Escape")
+
+    # An open menu
+    browser.locator("#person .menu > summary").click()
+    changed_elsewhere_meanwhile("+49 202")
+    browser.locator("#person .menu > summary").click()
+
+    # Selected text
+    browser.locator("#person h1").dblclick()
+    changed_elsewhere_meanwhile("+49 203")
+    browser.locator("#person h1").click()
+
+    # Something typed into a form that was folded away again
+    event = browser.locator(".add details", has=browser.locator("summary", has_text="Event"))
+    event.locator("summary").click()
+    event.locator("[name=title]").fill("Move to Cologne")
+    event.locator("summary").click()
+    browser.locator("#person h1").click()
+    changed_elsewhere_meanwhile("+49 204")
+    expect(event.locator("[name=title]")).to_have_value("Move to Cologne")
+
+
+def test_coming_back_to_somebody_deleted_elsewhere(browser, service, anna):
+    browser.allowed_errors = ("404",)
+    browser.goto(f"/contacts/{anna}")
+    service.delete(anna, "Phone")
+    come_back(browser)
+    expect(browser.locator("#person")).to_have_count(0)
+    expect(browser.locator("body.message-page")).to_have_count(1)
+
+
+def test_only_pages_for_reading_are_fetched_again(browser, service, anna):
+    requests = []
+    browser.on("request", lambda r: requests.append(r.url))
+    for path in (f"/contacts/{anna}/edit", "/new", "/settings", "/network"):
+        browser.goto(path)
+        requests.clear()
+        come_back(browser)
+        browser.wait_for_timeout(300)
+        assert requests == [], path
+
+
+def test_coming_back_to_the_start_page_and_the_history(browser, service, anna):
+    browser.goto("/")
+    service.create({"first_name": "Lena"}, "Phone")
+    come_back(browser)
+    expect(browser.locator(".question", has_text="Lena")).to_have_count(1)
+    expect(browser.locator('.nav-item[data-tab="people"] b')).to_have_text("2")
+    browser.keyboard.press("/")  # searching still works
+    browser.keyboard.type("lena")
+    expect(browser.locator("#results a", has_text="Lena")).to_have_count(1)
+
+    browser.goto("/history")
+    service.create({"first_name": "Mia"}, "Phone")
+    come_back(browser)
+    expect(browser.locator(".day").first).to_contain_text("Mia")

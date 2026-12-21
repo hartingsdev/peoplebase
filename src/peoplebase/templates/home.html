@@ -34,7 +34,7 @@
 {% block content %}
 <div class="page">
   {{ success(notice) }}
-  {% if conflicts %}<p class="conflict-alert">{{ ic("warn") }}<span>{{ t("Some changes from your devices need your decision.") }}</span> <a href="/people?view=conflicts">{{ t("Show conflicts") }}</a></p>{% endif %}
+  <div class="part" data-refresh="alerts">{% if conflicts %}<p class="conflict-alert">{{ ic("warn") }}<span>{{ t("Some changes from your devices need your decision.") }}</span> <a href="/people?view=conflicts">{{ t("Show conflicts") }}</a></p>{% endif %}</div>
   <header class="top">
     <h1>{{ weekday }}, {{ today|day_and_month }}</h1>
     {% if everyone %}
@@ -52,6 +52,7 @@
     {% endif %}
   </header>
 
+  <div class="part" data-refresh="home">
   {% if not everyone %}
   <div class="empty-state card"><p>{{ t("The people you know will appear here.") }}</p><a class="button" href="/new">{{ t("Add your first contact") }}</a><a href="/settings">{{ t("Connect your phone or computer") }}</a></div>
   {% else %}
@@ -109,6 +110,7 @@
   </div>
   {% endif %}
   {% endif %}
+  </div>
 </div>
 {% endblock %}
 {% block page_end %}

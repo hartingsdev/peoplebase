@@ -296,6 +296,7 @@ section:not(.wide) > .entries > .entry-row:first-child { border-top: 0; padding-
 body.network-page { background: #0c0f15; }
 body:is(.home, .standalone, .message-page), .home main, .standalone main { background: var(--warm); }
 .page { width: min(1120px, 100% - 64px); margin: 0 auto; padding: 52px 0 80px; }
+.part { display: contents; } /* only a place the page can be refreshed at */
 .home .page { container-type: inline-size; }
 .top { position: relative; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .top h1 { margin-right: auto; font-size: 29px; line-height: 1.15; font-weight: 660; letter-spacing: -.03em; }
