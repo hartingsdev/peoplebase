@@ -201,13 +201,13 @@ def test_connecting_from_the_network(browser, service, people):  # noqa: F811
 
 
 def test_labels_and_alone_get_columns(tmp_path):
-    """Step 8. A database of step 7 keeps its data and can use both afterwards."""
+    """Step 9. A database of step 8 keeps its data and can use both afterwards."""
     file = tmp_path / "peoplebase.sqlite"
     with closing(sqlite3.connect(file, isolation_level=None)) as db:
         db.row_factory = sqlite3.Row
-        for step in schema.STEPS[:7]:
+        for step in schema.STEPS[:8]:
             step(db)
-        db.execute("PRAGMA user_version = 7")
+        db.execute("PRAGMA user_version = 8")
         db.execute("INSERT INTO extras (uid, how_met) VALUES ('a', 'Choir')")
         db.execute("INSERT INTO relationship (a, kind, b) VALUES ('a', 'friend', 'b')")
     store = Store(tmp_path)

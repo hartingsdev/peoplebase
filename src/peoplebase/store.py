@@ -50,6 +50,7 @@ NO_EXTRAS = {
     "gender": "",
     "deceased": False,
     "death_date": "",
+    "death_yearly": False,
     "skipped": False,
     "no_relationship": False,
 }
@@ -59,6 +60,10 @@ def _compact(relationship) -> dict:
     """Without an empty `custom_label`: the history from before there were labels has none, and undoing
     compares it with what is stored."""
     return {f: w for f, w in dict(relationship).items() if f != "custom_label" or w}
+
+
+# Entries in the history from before these fields existed don't have them.
+ADDED_LATER = {"people": [], "place": "", "yearly": False}
 
 
 def to_json(value) -> str:
@@ -78,6 +83,11 @@ class Change:
 MAP_CHOICES = ("ask", "openstreetmap", "google", "apple")  # where the map button of a contact leads
 
 
+# How many days before a date the calendar on the devices can announce it, 0 is the day itself.
+REMINDER_CHOICES = (14, 7, 3, 1, 0)
+DEFAULT_REMINDERS = (7, 0)
+
+
 class Store:
     def __init__(self, folder: Path):
         folder.mkdir(parents=True, exist_ok=True)
@@ -87,6 +97,7 @@ class Store:
         self.name = self._setting("name")  # what the identity provider calls the owner
         self.username = self._setting("username") or "me"  # for setting up devices, they ask for one
         self.map_service = self._setting("map_service") or "ask"
+        self.reminders = self._reminders()
         i18n.select_language(self.language)
 
     @contextmanager
@@ -126,6 +137,16 @@ class Store:
     def set_map_service(self, name: str) -> None:
         self._set("map_service", name)
         self.map_service = name
+
+    def _reminders(self) -> tuple[int, ...]:
+        stored = self._setting("reminders")
+        if not stored:  # never chosen, which is something else than none
+            return DEFAULT_REMINDERS
+        return tuple(json.loads(stored))
+
+    def set_reminders(self, days: tuple[int, ...]) -> None:
+        self._set("reminders", to_json(days))
+        self.reminders = days
 
     def me(self) -> str:
         """The UID of the contact that is the owner, or nothing."""
@@ -250,11 +271,12 @@ class Store:
 
     @staticmethod
     def _entry(row) -> dict:
-        return {**dict(row), "done": bool(row["done"]), "people": json.loads(row["people"])}
+        flags = {f: bool(row[f]) for f in ("done", "yearly")}
+        return {**dict(row), **flags, "people": json.loads(row["people"])}
 
     def set_entry(self, new: dict, actor: str) -> None:
         """Adds or replaces. Without an `id` a new entry is created."""
-        new = {"people": [], "place": "", **new}  # older entries in the history don't have them
+        new = {**ADDED_LATER, **new}
         with self.db() as db:
             old = db.execute("SELECT * FROM entry WHERE id = ?", (new.get("id"),)).fetchone()
             old = old and self._entry(old)
@@ -267,9 +289,9 @@ class Store:
     @staticmethod
     def _put_entry(db, new: dict) -> int:
         return db.execute(
-            "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, people, place)"
-            " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :people, :place)",
-            {"id": None, **new, "people": to_json(new["people"])},
+            "INSERT OR REPLACE INTO entry (id, uid, kind, title, date, value, text, done, yearly, people, place)"
+            " VALUES (:id, :uid, :kind, :title, :date, :value, :text, :done, :yearly, :people, :place)",
+            {"id": None, **ADDED_LATER, **new, "people": to_json(new.get("people", []))},
         ).lastrowid
 
     def remove_entry(self, number: int, actor: str) -> None:
@@ -412,7 +434,10 @@ class Store:
         else:
             row = db.execute("SELECT value FROM setting WHERE name = 'me'").fetchone()
             stored = row["value"] if row else ""
-        return stored == (None if expected is None else json.loads(expected))
+        if expected is None:
+            return stored is None
+        expected = json.loads(expected)
+        return stored == ({**ADDED_LATER, **expected} if c.kind == "entry" else expected)
 
     def action(self, number: int) -> tuple[dict, list[Change]]:
         """What an action is, and its changes in the order they were made."""

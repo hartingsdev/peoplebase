@@ -44,6 +44,33 @@ def _month(given: str | None) -> int | None:
     return candidates.pop()
 
 
+# Day and month without a year, for what comes round every year.
+_DAY_PATTERNS = (
+    r"--(?P<m>\d\d)-(?P<d>\d\d)",
+    r"(?P<d>\d{1,2})[./]\s*(?P<m>\d{1,2})\.?",
+    r"(?P<d>\d{1,2})(?:\.|st|nd|rd|th)?\s*(?P<m>[^\W\d_]+)\.?",
+    r"(?P<m>[^\W\d_]+)\.?\s+(?P<d>\d{1,2})(?:st|nd|rd|th)?",
+)
+
+
+def parse_yearly(entered) -> str:
+    """A date that comes round every year: with its year, or as `--MM-DD`. Empty if day or month is missing."""
+    text = str(entered or "").strip().lower()
+    for pattern in _DAY_PATTERNS:
+        if match := re.fullmatch(pattern, text):
+            try:
+                month, day = _month(match["m"]), int(match["d"])
+                date(2000, month, day)  # a leap year, so that 29 February is allowed
+            except ValueError:
+                break
+            return f"--{month:02}-{day:02}"
+    try:
+        full = parse_date(text)
+    except InvalidInput:
+        return ""
+    return full if len(full) == 10 else ""
+
+
 def parse_date(entered) -> str:
     """Reads the usual notations of all languages, no matter which one is set. Empty stays empty."""
     text = str(entered or "").strip().lower()

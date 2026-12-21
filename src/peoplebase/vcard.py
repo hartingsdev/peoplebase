@@ -39,6 +39,7 @@ FIELD_LABELS = {
     "gender": q("Gender"),
     "deceased": q("Deceased"),
     "death_date": q("Date of death"),
+    "death_yearly": q("Remembered every year"),
     "skipped": q("Skipped"),
     "no_relationship": q("No relationship needed"),
 }

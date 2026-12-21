@@ -19,7 +19,17 @@ from .dates import format_date, parse_date
 from .dav import Conflict, Dav
 from .i18n import CATALOGUES, capitalized, current, in_all_languages, q, t
 from .photos import shrink
-from .store import AI, BROWSER, MAP_CHOICES, NO_EXTRAS, TIMEZONE, Change, Store, to_json
+from .store import (
+    AI,
+    BROWSER,
+    MAP_CHOICES,
+    NO_EXTRAS,
+    REMINDER_CHOICES,
+    TIMEZONE,
+    Change,
+    Store,
+    to_json,
+)
 from .text import searchable
 from .vcard import FIELD_LABELS, InvalidInput
 
@@ -84,7 +94,7 @@ class ContactService:
             for uid in entry_types.participants(e) & entries.keys():
                 seen = entry_types.shared(e, uid, cards)
                 entries[uid][e["kind"]].append({**seen, "version": version})
-        result = {}
+        result, today = {}, _today().isoformat()
         for uid, (_, etag, text) in cards.items():
             extra = extras.get(uid, NO_EXTRAS)
             version = hashlib.sha256((etag + to_json(extra)).encode()).hexdigest()[:16]
@@ -94,14 +104,21 @@ class ContactService:
                 "birthday": parsed[uid, etag, language]["birthday"] or extra["born"],
                 "entries": {kind: entry_types.ordered(kind, e) for kind, e in entries[uid].items()},
                 "me": uid == me,
+                # There is no contact with yourself.
+                "last_contact": None
+                if uid == me
+                else entry_types.last_contact(entry_types.ordered("moment", entries[uid]["moment"]), today),
                 "version": version,
                 "_etag": etag,
                 "_text": text,
             }
         return result
 
-    def contacts(self, search: str = "") -> list[dict]:
-        """Contacts by name. Every word of the search has to appear somewhere."""
+    def contacts(self, search: str = "", by: str = "name", interest: str = "") -> list[dict]:
+        """Contacts by name. Every word of the search has to appear somewhere.
+
+        By "last_contact" the longest without contact come first, those without any moment last. Whoever
+        has died is not in this order, and neither are you."""
         matches = []
         for k in self._everyone().values():
             texts = (
@@ -130,9 +147,18 @@ class ContactService:
                 for variant in (number["value"], number["value"].replace("(0)", ""))
             )
             words = searchable(search).split()
-            if all(w in haystack or (w.isdigit() and w in numbers) for w in words):
+            shared = not interest or any(
+                e["title"].casefold() == interest.casefold() for e in k["entries"]["interest"]
+            )
+            if shared and all(w in haystack or (w.isdigit() and w in numbers) for w in words):
                 matches.append(self._public(k))
-        return sorted(matches, key=lambda k: searchable(k["name"]))
+        matches.sort(key=lambda k: searchable(k["name"]))
+        if by == "name":
+            return matches
+        matches = [k for k in matches if not (k["deceased"] or k["me"])]
+        return sorted(
+            matches, key=lambda k: (not k["last_contact"], (k["last_contact"] or {}).get("date", ""))
+        )
 
     def contact(self, uid: str) -> dict:
         everyone = self._everyone()
@@ -165,14 +191,14 @@ class ContactService:
         items.sort(key=lambda b: (b["ended"], order.index(b["kind"]), searchable(b["name"])))
         through = everyone.get(everyone[uid]["met_through"])
         entries = everyone[uid]["entries"]
-        moments = []
-        for m in entries["moment"]:
-            others = sorted((everyone[p] for p in m["people"]), key=lambda k: searchable(k["name"]))
-            names = {"people": [k["uid"] for k in others], "with": [k["name"] for k in others]}
-            moments.append({**m, **names})
+
+        def named(e: dict) -> dict:
+            others = sorted((everyone[p] for p in e["people"]), key=lambda k: searchable(k["name"]))
+            return {**e, "people": [k["uid"] for k in others], "with": [k["name"] for k in others]}
+
         return {
             **self._public(everyone[uid]),
-            "entries": {**entries, "moment": moments},
+            "entries": {**entries, **{kind: list(map(named, entries[kind])) for kind in ("moment", "event")}},
             "relationships": items,
             "met_through_name": through["name"] if through else "",
             "conflicts": [_conflict_summary(c) for c in self.store.conflicts(uid)],
@@ -232,10 +258,36 @@ class ContactService:
         ]
         return sorted(incomplete, key=lambda k: -k["number"])
 
+    def interests(self) -> list[str]:
+        """All interests in use, the most frequent first, as suggestions while typing."""
+        entries = (k["entries"]["interest"] for k in self._everyone().values())
+        counts = Counter(e["title"] for items in entries for e in items)
+        return sorted(counts, key=lambda name: (-counts[name], searchable(name)))
+
     def place_suggestions(self) -> list[str]:
         """Where moments have been so far, the most frequent places first, then the latest."""
         places = Counter(e["place"] for e in reversed(self.store.entries()) if e["place"])
         return [place for place, _ in places.most_common()]
+
+    def promises(self, today: date | None = None) -> list[dict]:
+        """Everything promised and not ticked off yet, to contacts that exist. Those due first come first,
+        those without a date last."""
+        return self._promises(self._everyone(), today or _today())
+
+    @staticmethod
+    def _promises(everyone: dict, today: date) -> list[dict]:
+        found = [
+            {
+                **{f: e[f] for f in ("id", "title", "date", "text", "version")},
+                "uid": uid,
+                "name": k["name"],
+                "overdue": entry_types.overdue(e, today.isoformat()),
+            }
+            for uid, k in everyone.items()
+            for e in k["entries"]["promise"]
+            if not e["done"]
+        ]
+        return sorted(found, key=lambda p: (entry_types.due_order(p), searchable(p["name"]), p["id"]))
 
     def network(self) -> dict:
         everyone = self._everyone()
@@ -293,7 +345,8 @@ class ContactService:
         return sorted(result, key=lambda g: (g["in_days"], searchable(g["name"])))
 
     def home(self, today: date | None = None) -> dict:
-        """The time around today: what was, what is coming, who hasn't been around, this day in other years."""
+        """The time around today: what was, what is coming, who hasn't been around, this day in other years,
+        and what is still promised."""
         today = today or _today()
         with_me = self._everyone()
         everyone = {uid: k for uid, k in with_me.items() if not k["me"]}
@@ -333,10 +386,11 @@ class ContactService:
             "look_back": look_back,
             "quiet": quiet[:3],
             "coming": self._coming(with_me, today, person),
+            "promises": self._promises(with_me, today),
         }
 
     def _coming(self, everyone: dict, today: date, person) -> list[dict]:
-        """Birthdays, round anniversaries of the day you met, and of couples."""
+        """Birthdays, round anniversaries of the day you met and of couples, and what is marked for every year."""
         found = []
 
         def add(kind: str, day: str, uid: str, **more) -> None:
@@ -368,6 +422,18 @@ class ContactService:
             alive = not (everyone[a]["deceased"] or everyone[other]["deceased"])
             if b["kind"] in ("spouse", "partner") and len(b["since"]) == 10 and alive and not _has_ended(b):
                 add(b["kind"], b["since"], a, **{"with": person(other)})
+        yearly = self._every_year(everyone, today, person)
+        # A wedding that was written down takes the place of the anniversary the app works out itself.
+        written = {
+            (c["date"], frozenset(p["uid"] for p in (c["person"], *c.get("people", ())))) for c in yearly
+        }
+        found = [
+            c
+            for c in found
+            if "with" not in c
+            or (c["date"], frozenset((c["person"]["uid"], c["with"]["uid"]))) not in written
+        ]
+        found += yearly
         found.sort(key=lambda c: (c["in_days"], searchable(c["person"]["name"])))
         # A couple can have two anniversaries, as partners and as spouses. The next one is enough.
         couples = {}
@@ -377,6 +443,32 @@ class ContactService:
         found = [c for c in found if "with" not in c or c in couples.values()]
         near = [c for c in found if c["in_days"] <= FAR_AHEAD]
         return near or [c for c in found if c["kind"] == "birthday"][:1]
+
+    def _every_year(self, contacts: dict, today: date, person) -> list[dict]:
+        """Marked events, each once, and the days of death somebody chose to be reminded of."""
+        events = {}
+        for uid, k in contacts.items():
+            for e in k["entries"]["event"]:
+                if e["yearly"]:
+                    events.setdefault(e["id"], (e, []))[1].append(uid)
+        found = []
+        for e, uids in events.values():
+            uids.sort(key=lambda u: (contacts[u]["me"], searchable(contacts[u]["name"])))
+            found.append(
+                {
+                    "kind": "event",
+                    "entry": e["id"],
+                    "title": e["title"],
+                    "person": person(uids[0]),
+                    "people": [person(u) for u in uids[1:]],
+                    **_next_time(today, e["date"]),
+                }
+            )
+        for uid, k in contacts.items():
+            if k["death_yearly"] and len(k["death_date"]) == 10:
+                when = _next_time(today, k["death_date"])
+                found.append({"kind": "death", "person": person(uid), **when, "years": None})
+        return [c for c in found if c["in_days"] <= FAR_AHEAD]
 
     @staticmethod
     def _public(k: dict) -> dict:
@@ -446,12 +538,14 @@ class ContactService:
                 raise
             for existing in someone_else:
                 self.store.set_distinct(uid, existing)
+            self.dav.sync_birthdays()
         return uid
 
     def _new_card(self, uid: str, fields: dict, today: date | None = None) -> tuple[str, dict]:
         fields, extras = self._split(fields)
         nothing = {**NO_EXTRAS, "birthday": ""}
         self._check_dates({**nothing, **fields, **extras}, nothing, today or _today())
+        self._check_every_year(extras, {**nothing, **extras})
         self._place_birthday(fields, extras, "")
         return vcard.apply(None, {"first_name": "", **fields, "uid": uid}), extras
 
@@ -467,17 +561,21 @@ class ContactService:
             if version is not None and version != k["version"]:
                 raise Conflict(t("This contact has changed in the meantime. Please reload and try again."))
             text, extras = self._changed(k, fields, today)
+            self._check_every_year(fields, extras)
             if "birthday" in fields:
                 self._check_ages(uid, str(fields["birthday"] or "").strip(), everyone)
             if text != k["_text"]:
                 self.dav.save(uid, text, k["_etag"], actor)
             self.store.set_extras(uid, extras, actor)
+            self.dav.sync_birthdays()
             return self.contact(uid)
 
     def _changed(self, k: dict, fields: dict, today: date | None = None) -> tuple[str, dict]:
         """The card and the extras of `k` with other values. Everything is checked, nothing saved."""
         fields, extras = self._split(fields)
         self._check_met_through(k["uid"], extras, k, self.dav.cards())
+        if extras.get("death_date") == "" and k["death_date"]:  # nothing left to remember
+            extras["death_yearly"] = False
         self._check_dates({**k, **fields, **extras}, k, today or _today())
         self._place_birthday(fields, extras, k["birthday"])
         changed = any(k[f] != w for f, w in fields.items())
@@ -517,10 +615,10 @@ class ContactService:
         if extras.get("death_date"):
             extras["deceased"] = True
         elif "deceased" in extras and not extras["deceased"]:
-            extras["death_date"] = ""
+            extras["death_date"], extras["death_yearly"] = "", False
         if extras.get("gender", "") not in ("", "m", "f", "x"):
             raise InvalidInput(t("Gender: only m, f, x or nothing is allowed."))
-        for f in {"deceased", "skipped", "no_relationship"} & extras.keys():
+        for f in {"deceased", "skipped", "death_yearly", "no_relationship"} & extras.keys():
             extras[f] = bool(extras[f])
         return rest, extras
 
@@ -543,6 +641,15 @@ class ContactService:
                         birth=format_date(new["birthday"]),
                     )
                 )
+
+    @staticmethod
+    def _check_every_year(given: dict, extras: dict) -> None:
+        """Only where somebody enters it: merging and restoring may leave the mark without its date."""
+        marked = {"death_yearly", "death_date"} & given.keys() and extras.get("death_yearly")
+        if marked and len(extras.get("death_date", "")) != 10:
+            raise InvalidInput(
+                t("To remember it every year, enter the date of death with day, month and year.")
+            )
 
     @staticmethod
     def _place_birthday(fields: dict, extras: dict, old: str) -> None:
@@ -581,7 +688,7 @@ class ContactService:
             if k is None:
                 raise NotFound(t("That contact doesn’t exist."))
             if not set(new["people"]) <= everyone.keys():
-                raise InvalidInput(t("Moment: choose the others from your contacts."))
+                raise InvalidInput(t("Choose the other people from your contacts."))
             new["people"] = sorted({*new["people"]} - {uid})
             if number is not None:
                 old = next((e for e in k["entries"][kind] if e["id"] == number), None)
@@ -597,7 +704,19 @@ class ContactService:
                 )
                 owner = stored["uid"] if stored["uid"] in everybody else uid
                 new = entry_types.shared({**new, "people": everybody}, owner, everybody)
+            if kind == "interest":
+                self._spell_interest(new, k)
             self.store.set_entry(new, actor)
+            self.dav.sync_birthdays()
+
+    def _spell_interest(self, new: dict, k: dict) -> None:
+        """ "climbing" and "Climbing" are one interest, written the way somebody else already has it."""
+        others = [e for e in self.store.entries() if e["id"] != new.get("id") and e["kind"] == "interest"]
+        new["title"] = next((e["title"] for e in others if entry_types.same(e, new)), new["title"])
+        if any(e["id"] != new.get("id") and entry_types.same(e, new) for e in k["entries"]["interest"]):
+            raise InvalidInput(
+                t("{name} already has the interest “{interest}”.", name=k["name"], interest=new["title"])
+            )
 
     def add_moment(self, people: list[str], details: dict, actor: str) -> None:
         """A moment that isn't added from one person's page."""
@@ -608,7 +727,18 @@ class ContactService:
     def remove_entry(self, uid: str, number: int, actor: str) -> None:
         if not any(e["id"] == number and uid in entry_types.participants(e) for e in self.store.entries()):
             raise NotFound(t("That entry doesn’t exist."))
-        self.store.remove_entry(number, actor)
+        with self.dav.lock:
+            self.store.remove_entry(number, actor)
+            self.dav.sync_birthdays()
+
+    def set_done(self, uid: str, number: int, done: bool, actor: str) -> None:
+        """Ticks a promise off, or takes the tick away."""
+        with self.dav.lock:
+            e = next((e for e in self._existing(uid)["entries"]["promise"] if e["id"] == number), None)
+            if e is None:
+                raise NotFound(t("That entry doesn’t exist."))
+            details = {f: e[f] for f in entry_types.KINDS["promise"].fields}
+            self.set_entry(uid, "promise", {**details, "done": done}, actor, number)
 
     def delete(self, uid: str, actor: str) -> None:
         """Extras and relationships stay, hidden, so that restoring brings back everything."""
@@ -748,6 +878,7 @@ class ContactService:
             self._finish()
             number = self.store.begin(kind, details, changes, actor)
             self._finish()
+            self.dav.sync_birthdays()
         return number
 
     def _finish(self) -> None:
@@ -969,6 +1100,17 @@ class ContactService:
             raise InvalidInput(t("That map service isn’t available. Please choose one from the list."))
         self.store.set_map_service(name)
 
+    # --- Reminders ---
+
+    def set_reminders(self, days: Iterable[int | str]) -> None:
+        """When the calendar announces a date, in days before it. Nothing means never."""
+        chosen = {str(d) for d in days}
+        if not chosen <= {str(d) for d in REMINDER_CHOICES}:
+            raise InvalidInput(t("Reminders are possible on the day and 1, 3, 7 or 14 days before."))
+        with self.dav.lock:
+            self.store.set_reminders(tuple(d for d in REMINDER_CHOICES if str(d) in chosen))
+            self.dav.sync_birthdays()
+
     # --- Language ---
 
     def set_language(self, code: str) -> None:
@@ -1038,6 +1180,7 @@ class ContactService:
                     self.dav.save(uid, e["before"], card and card[1], actor)
                 elif card:
                     self.dav.delete(uid, card[1], actor)
+            self.dav.sync_birthdays()
         return None
 
     def _check_not_merged(self, e: dict) -> None:
@@ -1064,7 +1207,11 @@ class ContactService:
         everyone = self._everyone()
         contacts = sorted(everyone.values(), key=lambda k: searchable(k["name"]))
         data = {
-            "contacts": [{f: w for f, w in self._public(k).items() if f != "version"} for k in contacts],
+            # Without what is only calculated from the rest.
+            "contacts": [
+                {f: w for f, w in self._public(k).items() if f not in ("version", "last_contact")}
+                for k in contacts
+            ],
             "relationships": [
                 {
                     "person": b["a"],
@@ -1100,6 +1247,14 @@ def _is_before(day: str, birthday: str) -> bool:
 def _next_date(today: date, month: int, day: int) -> date:
     when = _date_in_year(today.year, month, day)
     return when if when >= today else _date_in_year(today.year + 1, month, day)
+
+
+def _next_time(today: date, day: str) -> dict:
+    """When `day` (`YYYY-MM-DD` or `--MM-DD`) comes round next, and for which time."""
+    first = None if day.startswith("--") else date.fromisoformat(day)
+    when = _next_date(max(today, first) if first else today, int(day[-5:-3]), int(day[-2:]))
+    years = when.year - first.year if first else None
+    return {"date": when.isoformat(), "in_days": (when - today).days, "years": years}
 
 
 def _date_in_year(year: int, month: int, day: int) -> date:
