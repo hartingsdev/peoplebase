@@ -10,15 +10,17 @@
 <label>{{ text }} <input name="{{ name }}" type="text" value="{{ e[name] }}" autocomplete="off"></label>
 {% endmacro %}
 
-{% macro type_field(kind, label, list="labels") %}
-  <label class="type"><span class="caption">{{ t("Type") }}</span> <input name="{{ kind }}_label" list="{{ list }}" value="{{ label }}" autocomplete="off"></label>
+{# A plain field with suggestions, rows.js makes a selection of it. The data attributes keep password
+   managers away. #}
+{% macro type_field(kind, label, list=none) %}
+  <label class="type"><span class="caption">{{ t("Type") }}</span> <input name="{{ "inbox_type" if kind == "email" else kind ~ "_label" }}" list="{{ list or kind ~ "-types" }}" value="{{ label }}" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-type-field data-own="{{ t("Own type…") }}"></label>
 {% endmacro %}
 
 {% macro remove_button(what) %}
   <button type="button" class="remove" data-remove aria-label="{{ t("Remove: {field}", field=what) }}" title="{{ t("Remove") }}">{{ ic("x") }}</button>
 {% endmacro %}
 
-{% macro value_row(kind, text, type, z, list="labels") %}
+{% macro value_row(kind, text, type, z, list=none) %}
 <div class="row" data-row>
   {{ type_field(kind, z.label, list) }}
   <label class="value"><span class="caption">{{ text }}</span> <input name="{{ kind }}_value" {% if type == "email" %}type="text" inputmode="email" spellcheck="false" autocapitalize="off"{% else %}type="{{ type }}"{% endif %} value="{{ z.value }}" autocomplete="off"></label>
@@ -179,7 +181,7 @@
 
   <p class="where">{% if k %}{{ t("You can change the photo, relationships, events, gifts, pets and links on {name}’s page.", name=k.first_name or k.name) }}{% else %}{{ t("You can add a photo and relationships after saving.") }}{% endif %}</p>
   <datalist id="services">{% for d in services %}<option value="{{ d }}"></option>{% endfor %}</datalist>
-  <datalist id="labels">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>
+  {% for kind, labels in types.items() %}<datalist id="{{ kind }}-types">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>{% endfor %}
 </form>
 </div>
 {% endblock %}

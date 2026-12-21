@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import window, ic, avatar, success, entry_form, moment_icons, place_list %}
+{% from "macros.html" import window, ic, avatar, success, entry_form, moment_icons, place_list, promise_list %}
 {% block title %}{{ t("Home|page") }} · Peoplebase{% endblock %}
 {% block body_class %}home{% endblock %}
 {% macro names(people) %}{% for p in people %}<a data-person href="/contacts/{{ p.uid|slug }}">{{ p.first_name or p.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
@@ -17,6 +17,13 @@
 {% macro around(m) %}{{ t("with") }} {{ names(m.people) }}{% if m.place %} · {{ m.place }}{% endif %}{% endmacro %}
 {% macro coming_list(items) %}
 <ul class="rowlist">{% for c in items %}<li data-key="{{ c.kind }}-{{ c.person.uid }}{{ c.entry|default("") }}"><a class="tap" data-person href="/contacts/{{ c.person.uid|slug }}">{{ avatar(everyone[c.person.uid]) }}<span><strong>{{ what(c)|trim }}</strong><small>{{ c.date|weekday_of }}, {{ c.date|day_and_month }}</small></span><b{% if c.in_days < 7 %} class="soon"{% endif %}>{{ c.in_days|in_days }}</b></a></li>{% endfor %}</ul>
+{% endmacro %}
+{% macro promised() %}
+{% if home.promises %}
+<section aria-labelledby="promised"><h2 id="promised">{{ t("You promised") }}</h2>{{ promise_list(home.promises[:5], "/") }}
+  {% if home.promises|length > 5 %}<p><a class="add-link" href="/promises">{{ t("All {n}", n=home.promises|length) }}</a></p>{% endif %}
+</section>
+{% endif %}
 {% endmacro %}
 {% macro questions() %}
 {% if incomplete %}
@@ -100,6 +107,7 @@
       {% endif %}
     </div>
     <div class="side next">
+      {{ promised() }}
       {% if home.coming %}<section aria-labelledby="coming"><h2 id="coming">{{ t("Coming up") }}</h2>{{ coming_list(home.coming[:5]) }}</section>{% endif %}
       {{ questions() }}
     </div>
@@ -111,7 +119,7 @@
       <section><h2>{{ t("Nothing written down yet") }}</h2><p class="lead">{{ t("Moments are what you did together, like a barbecue or a long call. Choose a day above or “Add a moment”, then they appear here.") }}</p></section>
       {% if home.coming %}{{ questions() }}{% endif %}
     </div>
-    <div class="side">{{ coming }}{% if not home.coming %}{{ questions() }}{% endif %}</div>
+    <div class="side">{{ promised() }}{{ coming }}{% if not home.coming %}{{ questions() }}{% endif %}</div>
   </div>
   {% endif %}
   {% endif %}
