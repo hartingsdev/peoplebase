@@ -155,6 +155,27 @@ def _sync_conflicts(db: sqlite3.Connection) -> None:
     db.execute("CREATE INDEX IF NOT EXISTS sync_conflict_uid ON sync_conflict (uid)")
 
 
+def _every_year(db: sqlite3.Connection) -> None:
+    """Events and dates of death that come round every year."""
+    no = "INTEGER NOT NULL DEFAULT 0"
+    add_columns(db, "entry", yearly=no)
+    add_columns(db, "extras", death_yearly=no)
+
+
+def _own_words_and_alone(db: sqlite3.Connection) -> None:
+    """What an "other" relationship is, and who doesn't need any relationship."""
+    add_columns(db, "relationship", custom_label="TEXT NOT NULL DEFAULT ''")
+    add_columns(db, "extras", no_relationship="INTEGER NOT NULL DEFAULT 0")
+
+
+def _presence(db: sqlite3.Connection) -> None:
+    """Whether a contact goes to the devices and the birthday calendar, and whether it is archived."""
+    yes_or_no = "INTEGER NOT NULL DEFAULT 0"
+    add_columns(
+        db, "extras", on_devices="TEXT NOT NULL DEFAULT ''", no_birthday_event=yes_or_no, archived=yes_or_no
+    )
+
+
 def _photo_links(db: sqlite3.Connection) -> None:
     """A link from a contact to their photos in a photo library."""
     add_columns(db, "extras", photos_link="TEXT NOT NULL DEFAULT ''")
@@ -168,6 +189,9 @@ STEPS = (
     _partial_birthdays,
     _actions,
     _sync_conflicts,
+    _every_year,
+    _own_words_and_alone,
+    _presence,
     _photo_links,
 )
 

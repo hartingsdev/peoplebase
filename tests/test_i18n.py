@@ -141,7 +141,7 @@ def test_no_page_mixes_the_languages(me, service, store, language):
 def test_every_message_of_the_walkthrough_really_occurs(me, service, store):
     """Otherwise the two tests above would only ever check the same error page."""
     status = {n: a.status_code for n, a in walkthrough(me, service, store).items()}
-    assert status["conflict"] == status["field_conflict"] == status["entry_conflict2"] == 409
+    assert status["conflict"] == status["entry_conflict2"] == 409
     assert (status["erase_existing"], status["erased"]) == (400, 200)
     assert status["control_chars"] == status["date"] == status["relationship_self"] == 400
     assert status["unknown"] == status["entry_gone"] == status["history_gone"] == 404
@@ -426,13 +426,12 @@ def test_texts_from_javascript_follow_the_language(server, service, store, new_p
     context = page.context
     page.goto("/login")
 
-    def check(connection, label, copy, copied, role):
+    def check(connection, copy, copied, role):
         page.goto(f"/contacts/{anna}")
-        page.locator("[data-field=note]").click()
-        assert page.locator(".input").get_attribute("aria-label") == label
+        page.locator(".add summary").first.click()
         context.set_offline(True)
-        page.locator(".input").fill("x")
-        page.keyboard.press("Control+Enter")
+        page.locator(".add textarea").first.fill("x")
+        page.locator(".add details[open] .entry-form .button").click()
         expect(page.locator(".error")).to_have_text(connection)
         context.set_offline(False)
         page.goto(f"/network?person={anna}")
@@ -447,7 +446,6 @@ def test_texts_from_javascript_follow_the_language(server, service, store, new_p
 
     check(
         "No connection. What you typed is still here.",
-        "Something you want to remember",
         "Copy",
         "Copied",
         "Son",
@@ -456,7 +454,6 @@ def test_texts_from_javascript_follow_the_language(server, service, store, new_p
     expect(page.locator("h1")).to_have_text("Einstellungen")
     check(
         "Keine Verbindung. Deine Eingabe steht noch hier.",
-        "Etwas, das du dir merken willst",
         "Kopieren",
         "Kopiert",
         "Sohn",

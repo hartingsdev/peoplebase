@@ -65,7 +65,6 @@ def test_addresses_of_somebody_else_lead_nowhere(me, ben, service, store):
     for form in (
         f"/contacts/{uid}/delete",
         f"/contacts/{uid}/erase",
-        f"/contacts/{uid}/field",
         f"/contacts/{uid}/conflicts/1",
         f"/history/{number}/restore",
         "/settings/access/1/renew",
@@ -75,6 +74,22 @@ def test_addresses_of_somebody_else_lead_nowhere(me, ben, service, store):
     assert [k["job"] for k in service.contacts()] == [""]
     assert store.check_key(key, "dav") and len(store.conflicts()) == 1
     assert "Anna" not in ben.get("/history").text and "Anna" not in ben.get("/about").text
+
+
+def test_promises_of_somebody_else_stay_theirs(me, ben, service):
+    add(me, "Anna")
+    uid = service.contacts()[0]["uid"]
+    service.set_entry(uid, "promise", {"title": "Send the photos"}, "Test")
+    number = service.promises()[0]["id"]
+    assert "Send the photos" not in ben.get("/promises").text + ben.get("/").text
+    assert ben.post(f"/contacts/{uid}/entries/{number}/done", data={"done": "yes"}).status_code == 404
+    assert service.promises()
+
+
+def test_the_calendar_shows_only_the_own_birthdays(me, ben, service):
+    service.create({"first_name": "Anna", "birthday": "1990-05-06"}, "Test")
+    assert "Anna" in me.get("/calendar", params={"month": "2030-05"}).text
+    assert "Anna" not in ben.get("/calendar", params={"month": "2030-05"}).text
 
 
 def test_the_session_of_one_account_does_not_open_another(me, ben, accounts):

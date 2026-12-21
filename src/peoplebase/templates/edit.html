@@ -10,15 +10,17 @@
 <label>{{ text }} <input name="{{ name }}" type="text" value="{{ e[name] }}" autocomplete="off"></label>
 {% endmacro %}
 
-{% macro type_field(kind, label, list="labels") %}
-  <label class="type"><span class="caption">{{ t("Type") }}</span> <input name="{{ kind }}_label" list="{{ list }}" value="{{ label }}" autocomplete="off"></label>
+{# A plain field with suggestions, rows.js makes a selection of it. The data attributes keep password
+   managers away. #}
+{% macro type_field(kind, label, list=none) %}
+  <label class="type"><span class="caption">{{ t("Type") }}</span> <input name="{{ "inbox_type" if kind == "email" else kind ~ "_label" }}" list="{{ list or kind ~ "-types" }}" value="{{ label }}" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-type-field data-own="{{ t("Own type…") }}"></label>
 {% endmacro %}
 
 {% macro remove_button(what) %}
   <button type="button" class="remove" data-remove aria-label="{{ t("Remove: {field}", field=what) }}" title="{{ t("Remove") }}">{{ ic("x") }}</button>
 {% endmacro %}
 
-{% macro value_row(kind, text, type, z, list="labels") %}
+{% macro value_row(kind, text, type, z, list=none) %}
 <div class="row" data-row>
   {{ type_field(kind, z.label, list) }}
   <label class="value"><span class="caption">{{ text }}</span> <input name="{{ kind }}_value" {% if type == "email" %}type="text" inputmode="email" spellcheck="false" autocapitalize="off"{% else %}type="{{ type }}"{% endif %} value="{{ z.value }}" autocomplete="off"></label>
@@ -136,6 +138,7 @@
     <label class="check estimate"><input type="checkbox" name="estimated" value="yes"{% if e.estimated %} checked{% endif %}> {{ t("The year is only an estimate") }}</label>
     <label class="check" id="deceased"><input type="checkbox" name="deceased" value="yes"{% if e.deceased %} checked{% endif %}> {{ t("Deceased") }}</label>
     <label class="death">{{ t("Date of death, if known") }} <input name="death_date" value="{{ e.death_date }}" placeholder="{{ t("2014, Sep 2014 or 1 Sep 2014") }}" autocomplete="off"></label>
+    <label class="check death-yearly"><input type="checkbox" name="death_yearly" value="yes"{% if e.death_yearly %} checked{% endif %}> {{ t("Remember this day every year") }}</label>
   </fieldset>
 
   <fieldset id="address">
@@ -182,10 +185,15 @@
     <input type="hidden" name="work_url_label" value="{{ e.work_url_label }}"><input type="hidden" name="work_url_position" value="{{ e.work_url_position }}">
   </div></details>
 
+  <details class="fold" id="devices"{% if e.on_devices or e.no_birthday_event %} open{% endif %}><summary>{{ t("Devices and calendar") }}</summary><div>
+    <label>{{ t("On your devices") }} <select name="on_devices">{% for value, name in device_choices %}<option value="{{ value }}"{% if e.on_devices == value %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="no_birthday_event" value="yes"{% if e.no_birthday_event %} checked{% endif %}> {{ t("Not in the birthday calendar") }}</label>
+  </div></details>
+
   <p class="where">{% if k %}{{ t("You can change the photo, relationships, events, gifts, pets and links on {name}’s page.", name=k.first_name or k.name) }}{% else %}{{ t("You can add a photo and relationships after saving.") }}{% endif %}</p>
   <datalist id="countries">{% for name in countries %}<option value="{{ name }}"></option>{% endfor %}</datalist>
   <datalist id="services">{% for d in services %}<option value="{{ d }}"></option>{% endfor %}</datalist>
-  <datalist id="labels">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>
+  {% for kind, labels in types.items() %}<datalist id="{{ kind }}-types">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>{% endfor %}
 </form>
 </div>
 {% endblock %}

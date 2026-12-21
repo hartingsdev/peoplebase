@@ -29,11 +29,15 @@
     {{ nav_item("/", "home", t("Home|page"), section == "home") }}
     {{ nav_item("/people", "people", t("People"), section == "people" and not view and not current_circle, sidebar.everyone, tab="people") }}
     {{ nav_item("/network", "network", t("Network"), section == "network", tab="network") }}
+    {{ nav_item("/calendar", "calendar", t("Calendar"), section == "calendar") }}
   </div>
   <div class="more-nav">
     {% if sidebar.conflicts %}<a class="nav-item conflicts" href="/people?view=conflicts"{% if view == "conflicts" %} aria-current="page"{% endif %}>{{ ic("warn") }}<span>{{ t("Conflicts") }}</span><b class="new">{{ sidebar.conflicts|length }}</b></a>{% endif %}
     {{ nav_item("/people?view=to-complete", "inbox", t("To complete"), view == "to-complete", sidebar.incomplete, True) }}
     {{ nav_item("/people?view=birthdays", "cake", t("Birthdays"), view == "birthdays", sidebar.birthdays) }}
+    {% if sidebar.off_devices %}{{ nav_item("/people?view=off-devices", "phone", t("Not on devices"), view == "off-devices", sidebar.off_devices) }}{% endif %}
+    {% if sidebar.no_calendar %}{{ nav_item("/people?view=no-calendar", "cake", t("Not in the calendar"), view == "no-calendar", sidebar.no_calendar) }}{% endif %}
+    {% if sidebar.archive %}{{ nav_item("/people?view=archive", "archive", t("Archive|view"), view == "archive", sidebar.archive) }}{% endif %}
     <button type="button" class="group" id="circles-toggle" aria-expanded="true">{{ t("Circles") }}{{ ic("arrow") }}</button>
     {% for name, count in sidebar.circles %}
     <a class="nav-item circle" href="/people?{{ {"circle": name}|urlencode }}"{% if current_circle == name and section == "people" %} aria-current="page"{% endif %}><i class="dot t{{ loop.index0 % 6 }}"></i><span>{{ name }}</span>{% if count %}<b>{{ count }}</b>{% endif %}</a>

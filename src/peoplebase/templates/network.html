@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import ic, avatar, period_fields %}
+{% from "macros.html" import ic, avatar, period_fields, label_field %}
 {% block title %}{{ t("Network") }} · Peoplebase{% endblock %}
 {% block body_class %}network-page{% if k %} with-person{% endif %}{% endblock %}
 {% block scripts %}{% if network.nodes %}<script src="/static/network.js" type="module"></script>{% endif %}{% endblock %}
@@ -29,7 +29,7 @@
   <section class="network-list" id="network-list" aria-label="{{ t("The network as a list") }}">
     <ul>
       {% for p, others in items %}
-      <li><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p, "s") }}<strong>{{ p.name }}</strong></a>
+      <li{% if p.archived %} class="archived"{% endif %}><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p, "s") }}<strong>{{ p.name }}</strong></a>
         <ul>{% for role, a in others %}<li><span>{{ role }}</span> {{ a.name }}</li>{% endfor %}</ul></li>
       {% endfor %}
     </ul>
@@ -43,10 +43,12 @@
       <button type="button" id="as-list" aria-pressed="false" aria-controls="network-list" aria-label="{{ t("As a list") }}" title="{{ t("As a list") }}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></svg></button>
     </div>
     {% if alone %}
-    <details class="alone menu" id="network-alone"{% if not network.edges %} open{% endif %}>
+    <details class="alone menu" id="network-alone"{% if not network.edges or show_alone %} open{% endif %}>
       <summary class="glass">{{ t("{n} not connected yet", n=alone|length) }}</summary>
-      <div class="glass"><p>{{ t("Open someone to connect them.") }}</p>
-      <ul>{% for p in alone %}<li><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p) }}<span>{{ p.name }}</span></a></li>{% endfor %}</ul></div>
+      <div class="glass"><p>{{ t("Connect them, or say that they need no relationship.") }}</p>
+      <ul>{% for p in alone %}<li><a data-person href="/contacts/{{ p.uid|slug }}">{{ avatar(p) }}<span>{{ p.name }}</span></a>
+        <a class="connect" data-person data-connect href="/contacts/{{ p.uid|slug }}?connect=1#relationships" aria-label="{{ t("Connect {name}", name=p.name) }}" title="{{ t("Connect") }}">{{ ic("plus") }}</a>
+        <form method="post" action="/contacts/{{ p.uid|slug }}/no-relationship"><input type="hidden" name="version" value="{{ p.version }}"><input type="hidden" name="back" value="/network?alone=1"><button name="needed" value="no" aria-label="{{ t("{name} needs no relationship", name=p.name) }}" title="{{ t("No relationship needed") }}">{{ ic("x") }}</button></form></li>{% endfor %}</ul></div>
     </details>
     {% endif %}
     {% if not network.nodes|selectattr("me")|list %}<a class="network-button" id="network-add-me" href="/settings#you">{{ ic("plus") }}{{ t("Add yourself") }}</a>{% endif %}
@@ -64,6 +66,7 @@
         <h3>{{ t("Add a relationship") }}</h3>
         <input type="hidden" name="person">
         <label>{{ t("How are they related?") }}<select name="kind" required><option value="">{{ t("Please choose") }}</option></select></label>
+        {{ label_field() }}
         <p class="inverse" aria-live="polite"></p>
         <div class="period">{{ period_fields() }}</div>
         <button class="button">{{ t("Add") }}</button>

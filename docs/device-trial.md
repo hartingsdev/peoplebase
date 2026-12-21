@@ -23,3 +23,14 @@ On Android: DAVx5 needs the permission for the local network when the server is 
 | 15 | Enter a website and Signal in the browser, then change something else on the contact in eM Client | Both contact methods are still there | | |
 | 16 | In DAVx5, set the group method to "Groups are per-contact categories" before the first sync, then edit a contact with circles on the phone | The circles are still there | | passed, 20 Dec 2026 |
 | 17 | Change only the number of a contact with everything filled in on the phone, then look at it in eM Client | Only what DAVx5 can't keep is gone: `SORT-STRING`, unusual number types like the one of the assistant, a second line of job or nickname | | |
+| 18 | Calendar reminders: in the settings choose "On the day" and "1 day before". Create a contact whose birthday is tomorrow, and one whose birthday is the day after. Sync, and leave both apps running past 9 in the morning | For the first one a notification today at 9 (1 day before) and tomorrow at 9, for the second one tomorrow at 9. In DAVx5 the calendar app announces it, not DAVx5: note which one | | |
+| 19 | Switch all reminders off in the settings, sync, open one of these events | No reminder on the event, and no second event | | |
+| 20 | In the browser add an event "Wedding" for two people with "Every year", dated tomorrow some years ago | Exactly one event "Wedding: … and … (year)" tomorrow, with the same reminders as a birthday | | |
+| 21 | Change its title, then remove it, then undo that in the history | The same event changes, disappears and comes back, never two | | |
+| 22 | Mark somebody as deceased with today's date of death and "Remember this day every year" | "Anniversary of death: …" today, without a reminder | | |
+| 23 | Choose "Never" for a contact in the browser, then "As the settings say" again | It disappears, then it is back with everything, only once | | |
+| 24 | Archive a contact with a birthday, then bring it back | Contact and birthday disappear and return | | |
+| 25 | Switch a contact to "Not in the birthday calendar" | The birthday disappears, the contact stays | | |
+| 26 | In the settings choose "Has a phone number", later remove the rule | Contacts without a number disappear and return, no duplicates | | |
+| 27 | With that rule, create a contact without a number on the phone | It stays on the phone | | |
+| 28 | With the device offline, change a contact, hide it in the browser, then sync | The device drops it, the browser offers the change as a conflict | | |

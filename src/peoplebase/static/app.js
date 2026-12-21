@@ -1,5 +1,5 @@
-// Turns the pages into an app: open people without changing the page, search while typing, change
-// values in place. Without JavaScript all links and forms keep working.
+// Turns the pages into an app: open people without changing the page, search while typing, add to
+// lists in place. Without JavaScript all links and forms keep working.
 const $ = (selector, in_ = document) => in_.querySelector(selector);
 const isWide = () => innerWidth > 900;
 // All texts come from the server, in the language that is set. Without a connection fetch throws a TypeError.
@@ -118,6 +118,7 @@ for (const form of document.querySelectorAll("form[data-search]")) {
     const url = `${form.action}?${new URLSearchParams(new FormData(form))}`;
     const fresh = new DOMParser().parseFromString(await fetchPage(url), "text/html");
     if (thisRun !== latestRun) return;
+    $(".order", form.parentElement)?.replaceWith($(".order", fresh)); // its links keep what is searched for
     target.replaceChildren(...$("#results", fresh).childNodes);
     if (isPopup) target.hidden = false;
   };
@@ -165,89 +166,6 @@ document.addEventListener("keydown", (e) => {
   (items[next] ?? (next < 0 ? $("input[type=search]") : items[now]))?.focus();
 });
 
-// --- Changing values in place ---
-
-function edit(button) {
-  const { field, index, type, value } = button.dataset;
-  const long = "long" in button.dataset;
-  const person = button.closest("#person");
-  const input = document.createElement(long ? "textarea" : "input");
-  // type="email" would rewrite addresses with umlauts and refuse unusual ones.
-  if (type === "email") input.inputMode = "email";
-  else if (!long) input.type = type;
-  input.value = value;
-  const before = input.value.trim(); // without line breaks, for example
-  input.className = "input";
-  input.dataset.editing = "";
-  input.setAttribute("aria-label", button.dataset.name);
-  input.autocomplete = "off";
-  button.replaceWith(input);
-  const fitHeight = () => {
-    if (!long) return;
-    input.style.height = "auto";
-    input.style.height = `${input.scrollHeight + 2}px`;
-  };
-  fitHeight();
-  input.focus();
-  let finished = false;
-
-  const back = () => {
-    finished = true;
-    showError();
-    input.replaceWith(button);
-  };
-  const showError = (text) => {
-    input.parentNode?.querySelector(".error")?.remove();
-    if (!text) return;
-    const notice = Object.assign(document.createElement("p"), { className: "error", textContent: text });
-    notice.setAttribute("role", "alert");
-    input.after(notice);
-  };
-  const save = async (keepFocus) => {
-    if (finished) return;
-    if (input.value.trim() === before) {
-      back();
-      if (keepFocus) button.focus();
-      return;
-    }
-    finished = true;
-    input.readOnly = true;
-    const details = new URLSearchParams({ version: person.dataset.version, field, index, value: input.value });
-    try {
-      const response = await fetch(`${person.dataset.path}/field`, { method: "POST", body: details });
-      if (response.redirected) return location.reload();
-      const text = await response.text();
-      if (!response.ok) throw new Error(text);
-      changed = true;
-      const wrapper = document.createElement("div");
-      wrapper.innerHTML = text;
-      const fresh = $("#person", wrapper);
-      person.replaceWith(fresh);
-      if (keepFocus) $(`[data-field="${field}"][data-index="${index}"]`, fresh)?.focus();
-    } catch (error) {
-      finished = false;
-      input.readOnly = false;
-      showError(readable(error));
-    }
-  };
-  input.addEventListener("input", fitHeight);
-  input.addEventListener("blur", () => save(false));
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      back();
-      button.focus();
-    } else if (e.key === "Enter" && (!long || e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      save(true);
-    }
-  });
-}
-document.addEventListener("click", (e) => {
-  const button = e.target.closest("button[data-field]");
-  if (button) edit(button);
-});
 document.addEventListener("change", (e) => {
   if (e.target.matches("[data-autosubmit]") && e.target.files.length) e.target.form.submit();
 });
@@ -265,7 +183,7 @@ document.addEventListener("submit", async (e) => {
   try {
     const response = await fetch(form.action, {
       method: "POST",
-      body: new URLSearchParams(new FormData(form)),
+      body: new URLSearchParams(new FormData(form, e.submitter)),
       headers: { "X-Fragment": "person" },
     });
     if (new URL(response.url).pathname.startsWith("/login")) return location.reload();
@@ -274,7 +192,11 @@ document.addEventListener("submit", async (e) => {
     changed = true;
     const wrapper = document.createElement("div");
     wrapper.innerHTML = text;
-    person.replaceWith($("#person", wrapper));
+    const fresh = $("#person", wrapper);
+    person.replaceWith(fresh);
+    // Facts and interests often come several at a time.
+    if (form.matches(".quick-add")) $(`.quick-add.${form.kind.value} input[name=title]`, fresh).focus();
+    refreshAround();
   } catch (error) {
     button.disabled = false;
     const notice = Object.assign(document.createElement("p"), { className: "error", textContent: readable(error) });
@@ -285,7 +207,7 @@ document.addEventListener("submit", async (e) => {
 document.addEventListener("toggle", (e) => {
   if (e.target.open && e.target.matches?.(".add details, .entry-row details, .surroundings details, .moments > .older")) {
     for (const picker of e.target.querySelectorAll(".people-picker")) showChosen(picker);
-    e.target.querySelector("input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
+    e.target.querySelector("select[name=kind], input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
   }
 }, true);
 
@@ -460,7 +382,7 @@ let leftAt = null;
 function busy() {
   if (running || document.hidden) return true;
   if (document.activeElement?.matches("input, textarea, select, [contenteditable]")) return true;
-  if ($("[data-editing], dialog:modal, details[open]:not(.day), .people-picker.open")) return true;
+  if ($("dialog:modal, details[open]:not(.day), .people-picker.open")) return true;
   if (getSelection()?.type === "Range") return true;
   return [...document.querySelectorAll("form:not([data-search])")].some((form) =>
     [...form.elements].some((field) =>
@@ -477,11 +399,36 @@ function changedChoice(select) {
   return [...select.options].some((option, i) => option.selected !== chosen[i]);
 }
 
-async function refresh() {
+/** The address of this page. The search typed into the list counts, not the one it was loaded with. */
+function currentUrl() {
   const url = new URL(location.href);
-  // The search typed into the list counts, not the one the page was loaded with.
   const search = $("form[data-search]:not([data-popup]) [name=search]");
   if (search) search.value.trim() ? url.searchParams.set("search", search.value) : url.searchParams.delete("search");
+  return url;
+}
+
+/** Replaces parts and the menu with those of a fresh page. Scrolling and focus stay where they are. */
+function showFresh(fresh, parts) {
+  const scrolled = [document.scrollingElement, $("main"), ...parts].map((e) => [e, e.scrollTop]);
+  const focused = document.activeElement?.closest("[data-refresh]") && document.activeElement.getAttribute("href");
+  for (const part of parts) part.replaceChildren(...$(`[data-refresh="${part.dataset.refresh}"]`, fresh).childNodes);
+  refreshMenu(fresh);
+  for (const [element, top] of scrolled) element.scrollTop = top;
+  if (focused) $(`[data-refresh] [href="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+}
+
+/** After a change in the person view: the list beside it and the numbers in the menu follow. */
+async function refreshAround() {
+  const before = location.href;
+  let text;
+  try { text = await fetchPage(currentUrl()); } catch { return; } // saved, the next page shows it
+  if (location.href !== before) return refreshAround(); // someone else is open now
+  const fresh = new DOMParser().parseFromString(text, "text/html");
+  showFresh(fresh, [...document.querySelectorAll('[data-refresh="list"]')]);
+}
+
+async function refresh() {
+  const url = currentUrl();
   const before = location.href;
   const text = await fetchPage(url);
   if (busy() || location.href !== before) return; // something started meanwhile, that wins
@@ -489,12 +436,7 @@ async function refresh() {
   const parts = [...document.querySelectorAll("[data-refresh]")];
   if (parts.some((part) => !$(`[data-refresh="${part.dataset.refresh}"]`, fresh))) return location.reload();
 
-  const scrolled = [document.scrollingElement, $("main"), ...parts].map((e) => [e, e.scrollTop]);
-  const focused = document.activeElement?.closest("[data-refresh]") && document.activeElement.getAttribute("href");
-  for (const part of parts) part.replaceChildren(...$(`[data-refresh="${part.dataset.refresh}"]`, fresh).childNodes);
-  refreshMenu(fresh);
-  for (const [element, top] of scrolled) element.scrollTop = top;
-  if (focused) $(`[data-refresh] [href="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  showFresh(fresh, parts);
   const person = $("#person:not(#sheet *)");
   if (person) document.title = `${person.ariaLabel} · Peoplebase`;
 }

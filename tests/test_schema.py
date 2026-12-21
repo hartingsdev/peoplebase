@@ -122,14 +122,30 @@ def test_conflicts_from_devices_get_a_table_of_their_own(tmp_path):
     assert [(c["uid"], c["actor"], c["base"]) for c in store.conflicts()] == [("a", "Phone", None)]
 
 
-def test_a_link_to_photos_gets_a_column_of_its_own(tmp_path):
-    """Added in step 8."""
+def test_devices_calendar_and_archive_are_remembered_per_contact(tmp_path):
+    """Added in step 10. Whoever was there before is on the devices, in the calendar and not archived."""
     file = tmp_path / "peoplebase.sqlite"
     with closing(sqlite3.connect(file, isolation_level=None)) as db:
         db.row_factory = sqlite3.Row
-        for step in schema.STEPS[:7]:
+        for step in schema.STEPS[:9]:
             step(db)
-        db.execute("PRAGMA user_version = 7")
+        db.execute("PRAGMA user_version = 9")
+        db.execute("INSERT INTO extras (uid, how_met) VALUES ('a', 'Choir')")
+    store = Store(tmp_path)
+    extra = store.extras()["a"]
+    assert version(file) == len(schema.STEPS) and extra["how_met"] == "Choir"
+    assert (extra["on_devices"], extra["no_birthday_event"], extra["archived"]) == ("", False, False)
+    assert store.device_rules() == ()
+
+
+def test_a_link_to_photos_gets_a_column_of_its_own(tmp_path):
+    """Added in step 11."""
+    file = tmp_path / "peoplebase.sqlite"
+    with closing(sqlite3.connect(file, isolation_level=None)) as db:
+        db.row_factory = sqlite3.Row
+        for step in schema.STEPS[:10]:
+            step(db)
+        db.execute("PRAGMA user_version = 10")
         db.execute("INSERT INTO extras (uid, how_met) VALUES ('a', 'Choir')")
     extras = Store(tmp_path).extras()["a"]
     assert version(file) == len(schema.STEPS)

@@ -25,6 +25,7 @@ TEXT_FIELDS = (
     "note",
     "gender",
     "photos_link",
+    "on_devices",
 )
 DATE_FIELDS = ("met_on", "death_date")
 MULTILINE = {"how_met", "food", "note", "street"}
@@ -52,6 +53,8 @@ def from_contact(k: dict) -> dict:
         "year": year.strip("-"),
         "estimated": k["birthday"].startswith("~"),
         "deceased": k["deceased"],
+        "no_birthday_event": k["no_birthday_event"],
+        "death_yearly": k["death_yearly"],
         "phones": k["phones"],
         "emails": k["emails"],
         "addresses": k["addresses"],
@@ -65,7 +68,13 @@ def _is_work_url(method: dict) -> bool:
 
 
 EMPTY = from_contact(
-    {**dict.fromkeys((*TEXT_FIELDS, *DATE_FIELDS), ""), "birthday": "", "deceased": False}
+    {
+        **dict.fromkeys((*TEXT_FIELDS, *DATE_FIELDS), ""),
+        "birthday": "",
+        "deceased": False,
+        "no_birthday_event": False,
+        "death_yearly": False,
+    }
     | {"phones": [], "emails": [], "addresses": [], "circles": [], "contact_methods": []}
 )
 
@@ -73,8 +82,11 @@ EMPTY = from_contact(
 def from_form(f) -> dict:
     """The input as it is, so that it can be shown again unchanged after an error."""
 
-    def rows(prefix: str, parts: tuple) -> list[dict]:
-        columns = [[w.strip() for w in f.getlist(f"{prefix}_{part}")] for part in parts]
+    def rows(prefix: str, parts: tuple, names: dict | None = None) -> list[dict]:
+        """`names` are the form fields that aren't called like the part."""
+        columns = [
+            [w.strip() for w in f.getlist((names or {}).get(part, f"{prefix}_{part}"))] for part in parts
+        ]
         all_rows = [dict(zip(parts, values, strict=True)) for values in zip_longest(*columns, fillvalue="")]
         # A label alone is not an entry.
         return [z for z in all_rows if any(w for part, w in z.items() if part != "label")]
@@ -88,10 +100,13 @@ def from_form(f) -> dict:
             for x in (*TEXT_FIELDS, *DATE_FIELDS, *WORK_URL, "day", "month", "year")
         },
         "estimated": f.get("estimated") == "yes",
+        "no_birthday_event": f.get("no_birthday_event") == "yes",
         # The form only shows the date of death if this is ticked.
         **({"deceased": True} if f.get("deceased") == "yes" else {"deceased": False, "death_date": ""}),
+        "death_yearly": f.get("deceased") == "yes" and f.get("death_yearly") == "yes",
         "phones": rows("phone", ("value", "label")),
-        "emails": rows("email", ("value", "label")),
+        # Password managers take a field with "email" in its name for a login.
+        "emails": rows("email", ("value", "label"), {"label": "inbox_type"}),
         "addresses": addresses,
         "contact_methods": rows("contact_method", ("value", "label")),
         "circles": [w for w in (*f.getlist("circles"), f.get("new_circle", "").strip()) if w],
@@ -166,22 +181,11 @@ def entry(f) -> tuple[str, dict, int | None]:
     if kind not in KINDS:
         raise InvalidInput(t("That type of entry doesn’t exist."))
     details = {field: f.get(field, "") for field in KINDS[kind].fields}
-    if "done" in details:
-        details["done"] = details["done"] == "yes"
+    for flag in {"done", "yearly"} & details.keys():
+        details[flag] = details[flag] == "yes"
     if "people" in details:
         details["people"] = f.getlist("people")
     return kind, details, int(number) if number else None
-
-
-def single_value(k: dict, field: str, index: str, value: str) -> dict:
-    """A single value that was changed right on the page, as a field for the service."""
-    if field in ("how_met", "note", "food", "job", "company", "department", "nickname"):
-        return {field: value}
-    if field not in ("phones", "emails") or not index.isdecimal() or int(index) > len(k[field]):
-        raise InvalidInput(t("That field can’t be changed here."))
-    items = [dict(e) for e in k[field]] + [{"value": "", "label": ""}]
-    items[int(index)]["value"] = value.strip()
-    return {field: [e for e in items if e["value"]]}
 
 
 def _birthday(day: str, month: str, year: str, estimated: bool) -> str:

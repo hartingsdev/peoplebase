@@ -21,14 +21,18 @@ import radicale.config
 from radicale.item import get_etag
 from radicale.pathutils import sanitize_path
 
-from . import conflicts, vcard
+from . import conflicts, presence, vcard
+from .entries import participants
 from .i18n import t
-from .store import Store
+from .store import NO_EXTRAS, Store
+from .text import searchable
 
 USER = "me"
 INTERNAL = "system"
 ADDRESS_BOOK = f"/{USER}/contacts/"
 CALENDAR = f"/{USER}/birthdays/"
+# Contacts the devices don't get. No rule below lets them in, so for them it doesn't exist.
+HIDDEN = f"/{USER}/hidden/"
 
 RIGHTS = f"""
 [system]
@@ -90,8 +94,10 @@ class Dav:
             "peoplebase",
         )
         self._radicale = radicale.app.Application(configuration)
+        # What `save` was told about a contact whose details aren't stored yet.
+        self._coming: dict[str, dict] = {}
         self._set_up()
-        self.sync_birthdays()
+        self.refresh()
 
     # --- Access for the devices (WSGI) ---
 
@@ -129,29 +135,86 @@ class Dav:
     # --- Contacts for the rest of the app ---
 
     def cards(self) -> dict[str, tuple[str, str, str]]:
-        """All contacts: UID -> (path, ETag, vCard)."""
-        result = {}
-        for path, etag, text in self._list(ADDRESS_BOOK, "CR", "addressbook", "address", "carddav"):
+        """All contacts, also those the devices don't get: UID -> (path, ETag, vCard)."""
+        return {uid: card for book in (HIDDEN, ADDRESS_BOOK) for uid, card in self._cards(book)}
+
+    def _cards(self, book: str):
+        for path, etag, text in self._list(book, "CR", "addressbook", "address", "carddav"):
             try:
                 uid = vcard.parse(text).uid.value
             except Exception:
                 log.exception("The card %s is unreadable", path)
                 continue
-            result[uid] = (path, etag, text)
-        return result
+            yield uid, (path, etag, text)
 
-    def save(self, uid: str, text: str, etag: str | None, actor: str | None) -> None:
+    def save(
+        self, uid: str, text: str, etag: str | None, actor: str | None, extras: dict | None = None
+    ) -> None:
         """Writes a contact. `etag=None` means that it must not exist yet. Without an `actor` the change
-        is in the history already."""
+        is in the history already. `extras` are the details that are about to be stored with it."""
         with self.lock:
-            existing = self.cards().get(uid)
-            path = (
-                existing[0]
-                if existing
-                else f"{ADDRESS_BOOK}{hashlib.sha256(uid.encode()).hexdigest()[:32]}.vcf"
-            )
-            condition = {"HTTP_IF_MATCH": etag} if etag else {"HTTP_IF_NONE_MATCH": "*"}
-            self._internal("PUT", path, text, actor, CONTENT_TYPE="text/vcard; charset=utf-8", **condition)
+            if extras is not None:
+                self._coming[uid] = extras
+            try:
+                existing = self.cards().get(uid)
+                if existing:
+                    path = existing[0]
+                else:  # A new one goes straight to where it belongs, no device sees it on the way.
+                    path = f"{self._book(uid, text, self.store.extras(), self.store.device_rules())}"
+                    path += _file_name(uid)
+                condition = {"HTTP_IF_MATCH": etag} if etag else {"HTTP_IF_NONE_MATCH": "*"}
+                self._internal(
+                    "PUT", path, text, actor, CONTENT_TYPE="text/vcard; charset=utf-8", **condition
+                )
+            finally:
+                self._coming.pop(uid, None)
+
+    # --- Who the devices get ---
+
+    def refresh(self) -> None:
+        """Brings everything that follows from the contacts up to date."""
+        with self.lock:
+            self.arrange()
+            self.sync_birthdays()
+
+    def arrange(self) -> None:
+        """Moves each contact to the address book it belongs to. For devices that is deleting or adding
+        it. The card stays exactly as it is."""
+        with self.lock:
+            extras, rules = self.store.extras(), self.store.device_rules()
+            for book in (HIDDEN, ADDRESS_BOOK):
+                for uid, (path, etag, text) in list(self._cards(book)):
+                    target = self._book(uid, text, extras, rules)
+                    if target != book:
+                        self._move(uid, path, etag, text, target)
+
+    def _book(self, uid: str, text: str, extras: dict, rules: tuple[str, ...]) -> str:
+        extra = self._coming.get(uid) or extras.get(uid, NO_EXTRAS)
+        try:
+            away = presence.off_devices(lambda: vcard.as_dict(vcard.parse(text)), extra, rules)
+        except Exception:
+            log.exception("The rules can't be applied to %s", uid)
+            return ADDRESS_BOOK
+        return HIDDEN if away else ADDRESS_BOOK
+
+    def _move(self, uid: str, path: str, etag: str, text: str, book: str) -> None:
+        target = book + path.rsplit("/", 1)[1]
+        there = self._card(target)
+        if there is not None and vcard.parse(there).uid.value != uid:
+            target, there = book + _file_name(uid), self._card(book + _file_name(uid))
+        if there is None:
+            self._write("PUT", target, text, HTTP_IF_NONE_MATCH="*")
+        elif not vcard.same_card(there, text):  # An interrupted move leaves two equal copies only.
+            log.warning("The contact %s exists twice, both copies are kept", uid)
+            return
+        self._write("DELETE", path, HTTP_IF_MATCH=etag)
+
+    def _write(self, method: str, path: str, content: str = "", **extra) -> None:
+        """Past the history: nothing about the contact changes."""
+        request = self._request(method, path, content, CONTENT_TYPE="text/vcard; charset=utf-8", **extra)
+        status = self._raw(request)[0]
+        if not status.startswith("2"):
+            raise RuntimeError(f"{method} {path}: {status}")
 
     def delete(self, uid: str, etag: str, actor: str | None) -> None:
         with self.lock:
@@ -172,15 +235,22 @@ class Dav:
     def sync_birthdays(self) -> None:
         """Computes the calendar from scratch and writes only what differs."""
         with self.lock:
-            expected = {}
-            for uid, (_, _, text) in self.cards().items():
+            expected, extras, cards = {}, self.store.extras(), self.cards()
+            for uid, (_, _, text) in cards.items():
+                # Nobody needs to buy a present for somebody who has died.
+                deceased = extras.get(uid, {}).get("deceased")
+                reminders = () if deceased else self.store.reminders
+                if not presence.in_calendar(extras.get(uid, NO_EXTRAS)):
+                    continue
                 try:
-                    event = birthday_event(uid, vcard.parse(text))
+                    event = birthday_event(uid, vcard.parse(text), reminders)
                 except Exception:
                     log.exception("The birthday of %s is unreadable", uid)
                     continue
                 if event:
                     expected[f"{CALENDAR}{_event_id(uid)}.ics"] = event
+            for event_id, event in self._every_year(cards, extras):
+                expected[f"{CALENDAR}{event_id}.ics"] = event
             current = {
                 path: (etag, text)
                 for path, etag, text in self._list(CALENDAR, "C", "calendar", "calendar", "caldav")
@@ -195,14 +265,40 @@ class Dav:
             for path in current.keys() - expected.keys():
                 self._internal("DELETE", path, "", INTERNAL)
 
+    def _every_year(self, cards: dict, extras: dict):
+        """(ID, event) of the marked events and of the days of death somebody chose."""
+        names = {
+            uid: vcard.display_name(vcard.parse(text))
+            for uid, (_, _, text) in cards.items()
+            if presence.in_calendar(extras.get(uid, NO_EXTRAS))  # archived or left out
+        }
+        for e in self.store.entries():
+            about = sorted((names[u] for u in participants(e) & names.keys()), key=searchable)
+            if e["kind"] == "event" and e["yearly"] and about:
+                people = (
+                    about[0] if len(about) == 1 else t("{a} and {b}", a=", ".join(about[:-1]), b=about[-1])
+                )
+                number = _event_id(f"{e['id']}", "event")
+                title = t("{title}: {names}", title=e["title"], names=people)
+                yield number, _yearly_event(number, e["date"], title, self.store.reminders)
+        for uid, k in extras.items():
+            if uid in names and k["death_yearly"] and len(k["death_date"]) == 10:
+                number = _event_id(uid, "death")
+                title = t("Anniversary of death: {name}", name=names[uid])
+                yield number, _yearly_event(number, k["death_date"], title, ())  # quietly, without an alarm
+
     # --- Internals ---
 
     def _execute(self, environ, actor: str | None, device: bool = False) -> tuple[str, list, bytes]:
         method, path = environ["REQUEST_METHOD"], environ.get("PATH_INFO", "")
-        if method not in ("PUT", "DELETE") or not path.startswith(ADDRESS_BOOK):
+        # Devices are only let into the address book. The rest of the app also writes the hidden one.
+        books = ADDRESS_BOOK if device else (ADDRESS_BOOK, HIDDEN)
+        if method not in ("PUT", "DELETE") or not path.startswith(books):
             return self._raw(environ)
         with self.lock:
             before = self._card(path)
+            if device and method == "PUT" and before is None and (kept := self._hidden_one(environ, path)):
+                return self._keep_for_hidden(path, *kept, actor, environ.get("HTTP_IF_MATCH", ""))
             amended = method == "PUT" and self._clean(environ, path, before)
             sent = environ["wsgi.input"].getvalue()
             response = self._raw(environ)
@@ -222,10 +318,46 @@ class Dav:
                     except Exception:
                         log.exception("A change to %s is missing from the history", uid)
                     try:
-                        self.sync_birthdays()
+                        if device and before is None:
+                            self._stays_on_the_device(uid, after, actor)
+                        self.refresh()
                     except Exception:
-                        log.exception("The birthday calendar is out of date")
+                        log.exception("The birthday calendar or the address books are out of date")
             return response
+
+    def _stays_on_the_device(self, uid: str, text: str, actor: str) -> None:
+        """A contact made on a device stays there, even if the rules would not send it."""
+        extras, rules = self.store.extras(), self.store.device_rules()
+        extra = extras.get(uid, NO_EXTRAS)
+        if presence.off_devices(lambda: vcard.as_dict(vcard.parse(text)), extra, rules) == "rules":
+            self.store.set_extras(uid, {**extra, "on_devices": "always"}, actor)
+
+    def _hidden_one(self, environ, path: str) -> tuple[str, str, str] | None:
+        """For a device sending a contact it shouldn't have any more: UID, what we have, what it sent."""
+        sent = environ["wsgi.input"].getvalue()
+        try:
+            text = sent.decode()
+            uid = vcard.parse(text).uid.value
+        except Exception:  # noqa: BLE001 - not a card the app can read, Radicale's answer stands
+            return None
+        hidden = dict(self._cards(HIDDEN)).get(uid)
+        return (uid, hidden[2], text) if hidden else None
+
+    def _keep_for_hidden(
+        self, path: str, uid: str, current: str, sent: str, actor: str, if_match: str
+    ) -> tuple[str, list, bytes]:
+        """Nothing is refused and nothing appears twice: a change waits for the owner, and the device
+        is told that the card is gone."""
+        base = self._version(uid, if_match.strip())
+        if not any(known and vcard.same_card(sent, known) for known in (current, base)):
+            self.store.add_conflict(uid, actor, sent, base)
+        # Without the old version the device doesn't know this file is gone. An empty card that
+        # comes and goes tells it at its next sync.
+        if not if_match:
+            empty = f"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nFN:-\r\nN:-;;;;\r\nEND:VCARD\r\n"
+            self._write("PUT", path, empty, HTTP_IF_NONE_MATCH="*")
+            self._write("DELETE", path)
+        return "204 No Content", [("Content-Length", "0")], b""
 
     def _settle(self, path: str, current: str, sent: bytes, if_match: str, actor: str, refused) -> tuple:
         """A device changed a contact that was changed elsewhere in the meantime. What can be joined is
@@ -330,6 +462,7 @@ class Dav:
             (f"/{USER}/", "", ""),
             (ADDRESS_BOOK, '<CR:addressbook xmlns:CR="urn:ietf:params:xml:ns:carddav"/>', t("Contacts")),
             (CALENDAR, '<C:calendar xmlns:C="urn:ietf:params:xml:ns:caldav"/>', t("Birthdays")),
+            (HIDDEN, '<CR:addressbook xmlns:CR="urn:ietf:params:xml:ns:carddav"/>', "Hidden"),
         )
         for path, resource_type, name in collections:
             if self._raw(self._request("PROPFIND", path, HTTP_DEPTH="0"))[0].startswith("207"):
@@ -340,6 +473,10 @@ class Dav:
                 f"<D:displayname>{name}</D:displayname></D:prop></D:set></D:mkcol>"
             )
             self._internal("MKCOL", path, body)
+
+
+def _file_name(uid: str) -> str:
+    return hashlib.sha256(uid.encode()).hexdigest()[:32] + ".vcf"
 
 
 def password_from(header: str) -> str | None:
@@ -397,8 +534,8 @@ def _as_text(path: str) -> str:
         return path
 
 
-def _event_id(uid: str) -> str:
-    return "birthday-" + hashlib.sha256(uid.encode()).hexdigest()[:32]
+def _event_id(key: str, kind: str = "birthday") -> str:
+    return f"{kind}-" + hashlib.sha256(key.encode()).hexdigest()[:32]
 
 
 def _content_lines(ics: str) -> list[str]:
@@ -411,11 +548,28 @@ def _escaped(text: str) -> str:
     return text.replace("\n", " ")
 
 
-def birthday_event(uid: str, card) -> str | None:
-    """The event depends only on contact and language: same contact, same event."""
+REMIND_AT = 9  # o'clock. The events last all day and would otherwise be announced at midnight.
+
+
+def _alarm(days_before: int, title: str) -> list[str]:
+    """Relative to the start of the day, so that it fits every year and 28 February as well."""
+    hours = REMIND_AT - 24 * days_before
+    days, rest = divmod(abs(hours), 24)
+    trigger = f"PT{hours}H" if hours >= 0 else f"-P{f'{days}D' if days else ''}T{rest}H"
+    return ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{title}", f"TRIGGER:{trigger}", "END:VALARM"]
+
+
+def birthday_event(uid: str, card, reminders: tuple[int, ...]) -> str | None:
+    """The event depends only on contact, language and reminders: same contact, same event."""
     when = vcard.birthday(card)
     if when is None:
         return None
+    title = t("Birthday: {name}", name=vcard.display_name(card))
+    return _yearly_event(_event_id(uid), when, title, reminders)
+
+
+def _yearly_event(event_id: str, when: str, title: str, reminders: tuple[int, ...]) -> str | None:
+    """`when` is `YYYY-MM-DD` or `--MM-DD`. The year, if known, is added to the title."""
     without_year = when.startswith("--")
     year = 2000 if without_year else int(when[:4])
     month, day = int(when[-5:-3]), int(when[-2:])
@@ -423,22 +577,23 @@ def birthday_event(uid: str, card) -> str | None:
         start = date(year, month, day)
     except ValueError:
         return None
-    # People born on 29 February get the 28th in other years.
+    # What happened on 29 February is on the 28th in other years.
     rule = "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" if (month, day) == (2, 29) else "FREQ=YEARLY"
-    title = t("Birthday: {name}", name=vcard.display_name(card)) + ("" if without_year else f" ({year})")
+    title = _escaped(title + ("" if without_year else f" ({year})"))
     return "\r\n".join(
         [
             "BEGIN:VCALENDAR",
             "VERSION:2.0",
             "PRODID:-//Peoplebase//Birthdays//EN",
             "BEGIN:VEVENT",
-            f"UID:{_event_id(uid)}",
+            f"UID:{event_id}",
             "DTSTAMP:20000101T000000Z",
             f"DTSTART;VALUE=DATE:{start:%Y%m%d}",
             f"DTEND;VALUE=DATE:{start + timedelta(days=1):%Y%m%d}",
             f"RRULE:{rule}",
-            f"SUMMARY:{_escaped(title)}",
+            f"SUMMARY:{title}",
             "TRANSP:TRANSPARENT",
+            *(line for days in reminders for line in _alarm(days, title)),
             "END:VEVENT",
             "END:VCALENDAR",
             "",

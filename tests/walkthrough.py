@@ -112,6 +112,7 @@ def visit(http, uid: dict[str, str]) -> dict[str, object]:
         "people": "/people",
         "person": z,
         "network": "/network",
+        "calendar": "/calendar",
         "new": "/new",
         "new_me": "/new?me=yes",
         "selected": f"/network?person={uid['zora']}",
@@ -140,9 +141,6 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
 
     def version(who="zora"):
         return v.contact(uid[who])["version"]
-
-    def field(**details):
-        return http.post(z + "/field", data={"version": version(), **details})
 
     def edit(**details):
         f = read_form(http.get(z + "/edit").text)
@@ -182,8 +180,6 @@ def trigger(http, v, uid: dict[str, str]) -> dict[str, object]:
         "through_self": edit(met_through=uid["zora"]),
         "contact_method": edit(contact_method_value="@a", contact_method_label=""),
         "date": edit(deceased="yes", death_date="Blip"),
-        "field_unknown": field(field="uid", value="1"),
-        "field_conflict": http.post(z + "/field", data={"version": "1", "field": "note", "value": "1"}),
         "entry_unknown": entry(kind="Blip"),
         "entry_empty": entry(kind="event", title=""),
         "entry_link": entry(kind="link", title="Blip", value="Blip"),
@@ -298,5 +294,5 @@ def twins(http, v, uid: dict[str, str]) -> dict[str, object]:
 def empty_pages(http) -> dict[str, object]:
     """What there is to see before the first contact."""
     paths = ("/", "/people", "/network", "/history", "/settings", "/people?view=to-complete")
-    paths += ("/people?view=birthdays", "/new")
+    paths += ("/people?view=birthdays", "/new", "/calendar")
     return {f"empty {p}": http.get(p) for p in paths}

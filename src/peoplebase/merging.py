@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from . import relationships as rel
-from .entries import participants, shared, summary
+from .entries import ONCE, participants, same, shared, summary
 from .i18n import t
 from .store import Change, to_json
 from .vcard import FIELD_LABELS, InvalidInput
@@ -127,6 +127,8 @@ def new_fields(plan: Plan, values: dict) -> dict:
     result = {f: w for f, w in values.items() if f != "photo"}
     for f in SINGLE:
         ours, theirs = plan.keep.get(f), plan.other.get(f)
+        if f == "archived":  # Who is merged into someone current doesn't take them out of the lists.
+            continue
         if theirs and f not in plan.differences:
             value = _containing(f, ours, theirs) if ours else theirs
             if value != ours:
@@ -142,8 +144,11 @@ def move(plan: Plan, birthday: str, everyone: dict, store) -> None:
         if extra["met_through"] == other and uid not in (keep, other):
             new = to_json({**extra, "met_through": keep})
             changes.append(Change("extras", uid, to_json(extra), new))
+    kept = [e for e in store.entries() if e["uid"] == keep]
     for e in store.entries():
-        if other in (people := participants(e)):
+        if e["uid"] == other and e["kind"] in ONCE and any(same(e, k) for k in kept):
+            changes.append(Change("entry", other, to_json(e), None))
+        elif other in (people := participants(e)):
             people = people - {other} | {keep}  # a moment both were in stays one
             new = shared({**e, "people": people}, keep if e["uid"] == other else e["uid"], people)
             changes.append(Change("entry", new["uid"], to_json(e), to_json(new)))
@@ -181,6 +186,9 @@ def _move_relationships(plan: Plan, birthday: str, everyone: dict, existing: lis
             if dropped := [p for p in (rel.period(b["since"], b["until"]),) if p and not _contains(new, b)]:
                 text = rel.full_sentence(new, names)
                 plan.notes.append(t("{text}: “{period}” is dropped", text=text, period=dropped[0]))
+            if b.get("custom_label", "") != new.get("custom_label", ""):
+                text = rel.full_sentence(new, names)
+                plan.notes.append(t("{text}: “{period}” is dropped", text=text, period=b["custom_label"]))
         after[a, kind, c] = moved[a, kind, c] = new
     for key, new in moved.items():
         before = stored.get(key)

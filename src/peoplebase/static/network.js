@@ -35,8 +35,8 @@ const roleOf = (edges, i) => {
   const current = edges.filter((k) => !k.ended);
   return [...new Set((current.length ? current : edges).map((k) => (k.a === i ? k.b_is : k.a_is)))].join(", ");
 };
-const sentence = (a, kind, b, name = "short") =>
-  text(data.kinds[kind].sentence, { a: data.nodes[a][name], b: data.nodes[b][name], relationship: labelOf(kind, a) });
+const sentence = (a, kind, b, custom, name = "short") =>
+  text(data.kinds[kind].sentence, { a: data.nodes[a][name], b: data.nodes[b][name], relationship: custom || labelOf(kind, a) });
 
 // The last picture is remembered so that a new relationship doesn't move everything. app.js removes it when
 // somebody else signs in.
@@ -133,7 +133,7 @@ function buildNodes() {
   const earlier = new Map(nodes.map((k) => [k.slug, k.now]));
   nodes = data.nodes.map((k, i) => {
     const caption = el("g", { class: "caption" }, el("text", { class: "name" }), el("text", { class: "role" }));
-    const e = el("a", { href: k.path, class: `node ${k.color}${k.me ? " me" : ""}`, tabindex: -1, draggable: "false" },
+    const e = el("a", { href: k.path, class: `node ${k.color}${k.me ? " me" : ""}${k.archived ? " archived" : ""}`, tabindex: -1, draggable: "false" },
       el("title"), el("circle", { r: R + 12, class: "hit-area" }), el("circle", { r: R + 5, class: "ring" }), el("circle", { r: R, class: "disc" }),
       el("text", { class: "initials", y: 1 }, k.initials));
     if (k.photo) e.append(el("image", { href: `${k.path}/photo`, x: -R, y: -R, width: 2 * R, height: 2 * R, preserveAspectRatio: "xMidYMid slice" }));
@@ -377,7 +377,7 @@ function highlight() {
   for (const k of nodes) k.e.classList.toggle("dimmed", !!bright && !bright.has(k.i));
   background.classList.toggle("muted", whole && (!!hovered || filter?.circle !== undefined));
   background.dataset.only = whole && !hovered ? (filter?.group ?? "") : "";
-  for (const e of document.querySelectorAll("#network-alone li a"))
+  for (const e of document.querySelectorAll("#network-alone li a[data-person]:not([data-connect])"))
     e.classList.toggle("dimmed", !!filter && !hovered && !matching().has(nodeByPath(e.href)));
 }
 const matching = () => new Set(nodes.filter((k) => (filter.circle !== undefined
@@ -492,8 +492,17 @@ stage.addEventListener("click", (e) => {
   const i = nodeByPath(link.href);
   if (i < 0) return;
   e.preventDefault();
-  pick(i);
+  if ("connect" in link.dataset) connect(i);
+  else pick(i);
 });
+/** The person with the form for a new relationship open. */
+async function connect(i) {
+  await go({ kind: "person", i, fresh: true });
+  const details = $("#network-content .add-relationship");
+  if (!details) return;
+  details.open = true;
+  $("select", details).focus();
+}
 panel.querySelector(".close").addEventListener("click", back);
 $("#network-all").addEventListener("click", () => go({ kind: "all" }));
 $("#network-question button").addEventListener("click", back);
@@ -599,8 +608,8 @@ function showPair() {
   const steps = (path ?? []).slice(1).map((b, n) => {
     const a = path[n], { edges } = neighborsOf(a, data.edges).find((p) => p.i === b);
     const say = (k) => {
-      const words = sentence(a, k.a === a ? k.kind : data.kinds[k.kind].inverse, b);
-      return `${[(k.ended && data.kinds[k.kind].together) || words, k.period].filter(Boolean).join(", ")}.`; // not "is married" when it's over
+      const words = sentence(a, k.a === a ? k.kind : data.kinds[k.kind].inverse, b, k.custom_label);
+      return `${[(k.ended && !k.custom_label && data.kinds[k.kind].together) || words, k.period].filter(Boolean).join(", ")}.`; // not "is married" when it's over
     };
     const step = document.createElement("li");
     step.append(edges.filter((k) => !k.ended).map(say).join(" "));
@@ -619,7 +628,7 @@ function showPair() {
     group.append(...g.kinds.map((kind) => new Option(sentence(i, kind, j), kind)));
     return group;
   }));
-  for (const field of ["kind", "since", "until"]) form.elements[field].value = "";
+  for (const field of ["kind", "since", "until", "custom_label"]) form.elements[field].value = "";
   $(".error", form)?.remove();
   showInverse();
 }
@@ -632,14 +641,14 @@ $("form", pairCard).elements.kind.addEventListener("change", showInverse);
 
 // Change relationships, here and in the person view, without leaving the network.
 panel.addEventListener("submit", async (e) => {
-  const form = e.target.closest('form[action*="/relationships"]');
+  const form = e.target.closest('form[action*="/relationships"], form[action$="/no-relationship"]');
   if (!form) return;
   e.preventDefault();
   const i = state.i, button = $("button:not([type=button])", form);
   $(".error", form)?.remove();
   button.disabled = true;
   try {
-    const response = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), headers: { "X-Fragment": "person" } });
+    const response = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form, e.submitter)), headers: { "X-Fragment": "person" } });
     if (new URL(response.url).pathname.startsWith("/login")) return location.reload();
     if (!response.ok) throw new Error(await response.text());
     const slug = nodes[i].slug;
