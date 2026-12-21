@@ -33,6 +33,12 @@ ESTIMATE_OFF = 10  # years an estimated year of birth may be wrong
 COMMON_CIRCLES = (q("Family"), q("Friends"), q("Work"))
 # Offered in the form as well, but not shown anywhere before somebody is in them.
 MORE_CIRCLES = (q("School"), q("University"), q("Neighbours"), q("Club"))
+# Offered as the type of an entry, before the ones that are in use.
+USUAL_LABELS = {
+    "phones": (q("Mobile"), q("Home"), q("Work"), q("Fax"), q("Other")),
+    "emails": (q("Home"), q("Work"), q("Other")),
+    "addresses": (q("Home"), q("Work"), q("Other")),
+}
 # All other names in the history were chosen by the user.
 ACTORS = {BROWSER: q("Browser"), AI: q("AI (OAuth)")}
 
@@ -190,6 +196,17 @@ class ContactService:
         """All circles and a few more that many people need."""
         names = [name for name, _ in self.circles()]
         return names + [t(c) for c in MORE_CIRCLES if not set(in_all_languages(c)) & set(names)]
+
+    def label_suggestions(self, field: str) -> list[str]:
+        """The usual types of a phone number, email address or postal address, then others in use."""
+        usual = [t(label) for label in USUAL_LABELS[field]]
+        used = Counter(z["label"] for k in self._everyone().values() for z in k[field] if z["label"])
+        known = {label.casefold() for label in usual}
+        for label, _ in sorted(used.items(), key=lambda x: (-x[1], x[0].casefold())):
+            if label.casefold() not in known:
+                known.add(label.casefold())
+                usual.append(label)
+        return usual
 
     def _connected(self, everyone: dict) -> list[dict]:
         return [b for b in self.store.relationships() if b["a"] in everyone and b["b"] in everyone]
