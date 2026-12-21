@@ -138,3 +138,12 @@ def test_last_contact_order_and_promises_leave_out_archived(service, old):
     assert names(service.contacts(by="last_contact")) == ["Ben"]
     assert [p["title"] for p in service.promises()] == ["Send the photos"]
     assert [p["title"] for p in service.home(TODAY)["promises"]] == ["Send the photos"]
+
+
+def test_the_calendar_page_leaves_out_archived_only(service, old):
+    ben = new(service, "Ben", birthday="1990-05-10")
+    service.update(ben, {"no_birthday_event": True}, None, BROWSER)
+    assert names(service.birthdays_in(2026, 5)) == ["Olga", "Ben"]
+    service.archive(old, BROWSER)
+    # Leaving someone out of the calendar of the devices doesn't hide them in the app.
+    assert names(service.birthdays_in(2026, 5)) == ["Ben"]
