@@ -37,7 +37,7 @@ from .merging import JOINABLE
 from .service import CircleExists, NotFound
 from .store import BROWSER, TIMEZONE
 from .text import searchable
-from .vcard import FIELD_LABELS, TYPE_TO_LABEL, InvalidInput, has_day, image_type
+from .vcard import FIELD_LABELS, InvalidInput, has_day, image_type
 
 SESSION_DURATION = timedelta(days=30)
 ACTOR = BROWSER
@@ -724,7 +724,10 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             similar=similar,
             months=list(enumerate(map(t, MONTHS), 1)),
             genders=[(value, t(name)) for value, name in GENDERS.items()],
-            labels=[t(TYPE_TO_LABEL[vcard_type]) for vcard_type in ("cell", "home", "work", "fax")],
+            types={
+                kind: service.label_suggestions(field)
+                for kind, field in (("phone", "phones"), ("email", "emails"), ("address", "addresses"))
+            },
             services=[t("Website"), "Signal", "Telegram", "Threema", "WhatsApp", "Matrix", "Instagram"],
             people=[p for p in service.contacts() if not k or p["uid"] != k["uid"]],
         )

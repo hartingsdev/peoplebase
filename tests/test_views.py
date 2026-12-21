@@ -5,6 +5,8 @@ import sqlite3
 
 import pytest
 from helpers import ADDRESS_BOOK, field, read_form, vcard
+from playwright.sync_api import expect
+from test_interface import browser  # noqa: F401
 
 from peoplebase.store import Store
 from peoplebase.vcard import apply, as_dict, parse
@@ -264,3 +266,26 @@ def test_skipping_leads_only_back_into_the_app(me, service, back):
     version = service.contact(tom)["version"]
     response = me.post(f"/contacts/{tom}/complete", data={"version": version, "skip": "yes", "back": back})
     assert response.url.path == "/"
+
+
+def test_completed_contacts_leave_the_list_without_reloading(browser, service):  # noqa: F811
+    service.create({"first_name": "Ben"}, "Test")
+    tom = service.create({"first_name": "Tom"}, "Test")
+    browser.goto("/people?view=to-complete")
+    rows = browser.locator("#results .list-item")
+    count = browser.locator('.sidebar a[href="/people?view=to-complete"] b')
+    expect(rows).to_have_count(2)
+    expect(count).to_have_text("2")
+    rows.filter(has_text="Tom").click()
+    browser.evaluate("window.notReloaded = true")
+    person = browser.locator("#person")
+    person.locator(".add-relationship summary").click()
+    person.get_by_label("Person").select_option(label="Ben")
+    person.get_by_label("Type of relationship").select_option("friend")
+    person.get_by_role("button", name="Add", exact=True).click()
+    # Ben is connected too once there is a relationship.
+    expect(rows).to_have_count(0)
+    expect(count).to_have_count(0)
+    expect(person.locator("h1")).to_have_text("Tom")
+    assert browser.url.split("?")[0].endswith(f"/contacts/{tom}")
+    assert browser.evaluate("window.notReloaded")

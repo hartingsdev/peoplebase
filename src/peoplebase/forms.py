@@ -72,8 +72,11 @@ EMPTY = from_contact(
 def from_form(f) -> dict:
     """The input as it is, so that it can be shown again unchanged after an error."""
 
-    def rows(prefix: str, parts: tuple) -> list[dict]:
-        columns = [[w.strip() for w in f.getlist(f"{prefix}_{part}")] for part in parts]
+    def rows(prefix: str, parts: tuple, names: dict | None = None) -> list[dict]:
+        """`names` are the form fields that aren't called like the part."""
+        columns = [
+            [w.strip() for w in f.getlist((names or {}).get(part, f"{prefix}_{part}"))] for part in parts
+        ]
         all_rows = [dict(zip(parts, values, strict=True)) for values in zip_longest(*columns, fillvalue="")]
         # A label alone is not an entry.
         return [z for z in all_rows if any(w for part, w in z.items() if part != "label")]
@@ -90,7 +93,8 @@ def from_form(f) -> dict:
         # The form only shows the date of death if this is ticked.
         **({"deceased": True} if f.get("deceased") == "yes" else {"deceased": False, "death_date": ""}),
         "phones": rows("phone", ("value", "label")),
-        "emails": rows("email", ("value", "label")),
+        # Password managers take a field with "email" in its name for a login.
+        "emails": rows("email", ("value", "label"), {"label": "inbox_type"}),
         "addresses": addresses,
         "contact_methods": rows("contact_method", ("value", "label")),
         "circles": [w for w in (*f.getlist("circles"), f.get("new_circle", "").strip()) if w],
