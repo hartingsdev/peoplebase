@@ -35,7 +35,7 @@ from .entries import overdue, summary
 from .i18n import DEFAULT, capitalized, current, in_all_languages, names, plural, q, select_language, t
 from .merging import JOINABLE
 from .service import CircleExists, NotFound
-from .store import BROWSER, TIMEZONE
+from .store import BROWSER, REMINDER_CHOICES, TIMEZONE
 from .text import searchable
 from .vcard import FIELD_LABELS, InvalidInput, has_day, image_type
 
@@ -1057,6 +1057,8 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             account_name=store.name,
             languages=names(),
             map_service=store.map_service,
+            reminders=store.reminders,
+            reminder_choices=REMINDER_CHOICES,
             notice=notice(request),
         )
 
@@ -1098,6 +1100,11 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         store.revoke_key(request.path_params["number"])
         flash(request, t("Access revoked."))
         return redirect("/settings")
+
+    def set_reminders(request, f):
+        service.set_reminders(f.getlist("days"))
+        flash(request, t("Saved."))
+        return redirect("/settings#reminders")
 
     def set_map_service(request, f):
         service.set_map_service(f.get("map_service", ""))
@@ -1155,6 +1162,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/settings/circles", endpoint(set_circle), methods=["POST"]),
         Route("/settings/you", endpoint(set_me), methods=["POST"]),
         Route("/settings/map", endpoint(set_map_service), methods=["POST"]),
+        Route("/settings/reminders", endpoint(set_reminders), methods=["POST"]),
         Route("/settings/access/{number:int}/renew", endpoint(renew), methods=["POST"]),
         Route("/settings/access/{number:int}/revoke", endpoint(revoke), methods=["POST"]),
         Route("/language", endpoint(set_language), methods=["POST"]),

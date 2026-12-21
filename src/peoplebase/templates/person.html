@@ -156,7 +156,7 @@
     {% for kind, a in entry_kinds.items() if kind not in ("note", "moment", "fact", "interest", "promise") and k.entries[kind] %}
     <section>
       <h2>{{ t(a.plural) }}</h2>
-      <ul class="entries">{% for e in k.entries[kind] %}{{ entry_row(path, kind, a, e) }}{% endfor %}</ul>
+      <ul class="entries">{% for e in k.entries[kind] %}{{ entry_row(path, kind, a, e, companions) }}{% endfor %}</ul>
     </section>
     {% endfor %}
   </div>
@@ -164,7 +164,7 @@
   <section class="add">
     <h2>{{ t("Add") }}</h2>
     {% for kind, a in entry_kinds.items() if kind not in ("moment", "fact", "interest", "promise") %}
-    <details name="add"><summary>{{ ic(a.icon) }}{{ t(a.name)|capitalized }}</summary><div class="field-box">{{ entry_form(path, kind, a) }}</div></details>
+    <details name="add"><summary>{{ ic(a.icon) }}{{ t(a.name)|capitalized }}</summary><div class="field-box">{{ entry_form(path, kind, a, companions=companions) }}</div></details>
     {% endfor %}
     {% if not k.food %}<a href="{{ path }}/edit#food">{{ ic("cutlery") }}{{ t("Food") }}</a>{% endif %}
   </section>
