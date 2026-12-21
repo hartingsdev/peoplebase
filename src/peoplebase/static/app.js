@@ -224,6 +224,7 @@ function edit(button) {
       wrapper.innerHTML = text;
       const fresh = $("#person", wrapper);
       person.replaceWith(fresh);
+      refreshAround();
       if (keepFocus) $(`[data-field="${field}"][data-index="${index}"]`, fresh)?.focus();
     } catch (error) {
       finished = false;
@@ -279,6 +280,7 @@ document.addEventListener("submit", async (e) => {
     person.replaceWith(fresh);
     // Facts and interests often come several at a time.
     if (form.matches(".quick-add")) $(`.quick-add.${form.kind.value} input[name=title]`, fresh).focus();
+    refreshAround();
   } catch (error) {
     button.disabled = false;
     const notice = Object.assign(document.createElement("p"), { className: "error", textContent: readable(error) });
@@ -481,11 +483,36 @@ function changedChoice(select) {
   return [...select.options].some((option, i) => option.selected !== chosen[i]);
 }
 
-async function refresh() {
+/** The address of this page. The search typed into the list counts, not the one it was loaded with. */
+function currentUrl() {
   const url = new URL(location.href);
-  // The search typed into the list counts, not the one the page was loaded with.
   const search = $("form[data-search]:not([data-popup]) [name=search]");
   if (search) search.value.trim() ? url.searchParams.set("search", search.value) : url.searchParams.delete("search");
+  return url;
+}
+
+/** Replaces parts and the menu with those of a fresh page. Scrolling and focus stay where they are. */
+function showFresh(fresh, parts) {
+  const scrolled = [document.scrollingElement, $("main"), ...parts].map((e) => [e, e.scrollTop]);
+  const focused = document.activeElement?.closest("[data-refresh]") && document.activeElement.getAttribute("href");
+  for (const part of parts) part.replaceChildren(...$(`[data-refresh="${part.dataset.refresh}"]`, fresh).childNodes);
+  refreshMenu(fresh);
+  for (const [element, top] of scrolled) element.scrollTop = top;
+  if (focused) $(`[data-refresh] [href="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+}
+
+/** After a change in the person view: the list beside it and the numbers in the menu follow. */
+async function refreshAround() {
+  const before = location.href;
+  let text;
+  try { text = await fetchPage(currentUrl()); } catch { return; } // saved, the next page shows it
+  if (location.href !== before) return refreshAround(); // someone else is open now
+  const fresh = new DOMParser().parseFromString(text, "text/html");
+  showFresh(fresh, [...document.querySelectorAll('[data-refresh="list"]')]);
+}
+
+async function refresh() {
+  const url = currentUrl();
   const before = location.href;
   const text = await fetchPage(url);
   if (busy() || location.href !== before) return; // something started meanwhile, that wins
@@ -493,12 +520,7 @@ async function refresh() {
   const parts = [...document.querySelectorAll("[data-refresh]")];
   if (parts.some((part) => !$(`[data-refresh="${part.dataset.refresh}"]`, fresh))) return location.reload();
 
-  const scrolled = [document.scrollingElement, $("main"), ...parts].map((e) => [e, e.scrollTop]);
-  const focused = document.activeElement?.closest("[data-refresh]") && document.activeElement.getAttribute("href");
-  for (const part of parts) part.replaceChildren(...$(`[data-refresh="${part.dataset.refresh}"]`, fresh).childNodes);
-  refreshMenu(fresh);
-  for (const [element, top] of scrolled) element.scrollTop = top;
-  if (focused) $(`[data-refresh] [href="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  showFresh(fresh, parts);
   const person = $("#person:not(#sheet *)");
   if (person) document.title = `${person.ariaLabel} · Peoplebase`;
 }
