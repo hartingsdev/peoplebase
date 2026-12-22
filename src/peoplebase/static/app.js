@@ -166,6 +166,19 @@ document.addEventListener("keydown", (e) => {
   (items[next] ?? (next < 0 ? $("input[type=search]") : items[now]))?.focus();
 });
 
+/** The button or field that was used is gone with the old view. Without this, the keyboard starts at the
+    top of the page again. */
+function stayAt(person, heading) {
+  const section = [...person.querySelectorAll("section")].find((s) => s.querySelector("h2")?.textContent === heading);
+  let target = section?.querySelector(".add-relationship > summary, details[name=add] > summary")
+    ?? section?.querySelector("summary, input:not([type=hidden]), button, a[href]");
+  if (!target) {
+    target = section?.querySelector("h2") ?? person.querySelector("h1");
+    target.tabIndex = -1;
+  }
+  target.focus({ preventScroll: true });
+}
+
 // --- Forms in the person view, without changing the page ---
 
 document.addEventListener("submit", async (e) => {
@@ -189,9 +202,11 @@ document.addEventListener("submit", async (e) => {
     const wrapper = document.createElement("div");
     wrapper.innerHTML = text;
     const fresh = $("#person", wrapper);
+    const heading = form.closest("section")?.querySelector("h2")?.textContent;
     person.replaceWith(fresh);
     // Facts and interests often come several at a time.
     if (form.matches(".quick-add")) $(`.quick-add.${form.kind.value} input[name=title]`, fresh).focus();
+    else stayAt(fresh, heading);
     refreshAround();
   } catch (error) {
     button.disabled = false;
@@ -201,9 +216,9 @@ document.addEventListener("submit", async (e) => {
   }
 });
 document.addEventListener("toggle", (e) => {
-  if (e.target.open && e.target.matches?.(".add details, .entry-row details, .surroundings details, .moments > .older")) {
+  if (e.target.open && e.target.matches?.(".add details, .entry-row details, .surroundings details, .moments > .older, .add-relationship")) {
     for (const picker of e.target.querySelectorAll(".people-picker")) showChosen(picker);
-    e.target.querySelector("select[name=kind], input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
+    e.target.querySelector("[role=combobox], select[name=kind], input:not([type=hidden], [type=radio], [type=checkbox]), textarea")?.focus();
   }
 }, true);
 
@@ -251,6 +266,7 @@ for (const details of document.querySelectorAll("details[open]:has(> dialog)")) 
 // --- The person of a new relationship: type to find them, or to add somebody new ---
 
 /** Puts a field with suggestions in front of the list. The list stays and is what gets sent. */
+let suggestionLists = 0;
 function personPicker(form) {
   const select = $("select[name=person]", form);
   if (!select || select.hidden) return;
@@ -264,17 +280,21 @@ function personPicker(form) {
   });
   field.setAttribute("aria-label", $(".visually-hidden", label).textContent);
   field.setAttribute("aria-expanded", "false");
-  Object.assign(list, { className: "suggestions", hidden: true });
+  Object.assign(list, { className: "suggestions", hidden: true, id: `suggestions-${++suggestionLists}` });
+  field.setAttribute("aria-controls", list.id);
   list.setAttribute("role", "listbox");
   let marked = -1, added;
   const mark = (i) => {
     marked = i;
     [...list.children].forEach((item, n) => item.setAttribute("aria-selected", n === i));
+    if (list.children[i]) field.setAttribute("aria-activedescendant", list.children[i].id);
+    else field.removeAttribute("aria-activedescendant");
     list.children[i]?.scrollIntoView({ block: "nearest" });
   };
   const close = () => {
     list.hidden = true;
     field.setAttribute("aria-expanded", "false");
+    field.removeAttribute("aria-activedescendant");
   };
   const choose = (value, name) => {
     if (value.startsWith("new:")) {
@@ -291,9 +311,10 @@ function personPicker(form) {
       .map((o) => [o.value, o.textContent, o.textContent]);
     if (typed && !found.some(([, name]) => simplified(name) === simplified(typed)))
       found.push([`new:${typed}`, typed, select.dataset.new + typed]);
-    list.replaceChildren(...found.map(([value, name, text]) => {
+    list.replaceChildren(...found.map(([value, name, text], n) => {
       const item = Object.assign(document.createElement("li"), { textContent: text });
       item.setAttribute("role", "option");
+      item.id = `${list.id}-${n}`;
       item.addEventListener("mousedown", (e) => e.preventDefault()); // the field keeps the focus
       item.addEventListener("click", () => choose(value, name));
       return item;
