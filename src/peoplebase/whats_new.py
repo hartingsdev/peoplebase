@@ -41,6 +41,7 @@ NOTES = (
             q("Choose light or dark under “Settings”, or follow your device. The network is light now, too."),
             q("The network appears much faster, and you can go elsewhere while it is still being drawn."),
             q("Choose the country of an address from a list."),
+            q("To delete or archive a contact, open “Edit”. The buttons are at the end."),
             q(
                 "New pages under “Settings”: “About and licences” with the version you are using, and this one."
             ),

@@ -307,6 +307,8 @@ section:not(.wide) > .entries > .entry-row:first-child { border-top: 0; padding-
 .entry-form .check { display: flex; align-items: center; gap: 9px; }
 .entry-form .button { justify-self: start; }
 .entry-form .choice, .add-relationship .choice { grid-column: 1 / -1; margin: 0; }
+.rules { border: 0; margin-bottom: 14px; }
+.rules legend { font-weight: 620; padding: 0; }
 .entry-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .entry-form legend { padding: 0 0 5px; font-weight: 550; }
 .choices div { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -358,7 +358,8 @@ def create_mcp_server(
 
     @tool()
     def get_device_rules() -> dict[str, Any]:
-        """Which contacts go to phone and computer: without a rule all of them, otherwise those one rule fits.
+        """Which contacts go to phone and computer: without a rule all of them, otherwise those one of the chosen rules fits.
+        "alive" is different: it is a condition that has to hold as well.
         `available` explains the rules. The choice of a single contact (on_devices) wins over them."""
         there, everyone = service().on_device_count()
         available = {rule: t(name) for rule, name in presence.RULES.items()}

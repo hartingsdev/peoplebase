@@ -7,7 +7,7 @@ from .i18n import q
 
 # What can be chosen per contact. Nothing: the rules of the settings decide.
 CHOICES = {"": q("As the settings say"), "always": q("Always"), "never": q("Never")}
-# Rules of the settings. A contact goes to the devices if one of the chosen ones fits, without any all do.
+# Rules of the settings. Of the chosen ones a contact has to fit one, and every condition. Without any all go.
 RULES = {
     "phone": q("Has a phone number"),
     "email": q("Has an email address"),
@@ -16,6 +16,8 @@ RULES = {
     "circle": q("Is in a circle"),
     "alive": q("Is not deceased"),
 }
+# Not one of several ways in: these have to hold.
+CONDITIONS = ("alive",)
 _FIELDS = {"phone": "phones", "email": "emails", "address": "addresses", "circle": "circles"}
 
 
@@ -38,7 +40,10 @@ def off_devices(card, extras: dict, rules: tuple[str, ...]) -> str:
     if not rules:
         return ""
     values = card()
-    return "" if any(matches(values, extras, rule) for rule in rules) else "rules"
+    ways = [rule for rule in rules if rule not in CONDITIONS]
+    fits = not ways or any(matches(values, extras, rule) for rule in ways)
+    holds = all(matches(values, extras, rule) for rule in rules if rule in CONDITIONS)
+    return "" if fits and holds else "rules"
 
 
 def in_calendar(extras: dict) -> bool:
