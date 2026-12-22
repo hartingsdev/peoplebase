@@ -38,6 +38,8 @@ NOTES = (
             q(
                 "Choose who goes to your phone and computer, and archive contacts you no longer need in your lists."
             ),
+            q("Choose light or dark under “Settings”, or follow your device. The network is light now, too."),
+            q("The network appears much faster, and you can go elsewhere while it is still being drawn."),
             q("Choose the country of an address from a list."),
             q(
                 "New pages under “Settings”: “About and licences” with the version you are using, and this one."

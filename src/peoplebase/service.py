@@ -15,6 +15,7 @@ from . import changes as what_changed
 from . import conflicts, duplicates, merging, presence, schema, vcard
 from . import entries as entry_types
 from . import relationships as rel
+from .appearance import THEMES
 from .countries import COUNTRIES
 from .dates import format_date, parse_date
 from .dav import Conflict, Dav
@@ -1202,6 +1203,13 @@ class ContactService:
         if name not in MAP_CHOICES:
             raise InvalidInput(t("That map service isn’t available. Please choose one from the list."))
         self.store.set_map_service(name)
+
+    # --- Light or dark ---
+
+    def set_theme(self, theme: str) -> None:
+        if theme not in THEMES:
+            raise InvalidInput(t("That appearance isn’t available. Please choose one from the list."))
+        self.store.set_theme(theme)
 
     # --- Reminders ---
 

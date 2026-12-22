@@ -1130,5 +1130,13 @@
   "Choose who goes to your phone and computer, and archive contacts you no longer need in your lists.": "Lege fest, wer auf Handy und Computer kommt, und archiviere Kontakte, die du nicht mehr in deinen Listen brauchst.",
   "Choose the country of an address from a list.": "Wähle das Land einer Anschrift aus einer Liste.",
   "New pages under “Settings”: “About and licences” with the version you are using, and this one.": "Neue Seiten unter „Einstellungen“: „Über und Lizenzen“ mit deiner Version und diese hier.",
-  "Back": "Zurück"
+  "Back": "Zurück",
+  "That appearance isn’t available. Please choose one from the list.": "Diese Darstellung gibt es nicht. Bitte wähle eine aus der Liste.",
+  "Appearance": "Darstellung",
+  "Applies to the whole app, on every device you sign in on.": "Gilt für die ganze App, auf jedem Gerät, an dem du dich anmeldest.",
+  "Like the device": "Wie Gerät",
+  "Light": "Hell",
+  "Dark": "Dunkel",
+  "Choose light or dark under “Settings”, or follow your device. The network is light now, too.": "Unter „Einstellungen“ wählst du hell oder dunkel oder lässt dein Gerät entscheiden. Auch das Netz gibt es jetzt hell.",
+  "The network appears much faster, and you can go elsewhere while it is still being drawn.": "Das Netz erscheint viel schneller, und du kannst schon woandershin, während es noch gezeichnet wird."
 }

@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import i18n, schema, whats_new
+from .appearance import select_theme
 from .dates import TIMEZONE
 from .entries import participants, without
 from .photo_archive import SIDES, keep_only_current, remove_unused, store_photos, with_photos
@@ -99,6 +100,7 @@ class Store:
         self.username = self._setting("username") or "me"  # for setting up devices, they ask for one
         self.map_service = self._setting("map_service") or "ask"
         self.reminders = self._reminders()
+        self.theme = self._setting("theme")
         i18n.select_language(self.language)
 
     @contextmanager
@@ -126,6 +128,11 @@ class Store:
         self._set("language", code)
         self.language = code
         i18n.select_language(code)
+
+    def set_theme(self, theme: str) -> None:
+        self._set("theme", theme)
+        self.theme = theme
+        select_theme(theme)
 
     def has_news(self) -> bool:
         """Whether this account hasn't opened "What's new" since the newest notes arrived."""

@@ -206,6 +206,12 @@
   <form class="card padded languages" method="post" action="/language">{% for code, name in languages.items() %}<button name="language" value="{{ code }}" lang="{{ code }}"{% if code == language() %} aria-current="true"{% endif %}>{{ name }}</button>{% endfor %}</form>
 </section>
 
+<section aria-labelledby="appearance">
+  <div><h2 id="appearance">{{ t("Appearance") }}</h2>
+    <p>{{ t("Applies to the whole app, on every device you sign in on.") }}</p></div>
+  <form class="card padded languages" method="post" action="/settings/appearance">{% for value, name in [("", t("Like the device")), ("light", t("Light")), ("dark", t("Dark"))] %}<button name="theme" value="{{ value }}"{% if value == theme() %} aria-current="true"{% endif %}>{{ name }}</button>{% endfor %}</form>
+</section>
+
 <section aria-labelledby="data">
   <div><h2 id="data">{{ t("Your data") }}</h2>
     <p>{{ t("All contacts, relationships and notes as a ZIP with vCard and JSON.") }}</p></div>
