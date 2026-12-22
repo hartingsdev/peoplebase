@@ -79,12 +79,13 @@
     draw(window_);
   }
 
-  async function save(window_) {
+  function save(window_) {
     const canvas = Object.assign(document.createElement("canvas"), { width: SAVED, height: SAVED });
     paint(canvas, crops.get(window_));
-    const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.9));
+    // Not canvas.toBlob: browsers encode that when they have nothing else to do, seconds on a busy device.
+    const bytes = Uint8Array.from(atob(canvas.toDataURL("image/jpeg", 0.9).split(",")[1]), (c) => c.charCodeAt(0));
     const input = part(window_, "[type=file]"), files = new DataTransfer();
-    files.items.add(new File([blob], "photo.jpg", { type: "image/jpeg" }));
+    files.items.add(new File([bytes], "photo.jpg", { type: "image/jpeg" }));
     input.files = files.files;
     send(input.form);
   }

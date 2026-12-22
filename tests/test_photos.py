@@ -261,6 +261,20 @@ def test_a_chosen_picture_is_cropped_and_saved(browser, service, anna):  # noqa:
     assert stored.getpixel((10, 256))[0] > 200 and stored.getpixel((500, 256))[2] > 200  # red, then blue
 
 
+def test_the_cropped_picture_is_sent_at_once(browser, service, anna):  # noqa: F811
+    # canvas.toBlob waits for the browser to be idle: seconds on a busy machine.
+    choose(browser, anna, halves())
+    sent = browser.evaluate(
+        """() => {
+            let files = 0;
+            HTMLFormElement.prototype.submit = function () { files = this.querySelector("[type=file]").files.length };
+            document.querySelector(".photo [data-save]").click();
+            return files;
+        }"""
+    )
+    assert sent == 1
+
+
 def test_the_keyboard_moves_and_zooms_the_crop(browser, service, anna):  # noqa: F811
     choose(browser, anna, halves())
     stage = browser.locator(".photo canvas")
