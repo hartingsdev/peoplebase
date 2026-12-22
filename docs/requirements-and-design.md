@@ -71,6 +71,7 @@ Rules:
 - The day a couple (spouse or partner, not engaged) got together counts as an anniversary like the day you met, if the full date is known, it isn't over and both are alive.
 - Everyday kinds for people nobody is related to: landlord and tenant, neighbour, acquaintance, and "something else" with a description of up to 40 characters (`custom_label`, for example "piano teacher"), which is shown instead of the kind and reads the same from both sides (decided on 21 December 2026).
 - Somebody can need no relationship (`no_relationship` in the extras, set in the list of unconnected people, on their page or over MCP). They are not listed as "not connected yet". Each person in that list has a button that opens their page with the form for a new relationship (`?connect=1`).
+- The person of a new relationship is found by typing. Somebody who isn't in the address book yet is added by the same step (“New: name”; the last word is the last name). Each of the two can be undone on its own. Without JavaScript a link “New contact” leads to the form and back. An AI creates the contact first and then the relationship.
 - Relationships that can't be true are refused with a reason, in the browser and over MCP (`contradiction` in `relationships.py`). Only what is certain, everything else is allowed, also a second spouse:
   - parent, grandparent, aunt or uncle in both directions, the same for step-parents and for godparents;
   - being one's own ancestor through several people (parents and grandparents);

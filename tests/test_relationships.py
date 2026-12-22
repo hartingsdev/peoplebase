@@ -7,7 +7,7 @@ import zipfile
 from datetime import date
 
 import pytest
-from helpers import app_today, read_form, vcard
+from helpers import app_today, choose_person, read_form, vcard
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 from test_mcp import call_tools
@@ -411,7 +411,7 @@ def test_adding_refusing_and_changing_on_the_page(browser, service, people, rela
     browser.evaluate("window.samePage = true")
     browser.get_by_text("Add a relationship").click()
     form = browser.locator(".add-relationship form")
-    form.locator("[name=person]").select_option(people["Ben"])
+    choose_person(form, "Ben")
     form.locator("[name=kind]").select_option("parent")
     form.get_by_label("Since").fill("2015")
     form.get_by_role("button", name="Add").click()

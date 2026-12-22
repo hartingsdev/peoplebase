@@ -144,3 +144,10 @@ def read_form(page: str) -> dict[str, list[str]]:
     reader.feed(page)
     assert reader.values, "No form found"
     return reader.values
+
+
+def choose_person(within, name):
+    """Picks somebody in the field of a new relationship, by typing."""
+    field = within.get_by_role("combobox", name="Person")
+    field.fill(name)
+    field.press("Enter")

@@ -798,6 +798,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
                 if p["uid"] != uid
             ],
             "connect": False,
+            "chosen": "",
             "surroundings": grouped_relationships(
                 k["relationships"], {a["uid"]: a for a in others}, service.couples()
             ),
@@ -811,7 +812,8 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
 
     def contact(request, _):
         values = person_data(uid_from(request.path_params["uid"]))
-        values["connect"] = "connect" in request.query_params
+        values["chosen"] = request.query_params.get("person", "")
+        values["connect"] = "connect" in request.query_params or bool(values["chosen"])
         if request.headers.get("x-fragment") == "person":
             return page("person.html", notice=None, **values)
         return view("people.html", "people", w=selection(request), notice=notice(request), **values)
@@ -928,6 +930,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         changed=(),
         me: bool = False,
         similar=(),
+        connect: str = "",
     ):
         selected = entered["circles"]
         circles = service.circle_suggestions()
@@ -935,6 +938,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "edit.html",
             "people",
             status,
+            connect=connect,
             circles=circles + [k for k in selected if k not in circles],
             k=k,
             me=me,
@@ -956,20 +960,23 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
 
     def new(request, f):
         if request.method == "GET":
-            return form_page(None, forms.EMPTY, me=request.query_params.get("me") == "yes")
-        entered, me = forms.from_form(f), f.get("me") == "yes"
+            query = request.query_params
+            return form_page(None, forms.EMPTY, me=query.get("me") == "yes", connect=query.get("connect", ""))
+        entered, me, connect = forms.from_form(f), f.get("me") == "yes", f.get("connect", "")
         try:
             fields = forms.fields(entered)
             similar = service.similar(fields)
             uids = [k["uid"] for k in similar]
             if not set(uids) <= set(f.getlist("someone_else")):
-                return form_page(None, entered, 409, me=me, similar=similar)
+                return form_page(None, entered, 409, me=me, similar=similar, connect=connect)
             uid = service.create(fields, ACTOR, someone_else=uids)
         except InvalidInput as error:
-            return form_page(None, entered, 400, str(error), me=me)
+            return form_page(None, entered, 400, str(error), me=me, connect=connect)
         if me:
             service.set_me(uid)
         flash(request, t("Contact added."))
+        if connect:  # made for a relationship: back to that form, with the new person chosen
+            return redirect(f"/contacts/{slug(uid_from(connect))}?person={slug(uid)}#relationships")
         return redirect(f"/contacts/{slug(uid)}")
 
     def edit(request, f):
@@ -1128,7 +1135,11 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         period = (f.get("since") or None, f.get("until") or None)
         # The field is there for every kind, but only one of them takes it.
         label = (f.get("custom_label") or "") if f["kind"] == rel.OWN_WORDS else None
-        service.set_relationship(f["person"], f["kind"], uid, ACTOR, *period, label or None)
+        person = f["person"]
+        if person.startswith("new:"):
+            service.relate_new(person.removeprefix("new:"), f["kind"], uid, ACTOR, *period, label or None)
+        else:
+            service.set_relationship(person, f["kind"], uid, ACTOR, *period, label or None)
         return redirect(f"/contacts/{slug(uid)}#relationships")
 
     def set_alone(request, f):
