@@ -159,7 +159,9 @@ main { min-width: 0; overflow: auto; }
 .popover .row { display: block; width: 100%; padding: 9px 10px; border-radius: 9px; text-align: left; font-weight: 550; }
 .popover .row:hover { background: var(--hover); }
 .destructive { color: var(--danger); }
-.delete form { display: grid; gap: 12px; padding: 6px 10px 10px; color: var(--text-2); }
+.delete form { display: grid; justify-items: start; gap: 12px; padding-top: 12px; color: var(--text-2); }
+.contact-actions { display: grid; justify-items: start; gap: 14px; margin-top: 30px; }
+.contact-actions .delete { justify-self: stretch; margin-top: 10px; padding-top: 20px; border-top: 1px solid var(--line); }
 /* The picture of a contact, and the window to change it */
 .photo { flex: none; }
 .photo-open { position: relative; display: block; border-radius: 50%; }

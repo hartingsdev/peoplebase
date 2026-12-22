@@ -310,6 +310,8 @@ def test_coming_back_keeps_search_and_scroll(browser, service):
 
 
 def test_coming_back_leaves_unfinished_work_alone(browser, service, anna):
+    address = {"street": "Ring 1", "city": "Aachen", "label": "Home"}
+    service.update(anna, {"addresses": [address]}, None, "Test")
     browser.goto(f"/contacts/{anna}")
 
     def changed_elsewhere_meanwhile(number):
@@ -319,9 +321,9 @@ def test_coming_back_leaves_unfinished_work_alone(browser, service, anna):
         expect(browser.locator(".data a.value").first).to_have_text("+49 111")
 
     # An open menu
-    browser.locator("#person .menu > summary").click()
+    browser.locator("#person .menu.map > summary").click()
     changed_elsewhere_meanwhile("+49 202")
-    browser.locator("#person .menu > summary").click()
+    browser.locator("#person .menu.map > summary").click()
 
     # Selected text
     browser.locator("#person h1").dblclick()
