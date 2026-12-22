@@ -9,6 +9,10 @@ from .i18n import q
 
 NOTES = (
     (
+        "1.1.2",
+        (q("Dismissing a birthday reminder on a device no longer shows a sync error."),),
+    ),
+    (
         "1.1.1",
         (q("“About and licences” has a way back, and the settings no longer scroll into empty space."),),
     ),

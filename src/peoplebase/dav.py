@@ -8,6 +8,7 @@ import base64
 import hashlib
 import io
 import logging
+import re
 import shutil
 import threading
 import uuid
@@ -122,6 +123,8 @@ class Dav:
             status, headers, content = "403 Forbidden", [("Content-Length", "0")], b""
         elif body is None:
             status, headers, content = "413 Content Too Large", [("Content-Length", "0")], b""
+        elif environ["REQUEST_METHOD"] == "PUT" and self._seen(environ["PATH_INFO"], body):
+            status, headers, content = "204 No Content", [("Content-Length", "0")], b""
         else:
             _with_body(environ, body)
             status, headers, content = self._execute(environ, actor, device=True)
@@ -132,6 +135,31 @@ class Dav:
         password = password_from(header)
         key = password and self.store.check_key(password, "dav")
         return key["name"] if key else None
+
+    def _seen(self, path: str, body: bytes) -> bool:
+        """A device that dismisses a reminder uploads the whole event. The calendar is read-only, so only
+        the note about the reminder is taken, and only if the day and the title are still ours. Without an
+        ETag in the answer the device reads the event again."""
+        if not path.startswith(CALENDAR):
+            return False
+        with self.lock:
+            status, headers, content = self._raw(self._request("GET", path))
+            if not status.startswith("200"):
+                return False
+            stored, sent = content.decode(), body.decode(errors="replace")
+            if _what_happens(sent) != _what_happens(stored):
+                return False
+            noted = _with_notes(stored, sent)
+            if _content_lines(noted) != _content_lines(stored):
+                self._internal(
+                    "PUT",
+                    path,
+                    noted,
+                    INTERNAL,
+                    CONTENT_TYPE="text/calendar; charset=utf-8",
+                    HTTP_IF_MATCH=dict(headers)["ETag"],
+                )
+            return True
 
     # --- Contacts for the rest of the app ---
 
@@ -257,6 +285,8 @@ class Dav:
                 for path, etag, text in self._list(CALENDAR, "C", "calendar", "calendar", "caldav")
             }
             for path, text in expected.items():
+                if path in current:
+                    text = _with_notes(text, current[path][1])
                 if path in current and _content_lines(current[path][1]) == _content_lines(text):
                     continue
                 condition = {"HTTP_IF_MATCH": current[path][0]} if path in current else {}
@@ -541,6 +571,76 @@ def _event_id(key: str, kind: str = "birthday") -> str:
 
 def _content_lines(ics: str) -> list[str]:
     return sorted(z for z in ics.replace("\r\n ", "").splitlines() if z)
+
+
+# What devices add to an event when a reminder has been dismissed or put off.
+NOTES = ("ACKNOWLEDGED", "X-MOZ-LASTACK", "X-MOZ-SNOOZE-TIME", "X-WR-ALARMUID")
+
+
+def _lines(ics: str) -> list[str]:
+    return [z for z in re.sub(r"\r?\n[ \t]", "", ics).splitlines() if z]
+
+
+def _name(line: str) -> str:
+    return re.split("[;:]", line, maxsplit=1)[0].upper()
+
+
+def _value(line: str) -> str:
+    return line.partition(":")[2]
+
+
+def _what_happens(ics: str) -> list[tuple[str, str]]:
+    """Day and title of the events in a calendar text, however a device writes them."""
+    found, inside = [], []
+    for line in _lines(ics):
+        if _name(line) == "BEGIN":
+            inside.append(_value(line).upper())
+        elif _name(line) == "END" and inside:
+            inside.pop()
+        elif inside[-1:] == ["VEVENT"] and _name(line) in ("DTSTART", "SUMMARY", "RECURRENCE-ID"):
+            found.append((_name(line), _value(line).replace("\\", "")))
+    return sorted(found)
+
+
+def _notes(ics: str) -> dict[str, list[str]]:
+    """The notes by where they are: the trigger of an alarm, or "" for the event itself."""
+    found: dict[str, list[str]] = {}
+    alarm = None
+    for line in _lines(ics):
+        name = _name(line)
+        if name == "BEGIN" and _value(line).upper() == "VALARM":
+            alarm, trigger, notes = True, "", []
+        elif name == "END" and _value(line).upper() == "VALARM" and alarm:
+            if notes:
+                found[trigger] = notes
+            alarm = None
+        elif alarm and name == "TRIGGER":
+            trigger = _value(line)
+        elif name in NOTES:
+            (notes if alarm else found.setdefault("", [])).append(line)
+    return found
+
+
+def _with_notes(ics: str, other: str) -> str:
+    """`ics` with the notes of `other`. Where `other` has none, those of `ics` stay."""
+    notes = _notes(ics) | _notes(other)
+    result, alarm = [], None
+    for line in _lines(ics):
+        name = _name(line)
+        if name == "BEGIN" and _value(line).upper() == "VALARM":
+            alarm = [line]
+        elif alarm is not None:
+            if name not in NOTES:
+                alarm.append(line)
+            if name == "END":
+                trigger = next((_value(z) for z in alarm if _name(z) == "TRIGGER"), "")
+                result += [*alarm[:-1], *notes.get(trigger, []), alarm[-1]]
+                alarm = None
+        elif name not in NOTES:
+            if name == "END" and _value(line).upper() == "VEVENT":
+                result += notes.get("", [])
+            result.append(line)
+    return "\r\n".join([*result, ""])
 
 
 def _escaped(text: str) -> str:
