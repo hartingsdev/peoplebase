@@ -373,3 +373,9 @@ def test_a_user_name_that_devices_cannot_send_is_not_offered(accounts):
     """In the sign-in of devices a colon separates name and password."""
     assert accounts.open("x", "X", "a:b").store.username == "me"
     assert accounts.open("y").store.username == "me"
+
+
+def test_everyone_chooses_their_own_appearance(me, ben, accounts, store):
+    ben.post("/settings/appearance", data={"theme": "dark"})
+    assert accounts.known("ben").store.theme == "dark" and 'data-theme="dark"' in ben.get("/").text
+    assert store.theme == "" and "data-theme" not in me.get("/").text

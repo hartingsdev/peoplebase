@@ -27,6 +27,7 @@ from . import forms, presence, whats_new
 from . import relationships as rel
 from .about import LICENSE_URL, SOURCE_URL, packages
 from .accounts import Account, Accounts
+from .appearance import current_theme, select_theme
 from .auth import Oidc, SignInFailed, TokenVerifier
 from .changes import GENDERS, display_value
 from .dates import MONTHS, WEEKDAYS, format_date, parse_date
@@ -155,6 +156,7 @@ class SecurityMiddleware:
             await send(message)
 
         select_language(scope["session"].get("language", DEFAULT))
+        select_theme(scope["session"].get("theme", ""))
         if scope["method"] not in ("GET", "HEAD") and Request(scope).headers.get("origin") != self.origin:
             response = PlainTextResponse(t("This request didn’t come from this site."), 403)
             return await response(scope, receive, with_headers)
@@ -455,7 +457,13 @@ TEMPLATES.filters |= {
     "subtitle": subtitle,
     "capitalized": capitalized,
 }
-TEMPLATES.globals |= {"t": t, "plural": plural, "language": current, "map_services": MAP_SERVICES}
+TEMPLATES.globals |= {
+    "t": t,
+    "plural": plural,
+    "language": current,
+    "theme": current_theme,
+    "map_services": MAP_SERVICES,
+}
 
 
 def page(name: str, status: int = 200, **values) -> HTMLResponse:
@@ -1298,6 +1306,12 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         flash(request, t("Saved."))
         return redirect("/settings#reminders")
 
+    def set_theme(request, f):
+        service.set_theme(f.get("theme", ""))
+        request.session["theme"] = store.theme  # for the pages shown without an account
+        flash(request, t("Saved."))
+        return redirect("/settings#appearance")
+
     def set_map_service(request, f):
         service.set_map_service(f.get("map_service", ""))
         flash(request, t("Saved."))
@@ -1360,6 +1374,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/settings/circles", endpoint(set_circle), methods=["POST"]),
         Route("/settings/devices", endpoint(set_device_rules), methods=["POST"]),
         Route("/settings/you", endpoint(set_me), methods=["POST"]),
+        Route("/settings/appearance", endpoint(set_theme), methods=["POST"]),
         Route("/settings/map", endpoint(set_map_service), methods=["POST"]),
         Route("/settings/reminders", endpoint(set_reminders), methods=["POST"]),
         Route("/settings/access/{number:int}/renew", endpoint(renew), methods=["POST"]),
@@ -1442,7 +1457,9 @@ def site(
         if account is None:
             return await redirect("/login")(scope, receive, send)
         scope["session"]["language"] = account.store.language
+        scope["session"]["theme"] = account.store.theme
         select_language(account.store.language)
+        select_theme(account.store.theme)
         await pages(account)(scope, receive, send)
 
     return Router(
