@@ -352,6 +352,8 @@ def test_save_and_cancel_stay_at_the_top_while_scrolling(browser, anna, width): 
         expect(button).to_be_in_viewport()
         assert button.bounding_box()["height"] >= (44 if width < 900 else 38)
     # A field reached with the keyboard comes out from under the header.
+    # It has the focus from the start, without giving it up focus() would do nothing.
+    browser.get_by_label("First name").blur()
     browser.get_by_label("First name").evaluate(
         "f => (innerWidth > 900 ? f.closest('main') : document.scrollingElement)"
         ".scrollBy(0, f.getBoundingClientRect().top - 10)"
@@ -521,3 +523,9 @@ def test_every_dropdown_shows_its_arrow(browser):  # noqa: F811
     browser.goto("/new")
     arrow = browser.locator("select[name=month]").evaluate("e => getComputedStyle(e).backgroundImage")
     assert "select.svg" in arrow
+
+
+@pytest.mark.parametrize("address", ["/new", "/contacts/a1/edit"])
+def test_the_form_starts_in_the_first_name(me, anna, address):
+    page = me.get(address).text
+    assert re.findall(r'<input name="(\w+)"[^>]*\sautofocus', page) == ["first_name"]

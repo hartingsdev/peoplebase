@@ -6,8 +6,8 @@
 
 {% block scripts %}<script src="/static/rows.js" defer></script>{% endblock %}
 
-{% macro field(name, text) %}
-<label>{{ text }} <input name="{{ name }}" type="text" value="{{ e[name] }}" autocomplete="off"></label>
+{% macro field(name, text, start=false) %}
+<label>{{ text }} <input name="{{ name }}" type="text" value="{{ e[name] }}" autocomplete="off"{% if start %} autofocus{% endif %}></label>
 {% endmacro %}
 
 {# A plain field with suggestions, rows.js makes a selection of it. The data attributes keep password
@@ -95,7 +95,8 @@
   <fieldset>
     <legend>{{ t("Name") }}</legend>
     <div class="pairs">
-      {{ field("first_name", t("First name")) }}
+      {# Not with an error: it is read first, and it is at the top. #}
+      {{ field("first_name", t("First name"), start=not error) }}
       {{ field("last_name", t("Last name")) }}
       <label>{{ t("Gender, for words like uncle or aunt") }}
         <select name="gender">{% for value, name in genders %}<option value="{{ value }}"{% if e.gender == value %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
