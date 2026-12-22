@@ -9,6 +9,17 @@ from .i18n import q
 
 NOTES = (
     (
+        "1.2.1",
+        (
+            q(
+                "After saving the details of a person, the message is read out and the keyboard goes on from there."
+            ),
+            q(
+                "On a large screen, the network is prepared while you are on another page, so that it is there sooner."
+            ),
+        ),
+    ),
+    (
         "1.2.0",
         (
             q(
