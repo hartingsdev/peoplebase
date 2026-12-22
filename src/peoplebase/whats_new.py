@@ -1,0 +1,47 @@
+"""What the page “What’s new” tells the people who use the app, written by hand in plain words.
+
+Add the notes of a version before its release branch is created, the newest version first:
+`scripts/release.py` refuses a version without them. It reads this file without running it, so `NOTES`
+stays a plain tuple.
+"""
+
+from .i18n import q
+
+NOTES = (
+    (
+        "1.1.0",
+        (
+            q("A new calendar page shows the birthdays of a month or of a whole year."),
+            q("Promises: write down what you said you would do, with a date if you like, and tick it off."),
+            q(
+                "A person’s page now has facts and interests. Click an interest to see everyone who shares it."
+            ),
+            q(
+                "An event, such as a wedding, can come round every year. You can also choose to remember the day somebody died."
+            ),
+            q(
+                "The birthday calendar on your devices can remind you in advance. Choose when in the settings."
+            ),
+            q("A person’s page shows your last contact, and the list of people can be sorted by it."),
+            q(
+                "More kinds of relationships, such as engaged, neighbour, landlord or your own words. You can change the kind later, or say that somebody needs none."
+            ),
+            q(
+                "A click on a phone number, email address or postal address now calls, writes or opens the map. To change a value, use “Edit”."
+            ),
+            q(
+                "The network opens as a drawing. You can switch lines off, see a card when you point at someone, and zoom with a slider."
+            ),
+            q(
+                "Crop a photo when you add it, or drag or paste it into the window. Earlier photos are no longer kept, so undoing doesn’t bring one back."
+            ),
+            q(
+                "Choose who goes to your phone and computer, and archive contacts you no longer need in your lists."
+            ),
+            q("Choose the country of an address from a list."),
+            q(
+                "New pages under “Settings”: “About and licences” with the version you are using, and this one."
+            ),
+        ),
+    ),
+)

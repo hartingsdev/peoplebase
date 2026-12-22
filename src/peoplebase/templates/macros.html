@@ -9,6 +9,9 @@
 
 {% macro cross(k) %}{% if k.deceased %} <span class="cross" aria-hidden="true">†</span><span class="visually-hidden"> ({{ t("deceased") }})</span>{% endif %}{% endmacro %}
 
+{# Something on "What's new" is unread. The words are for whoever can't see the dot. #}
+{% macro news_dot() %}<i class="news-dot" role="img" aria-label="{{ t("What’s new") }}"></i>{% endmacro %}
+
 {% macro success(e) %}
 {% if e %}<div class="success" role="status">{{ ic("check") }}<span>{{ e.text }}</span>{% if e.undo is defined and e.undo %} <form method="post" action="/history/{{ e.undo }}/restore"><button>{{ t("Undo") }}</button></form>{% elif e.can_undo %} <a href="/history">{{ t("Undo") }}</a>{% endif %}</div>{% endif %}
 {% endmacro %}

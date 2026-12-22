@@ -1,4 +1,4 @@
-{% from "macros.html" import ic, success %}
+{% from "macros.html" import ic, success, news_dot %}
 <!doctype html>
 <html lang="{{ language() }}">
 <head>
@@ -19,8 +19,8 @@
 <body class="{% block body_class %}{% endblock %}"{% if account is defined %} data-account="{{ account }}"{% endif %} data-no-connection="{{ t("No connection. What you typed is still here.") }}">
 <a class="skip-link" href="#content">{{ t("Skip to content") }}</a>
 {% block navigation %}
-{% macro nav_item(path, icon, text, active, count=0, new=False, hint="", tab="") %}
-<a class="nav-item"{% if tab %} data-tab="{{ tab }}"{% endif %} href="{{ path }}"{% if active %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ text }}</span>{% if count %}<b{% if new %} class="new"{% endif %}{% if hint %} title="{{ hint }}"{% endif %}>{{ count }}</b>{% endif %}</a>
+{% macro nav_item(path, icon, text, active, count=0, new=False, hint="", tab="", news=False) %}
+<a class="nav-item"{% if tab %} data-tab="{{ tab }}"{% endif %} href="{{ path }}"{% if active %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ text }}</span>{% if count %}<b{% if new %} class="new"{% endif %}{% if hint %} title="{{ hint }}"{% endif %}>{{ count }}</b>{% elif news %}{{ news_dot() }}{% endif %}</a>
 {% endmacro %}
 {% set view = w.view if w is defined else "" %}{% set current_circle = w.circle if w is defined else "" %}
 <nav class="sidebar" aria-label="{{ t("Main menu") }}">
@@ -46,7 +46,7 @@
   </div>
   <div class="bottom">
     {{ nav_item("/history", "history", t("History"), section == "history") }}
-    {{ nav_item("/settings", "settings", t("Settings"), section == "settings", sidebar.expiring, True, t("Expired or expiring soon")) }}
+    {{ nav_item("/settings", "settings", t("Settings"), section == "settings", sidebar.expiring, True, t("Expired or expiring soon"), news=sidebar.news) }}
   </div>
 </nav>
 {% endblock %}

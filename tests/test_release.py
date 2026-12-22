@@ -13,6 +13,9 @@ from peoplebase.schema import STEPS
 ROOT = Path(__file__).parent.parent
 SCRIPT = ROOT / "scripts" / "release.py"
 SCHEMA = "src/peoplebase/schema.py"
+NOTES = "src/peoplebase/whats_new.py"
+# Every version the tests release has its notes, unless a test says otherwise.
+NOTED = [*(f"1.0.{patch}" for patch in range(12)), "1.1.0"]
 
 # Nothing of the settings on this machine, signing in particular, and no repository from outside.
 ENV = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")} | {
@@ -29,6 +32,7 @@ class Repository:
     def __init__(self, folder: Path, object_format: str):
         self.folder = folder
         self.git("init", "-q", "-b", "main", f"--object-format={object_format}")
+        self.write_notes(NOTED)
         self.commit("feat: Begin", steps=1)
         self.commit("feat: Second step", steps=2)
 
@@ -52,6 +56,12 @@ class Repository:
         self.git("commit", "-q", "-m", subject)
         if self.git("branch", "--show-current") == "main":  # what a checkout on GitHub brings along
             self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def write_notes(self, versions: list[str]) -> None:
+        entries = "".join(f'    ("{version}", (q("Something"),)),\n' for version in versions)
+        file = self.folder / NOTES
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(f"from .missing import q\nNOTES = (\n{entries})\n", encoding="utf-8")
 
     def branch(self, name: str, start: str = "HEAD") -> None:
         self.git("switch", "-q", "-c", name, start)
@@ -206,6 +216,30 @@ def test_refuses_a_branch_whose_history_has_been_rewritten(repo):
     repo.git("reset", "-q", "--hard", "1.0.0")
     repo.commit("fix: Something else")
     assert "does not contain 1.0.1" in repo.refusal("version", "release/1.0")
+
+
+def test_refuses_a_version_without_notes_for_the_users(repo):
+    repo.write_notes(["1.0.0"])
+    repo.commit("docs: Only the first notes")
+    repo.branch("release/1.0")
+    assert repo.version("release/1.0") == "1.0.0"
+    repo.released("1.0.0")
+    repo.commit("fix: One")
+    assert "no notes for 1.0.1" in repo.refusal("version", "release/1.0")
+    repo.write_notes(["1.0.1", "1.0.0"])
+    repo.commit("docs: Notes for 1.0.1")
+    assert repo.version("release/1.0") == "1.0.1"
+
+
+@pytest.mark.parametrize("content", [None, "NOTES = collect()\n"])
+def test_refuses_notes_it_cannot_read(repo, content):
+    if content is None:
+        (repo.folder / NOTES).unlink()
+    else:
+        (repo.folder / NOTES).write_text(content, encoding="utf-8")
+    repo.commit("feat: Other notes")
+    repo.branch("release/1.0")
+    assert "whats_new.py" in repo.refusal("version", "release/1.0")
 
 
 def test_notes_name_changes_and_database_since_the_version_before(repo):

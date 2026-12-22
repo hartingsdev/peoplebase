@@ -143,6 +143,8 @@ def main() -> None:
     owner = accounts.open(provider.sub)
     if a.lang:
         owner.service.set_language(a.lang)
+    if not owner.store.history():
+        owner.store.see_news("")  # like after an update, so that the dot is there to see
     if not owner.store.history() or a.samples:
         samples(owner.service)
     e = Settings(
