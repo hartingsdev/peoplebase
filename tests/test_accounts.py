@@ -204,12 +204,6 @@ def test_everyone_chooses_their_own_map_service(me, ben, accounts, store):
     assert store.map_service == "ask" and 'value="ask" selected' in me.get("/settings").text
 
 
-def test_everyone_has_their_own_photo_library(me, ben, accounts, store):
-    ben.post("/settings/photos", data={"name": "Pictures", "url": "https://photos.example.org"})
-    assert accounts.known("ben").store.photo_library == ("Pictures", "https://photos.example.org")
-    assert store.photo_library == ("", "") and "photos.example.org" not in me.get("/settings").text
-
-
 def test_the_export_contains_only_the_own_account(server, me, ben, store, accounts):
     add(me, "Anna")
     add(ben, "Zacharias")

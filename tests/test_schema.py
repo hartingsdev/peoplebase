@@ -139,7 +139,7 @@ def test_devices_calendar_and_archive_are_remembered_per_contact(tmp_path):
 
 
 def test_a_link_to_photos_gets_a_column_of_its_own(tmp_path):
-    """Added in step 11."""
+    """Added in step 11. Nothing uses the column any more, the step stays as it was on main."""
     file = tmp_path / "peoplebase.sqlite"
     with closing(sqlite3.connect(file, isolation_level=None)) as db:
         db.row_factory = sqlite3.Row
@@ -147,6 +147,14 @@ def test_a_link_to_photos_gets_a_column_of_its_own(tmp_path):
             step(db)
         db.execute("PRAGMA user_version = 10")
         db.execute("INSERT INTO extras (uid, how_met) VALUES ('a', 'Choir')")
-    extras = Store(tmp_path).extras()["a"]
+    assert Store(tmp_path).extras()["a"]["how_met"] == "Choir"
+    with closing(sqlite3.connect(file)) as db:
+        extras = dict(
+            zip(
+                ("how_met", "photos_link"),
+                db.execute("SELECT how_met, photos_link FROM extras").fetchone(),
+                strict=True,
+            )
+        )
     assert version(file) == len(schema.STEPS)
     assert (extras["how_met"], extras["photos_link"]) == ("Choir", "")
