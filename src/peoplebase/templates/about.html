@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% from "macros.html" import news_dot %}
+{% from "macros.html" import ic, news_dot %}
 {% block body_class %}standalone settings{% endblock %}
 {% block title %}{{ t("About and licences") }} · Peoplebase{% endblock %}
 {% block content %}
 <div class="page narrow">
 <header class="page-header">
+  <a class="quiet page-back" href="/settings">{{ ic("back") }}{{ t("Back") }}</a>
   <h1>{{ t("About and licences") }}</h1>
   <p>{{ t("Version {version}", version=version) }}</p>
   <p class="whats-new"><a class="secondary" href="/whats-new">{{ t("What’s new") }}{% if sidebar.news %}{{ news_dot() }}{% endif %}</a></p>
