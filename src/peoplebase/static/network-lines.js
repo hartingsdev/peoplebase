@@ -36,6 +36,21 @@ class Scene {
     this.cells = new Map();
     this.strokes = []; // { x1, y1, x2, y2 }
     this.curves = new Set();
+    this.curvesAt = new Map(); // id → the curves that start or end there
+  }
+
+  addCurve(curve) {
+    this.curves.add(curve);
+    for (const id of [curve.a, curve.b]) {
+      if (!this.curvesAt.has(id)) this.curvesAt.set(id, new Set());
+      this.curvesAt.get(id).add(curve);
+    }
+  }
+
+  removeCurve(curve) {
+    if (!this.curves.delete(curve)) return;
+    this.curvesAt.get(curve.a).delete(curve);
+    this.curvesAt.get(curve.b).delete(curve);
   }
 
   cellsOf({ x, y, room }) {
@@ -110,20 +125,21 @@ const turnBetween = (p, q) => {
 };
 
 /** A cubic curve that leaves `a` turned by `out` degrees and reaches `b` turned by `back`, seen from the straight line. */
-function curveBetween(a, b, out, back) {
+function curveBetween(a, b, out, back, limit) {
   const length = Math.hypot(b.x - a.x, b.y - a.y) || 1, angle = Math.atan2(b.y - a.y, b.x - a.x);
   const reach = (turn) => length * (0.34 + Math.abs(turn) / 420);
   const c = [a.x + Math.cos(angle + radians(out)) * reach(out), a.y + Math.sin(angle + radians(out)) * reach(out)];
   const e = [b.x - Math.cos(angle - radians(back)) * reach(back), b.y - Math.sin(angle - radians(back)) * reach(back)];
-  const controls = [[a.x, a.y], c, e, [b.x, b.y]], points = cubicPoints(controls, length);
-  const run = runLength(points);
-  let cost = COST.detour * (run - length);
   // A slight bow costs nothing. A straight line is fine too, an S is not what one wants.
-  cost += COST.bend * (Math.max(0, Math.abs(out) - 12) + Math.max(0, Math.abs(back) - 12));
+  let shape = COST.bend * (Math.max(0, Math.abs(out) - 12) + Math.max(0, Math.abs(back) - 12));
   // Arriving from behind looks like a hook.
-  cost += COST.hook * (Math.max(0, Math.abs(out) - 50) + Math.max(0, Math.abs(back) - 50));
-  if (out * back < 0) cost += COST.wiggle * 2 * Math.min(Math.abs(out), Math.abs(back));
-  if (!out && !back) cost += 3;
+  shape += COST.hook * (Math.max(0, Math.abs(out) - 50) + Math.max(0, Math.abs(back) - 50));
+  if (out * back < 0) shape += COST.wiggle * 2 * Math.min(Math.abs(out), Math.abs(back));
+  if (!out && !back) shape += 3;
+  // A curve is never shorter than the straight line, so its shape alone may already be too dear.
+  if (shape >= limit) return null;
+  const controls = [[a.x, a.y], c, e, [b.x, b.y]], points = cubicPoints(controls, length);
+  const cost = COST.detour * (runLength(points) - length) + shape;
   return { pieces: [controls], points, cost, ...frame(points) };
 }
 
@@ -254,7 +270,7 @@ function treeCost(scene, curve, a, b, limit) {
 }
 
 /** What crossing or hugging one other curve costs. */
-function pairCost(scene, curve, a, b, other) {
+function pairCost(scene, curve, a, b, other, limit = Infinity) {
   if (isApart(curve, other.left, other.right, other.top, other.bottom)) return 0;
   const { points } = curve, shared = [a, b].filter((id) => id === other.a || id === other.b).map((id) => scene.people.get(id));
   // Two lines of the same person have no reason to cross at all.
@@ -264,8 +280,10 @@ function pairCost(scene, curve, a, b, other) {
   const off = ([x, y]) => x < other.left - NARROW || x > other.right + NARROW || y < other.top - NARROW || y > other.bottom + NARROW;
   while (from < to && off(points[from - 1]) && off(points[from])) from++;
   while (to > from && off(points[to - 1]) && off(points[to])) to--;
-  for (const s of other.stretches)
+  for (const s of other.stretches) {
     if (!misses(curve, s)) cost += stretchCost(points, from, to, s.x1, s.y1, s.x2, s.y2, crossing, atShared, leaving);
+    if (cost >= limit) break;
+  }
   return cost;
 }
 
@@ -297,7 +315,7 @@ function fanCost(scene, curve, a, b) {
       cost += COST.fan * Math.max(0, FAN - turn) + COST.tight * Math.max(0, TIGHT - turn);
     };
     scene.people.get(id).directions.forEach(apart);
-    for (const other of scene.curves) if (other !== curve) {
+    for (const other of scene.curvesAt.get(id) ?? []) if (other !== curve) {
       if (other.a === id) apart(other.leaves);
       if (other.b === id) apart(other.arrives);
     }
@@ -313,7 +331,7 @@ function costOf(scene, curve, a, b, limit = Infinity) {
   if (cost < limit) cost += treeCost(scene, curve, a, b, limit - cost);
   for (const other of scene.curves) {
     if (cost >= limit) break;
-    if (other !== curve) cost += pairCost(scene, curve, a, b, other);
+    if (other !== curve) cost += pairCost(scene, curve, a, b, other, limit - cost);
   }
   return cost;
 }
@@ -321,18 +339,21 @@ function costOf(scene, curve, a, b, limit = Infinity) {
 /**
  * The cheapest curve from `a` to `b`, given everything in the scene.
  * `around` also tries ways around people, if every simple shape runs through somebody.
+ * Without a curve cheaper than `limit` there is none: whoever only compares saves the work.
  */
-function bestCurve(scene, a, b, shapes, around = false) {
+function bestCurve(scene, a, b, shapes, around = false, limit = Infinity) {
   const from = scene.people.get(a), to = scene.people.get(b);
-  let best = null, cheapest = Infinity;
+  let best = null, cheapest = limit;
   const consider = (curve) => {
+    if (!curve) return;
     const cost = costOf(scene, curve, a, b, cheapest);
     if (cost < cheapest - 0.01) { best = curve; cheapest = cost; }
   };
   for (const [out, back] of shapes)
     // Bending alone may already cost more than the best so far.
-    if (COST.bend * (Math.abs(out) + Math.abs(back) - 24) < cheapest) consider(curveBetween(from, to, out, back));
+    if (COST.bend * (Math.abs(out) + Math.abs(back) - 24) < cheapest) consider(curveBetween(from, to, out, back, cheapest));
   if (around && cheapest >= COST.through / 2) for (const way of WAYS_AROUND) consider(curveAround(from, to, ...way));
+  if (!best) return null;
   Object.assign(best, { a, b, total: cheapest, stretches: stretchesOf(best.points), leaves: leavingAngle(best.points, false), arrives: leavingAngle(best.points, true) });
   return best;
 }
@@ -361,10 +382,10 @@ export function routeLines({ points, names = [], edges, obstacles = [], signs = 
     let changed = false;
     for (const n of order) {
       const old = curves[n];
-      scene.curves.delete(old);
+      scene.removeCurve(old);
       const curve = bestCurve(scene, ...edges[n], ALL_SHAPES, true);
       if (!old || pathOf(old.pieces) !== pathOf(curve.pieces)) changed = true;
-      scene.curves.add((curves[n] = curve));
+      scene.addCurve((curves[n] = curve));
     }
     if (!changed) break;
   }
@@ -375,8 +396,8 @@ export function routeLines({ points, names = [], edges, obstacles = [], signs = 
 /** Two curves that stay in each other's way are taken out together and drawn anew in the other order. */
 function untangle(scene, edges, curves) {
   const place = (n, curve) => {
-    scene.curves.delete(curves[n]);
-    scene.curves.add((curves[n] = curve));
+    scene.removeCurve(curves[n]);
+    scene.addCurve((curves[n] = curve));
   };
   const route = (n) => place(n, bestCurve(scene, ...edges[n], ALL_SHAPES, true));
   const price = (...group) => group.reduce((sum, n) => sum + costOf(scene, curves[n], ...edges[n]), 0);
@@ -386,7 +407,7 @@ function untangle(scene, edges, curves) {
       for (let m = 0; m < curves.length; m++) {
         if (m === n || !pairCost(scene, curves[n], ...edges[n], curves[m]) || ++tries > 20) continue;
         const old = [curves[n], curves[m]], before = price(n, m);
-        scene.curves.delete(curves[m]);
+        scene.removeCurve(curves[m]);
         route(n);
         route(m);
         route(n);
@@ -528,12 +549,13 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
     const drawn = [];
     for (const e of ready(group)) {
       if (cost > limit) break;
-      const curve = bestCurve(scene, e.a, e.b, shapes);
+      const curve = bestCurve(scene, e.a, e.b, shapes, false, limit - cost + 1);
+      if (!curve) { cost = Infinity; break; }
       cost += curve.total;
-      scene.curves.add(curve);
+      scene.addCurve(curve);
       drawn.push(curve);
     }
-    for (const curve of drawn) scene.curves.delete(curve);
+    for (const curve of drawn) scene.removeCurve(curve);
     // Whoever steps onto a line pushes it aside.
     for (const curve of scene.curves) {
       if (cost > limit) break;
@@ -550,14 +572,14 @@ export function placeBlocks({ blocks, edges, rowHeight, tall = false, previous =
 
   function draw(group) {
     for (const e of ready(group)) {
-      scene.curves.delete(curveOf.get(e.n));
+      scene.removeCurve(curveOf.get(e.n));
       const curve = bestCurve(scene, e.a, e.b, shapes);
       curveOf.set(e.n, curve);
-      scene.curves.add(curve);
+      scene.addCurve(curve);
     }
   }
   const erase = (group) => {
-    for (const e of group.flatMap((b) => b.edges)) scene.curves.delete(curveOf.get(e.n));
+    for (const e of group.flatMap((b) => b.edges)) scene.removeCurve(curveOf.get(e.n));
   };
 
   /**

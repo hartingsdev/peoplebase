@@ -50,7 +50,6 @@ NO_EXTRAS = {
     "death_date": "",
     "death_yearly": False,
     "skipped": False,
-    "photos_link": "",  # to the photos of this person in a photo library, not for devices
     "on_devices": "",  # "", "always" or "never", see presence.py
     "no_birthday_event": False,
     "archived": False,
@@ -99,7 +98,6 @@ class Store:
         self.name = self._setting("name")  # what the identity provider calls the owner
         self.username = self._setting("username") or "me"  # for setting up devices, they ask for one
         self.map_service = self._setting("map_service") or "ask"
-        self.photo_library = (self._setting("photos_name"), self._setting("photos_url"))  # name, address
         self.reminders = self._reminders()
         i18n.select_language(self.language)
 
@@ -140,11 +138,6 @@ class Store:
     def set_map_service(self, name: str) -> None:
         self._set("map_service", name)
         self.map_service = name
-
-    def set_photo_library(self, name: str, url: str) -> None:
-        self._set("photos_name", name)
-        self._set("photos_url", url)
-        self.photo_library = (name, url)
 
     def _reminders(self) -> tuple[int, ...]:
         stored = self._setting("reminders")

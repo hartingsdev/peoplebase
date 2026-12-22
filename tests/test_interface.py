@@ -354,6 +354,8 @@ def test_only_pages_for_reading_are_fetched_again(browser, service, anna):
     browser.on("request", lambda r: requests.append(r.url))
     for path in (f"/contacts/{anna}/edit", "/new", "/settings", "/network"):
         browser.goto(path)
+        if path == "/network":  # its scripts keep loading while it is being drawn
+            browser.locator("#stage.ready").wait_for()
         requests.clear()
         come_back(browser)
         browser.wait_for_timeout(300)

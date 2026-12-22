@@ -33,13 +33,12 @@
       {% if k.last_contact %}<p>{{ k.last_contact|last_contact_line }}</p>{% endif %}
       {% if k.circles %}<p class="tags">{% for name in k.circles %}<a href="/people?{{ {"circle": name}|urlencode }}">{{ name }}</a>{% endfor %}</p>{% endif %}
       {% set message = k|message_link %}
-      {% if k.phones or k.emails or k.addresses or message or photos_address %}
+      {% if k.phones or k.emails or k.addresses or message %}
       <div class="actions">
         {% if k.phones %}<a href="tel:{{ k.phones[0].value|dialable }}">{{ ic("phone") }}{{ t("Call") }}</a>{% endif %}
         {% if message %}<a href="{{ message }}"{% if message.startswith("https:") %} target="_blank" rel="noreferrer"{% endif %}>{{ ic("message") }}{{ t("Message") }}</a>{% endif %}
         {% if k.emails %}<a href="mailto:{{ k.emails[0].value }}">{{ ic("mail") }}{{ t("Email") }}</a>{% endif %}
         {% if k.addresses %}{{ map_button(k.addresses[0], map_service) }}{% endif %}
-        {% if photos_address %}<a class="photos" href="{{ photos_address }}" target="_blank" rel="noreferrer">{{ ic("image") }}{{ t("Photos") }}</a>{% endif %}
       </div>
       {% endif %}
     </div>

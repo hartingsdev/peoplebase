@@ -1,6 +1,7 @@
 """Web interface: viewing and editing."""
 
 import base64
+import hashlib
 import re
 import secrets
 import time
@@ -48,7 +49,17 @@ FAMILY = (
     *("parent", "step_parent", "sibling", "spouse", "engaged", "partner", "child", "step_child"),
     *("grandparent", "grandchild", "aunt_uncle", "niece_nephew", "cousin", "godparent", "godchild"),
 )
+
+
 # Who stands side by side as a couple, as in network-layout.js
+@cache
+def layout_version() -> str:
+    """Changes with the code that arranges the network, so that no picture of an older one is shown again."""
+    static = Path(__file__).parent / "static"
+    code = b"".join((static / name).read_bytes() for name in ("network-layout.js", "network-lines.js"))
+    return hashlib.sha256(code).hexdigest()[:16]
+
+
 COUPLES = ("spouse", "engaged", "partner")
 GROUPS = (
     (q("Family"), FAMILY),
@@ -787,7 +798,6 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "interests": service.interests(),
             "history": service.history(uid, 10),
             "map_service": store.map_service,
-            "photos_address": service.photos_address(k),
         }
 
     def contact(request, _):
@@ -888,6 +898,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
                     }
                     for kind in rel.KINDS
                 },
+                "version": layout_version(),
                 "groups": [{"title": title, "kinds": kinds} for title, kinds in groups],
                 "texts": {name: t(text) for name, text in NETWORK_TEXTS.items()},
             },
@@ -930,7 +941,6 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             },
             services=[t("Website"), "Signal", "Telegram", "Threema", "WhatsApp", "Matrix", "Instagram"],
             countries=service.country_suggestions(),
-            library=store.photo_library,
             people=[p for p in service.everyone() if not k or p["uid"] != k["uid"]],
             device_choices=[(value, t(name)) for value, name in presence.CHOICES.items()],
         )
@@ -1230,7 +1240,6 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             account_name=store.name,
             languages=names(),
             map_service=store.map_service,
-            photo_library=store.photo_library,
             reminders=store.reminders,
             reminder_choices=REMINDER_CHOICES,
             notice=notice(request),
@@ -1293,11 +1302,6 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         flash(request, t("Saved."))
         return redirect("/settings#maps")
 
-    def set_photo_library(request, f):
-        service.set_photo_library(f.get("name", ""), f.get("url", ""))
-        flash(request, t("Saved."))
-        return redirect("/settings#photos")
-
     def about(request, _):
         return view(
             "about.html",
@@ -1352,7 +1356,6 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/settings/devices", endpoint(set_device_rules), methods=["POST"]),
         Route("/settings/you", endpoint(set_me), methods=["POST"]),
         Route("/settings/map", endpoint(set_map_service), methods=["POST"]),
-        Route("/settings/photos", endpoint(set_photo_library), methods=["POST"]),
         Route("/settings/reminders", endpoint(set_reminders), methods=["POST"]),
         Route("/settings/access/{number:int}/renew", endpoint(renew), methods=["POST"]),
         Route("/settings/access/{number:int}/revoke", endpoint(revoke), methods=["POST"]),
