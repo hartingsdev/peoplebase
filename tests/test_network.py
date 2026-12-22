@@ -296,6 +296,7 @@ def test_every_kind_is_offered_as_a_sentence_and_saved_that_way(browser, service
     uid = samples.create(service, {}, [("Ada", "friend", "Bo")], [])
     browser.goto(f"/network?person={uid['Ada']}&with={uid['Bo']}")
     sentences = browser.locator("#network-pair select option:not([value=''])")
+    expect(sentences).to_have_count(len(KINDS))  # filled in once the network is drawn
     assert sorted(sentences.evaluate_all("e => e.map((o) => o.value)")) == sorted(KINDS)
     assert all("Ada" in s and "Bo" in s and "{" not in s for s in sentences.all_text_contents())
     expect(browser.locator("#network-pair li")).to_have_text(["Ada and Bo are friends."])
@@ -860,11 +861,23 @@ def test_with_reduced_motion_the_spinner_stands_still(browser, family):  # noqa:
 
 @pytest.mark.parametrize(
     "script, body",
-    [("network.js", None), ("network-layout.js", None), ("network-lines.js", "export nonsense(")],
+    [
+        ("network.js", None),
+        ("network-layout.js", None),
+        ("network-lines.js", "export nonsense("),
+        ("network-worker.js", None),
+        ("network-worker.js", "onmessage = () => { throw new Error('nonsense'); };"),
+    ],
 )
 def test_a_failed_script_gives_the_list_instead_of_an_endless_spinner(browser, family, script, body):  # noqa: F811
-    browser.allowed_errors = ("Failed to load resource", "SyntaxError", "Unexpected")
-    browser.route(
+    browser.allowed_errors = (
+        "Failed to load resource",
+        "SyntaxError",
+        "Unexpected",
+        "nonsense",
+        "be arranged",
+    )
+    browser.context.route(
         f"**/static/{script}",
         lambda route: (
             route.abort() if body is None else route.fulfill(body=body, content_type="text/javascript")
@@ -1126,3 +1139,105 @@ def test_the_card_keeps_clear_of_the_person_view(browser, friend_in_a_circle, wi
         if card(browser).is_visible():
             assert boxes_apart(card(browser).bounding_box(), panel)
     expect(card(browser)).to_be_visible()
+
+
+# --- Speed ---
+
+
+def test_a_real_address_book_is_arranged_within_the_time_limit(arrange):
+    names, edges = samples.busy(40)
+    assert 60 <= len(edges) <= 100
+    result = arrange(edges, names, owner=names[0])
+    assert result["duration"] < 8000 * samples.PATIENCE
+
+
+def computed(page):
+    """ "computed" or "remembered": where the picture on the screen comes from."""
+    wait_until_still(page)
+    return page.locator("#stage").get_attribute("data-layout")
+
+
+def test_the_picture_is_computed_once_and_kept(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    assert computed(browser) == "computed"
+    first = (places(browser), drawn(browser))
+    browser.reload()
+    assert computed(browser) == "remembered"
+    assert (places(browser), drawn(browser)) == first
+
+
+def test_a_new_relationship_or_a_new_version_computes_it_again(browser, service, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    assert computed(browser) == "computed"
+    service.set_relationship(circle_of_friends["Dee"], "friend", circle_of_friends["Kit"], "Test")
+    browser.reload()
+    assert computed(browser) == "computed"
+    # What an older version of the app has drawn does not count.
+    browser.evaluate(
+        "const k = JSON.parse(document.getElementById('network-data').textContent);"
+        "const s = JSON.parse(localStorage.getItem('drawn-wide'));"
+        "localStorage.setItem('drawn-wide', JSON.stringify({ ...s, key: 'old' }))"
+    )
+    browser.reload()
+    assert computed(browser) == "computed"
+
+
+def test_a_damaged_memory_does_no_harm(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    wait_until_still(browser)
+    browser.evaluate("localStorage.setItem('drawn-wide', '{')")
+    browser.reload()
+    assert computed(browser) == "computed"
+    assert len(drawn(browser)) == 5
+
+
+def test_what_is_kept_has_no_names_and_goes_with_the_account(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    wait_until_still(browser)
+    kept = browser.evaluate("localStorage.getItem('drawn-wide')")
+    assert kept and not any(name in kept for name in ("Ada", "Dee", "Kit"))
+    browser.evaluate("localStorage.setItem('account', 'somebody else')")
+    browser.goto("/people")
+    assert browser.evaluate("localStorage.getItem('drawn-wide')") is None
+
+
+# --- Leaving while the network is being drawn ---
+
+
+@pytest.fixture
+def endless(browser):  # noqa: F811
+    """Arranging that never finishes, as if the address book were huge."""
+    browser.context.route(
+        "**/static/network-worker.js",
+        lambda route: route.fulfill(
+            body="onmessage = () => { for (;;) {} };", content_type="text/javascript"
+        ),
+    )
+
+
+def still_drawing(page):
+    with page.expect_event("worker"):
+        page.goto("/network")
+    expect(loading(page)).to_be_visible()
+    expect(page.locator("#stage.ready")).to_have_count(0)
+
+
+def test_a_link_works_at_once_while_the_network_is_drawn(browser, family, endless):  # noqa: F811
+    still_drawing(browser)
+    browser.get_by_role("link", name="Calendar").click(timeout=5000)
+    browser.wait_for_url("**/calendar", timeout=5000)
+    assert browser.workers == []  # the computation is abandoned
+
+
+def test_the_back_button_works_at_once_while_the_network_is_drawn(browser, family, endless):  # noqa: F811
+    browser.goto("/people")
+    still_drawing(browser)
+    browser.go_back(timeout=5000)
+    browser.wait_for_url("**/people", timeout=5000)
+
+
+def test_the_person_view_can_be_used_while_the_network_is_drawn(browser, family, endless):  # noqa: F811
+    with browser.expect_event("worker"):
+        browser.goto(f"/network?person={family['Emil']}")
+    browser.locator("#network-content [data-person]").first.click(timeout=5000)
+    browser.wait_for_url("**/contacts/**", timeout=5000)

@@ -32,7 +32,7 @@ if (account) for (const which of ["localStorage", "sessionStorage"]) {
   try {
     const storage = window[which];
     if (storage.getItem("account") === account) continue;
-    for (const key of ["person", "layout-3-wide", "layout-3-narrow"]) storage.removeItem(key);
+    for (const key of ["person", "layout-3-wide", "layout-3-narrow", "drawn-wide", "drawn-narrow"]) storage.removeItem(key);
     storage.setItem("account", account);
   } catch { /* nothing is remembered then */ }
 }
