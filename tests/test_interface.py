@@ -310,6 +310,17 @@ def test_coming_back_keeps_search_and_scroll(browser, service):
     assert browser.locator("#results").evaluate("e => e.scrollTop") == 500
 
 
+def test_coming_back_while_the_network_is_computed_ahead(browser, service, anna):
+    held = []
+    browser.route("**/network", held.append)  # the request made in the background gets no answer yet
+    with browser.expect_request("**/network"):
+        browser.goto("/people")
+    service.create({"first_name": "Person new"}, "Phone")
+    come_back(browser)
+    expect(browser.locator("#results .list-item")).to_have_count(2)
+    held[0].continue_()
+
+
 def test_coming_back_leaves_unfinished_work_alone(browser, service, anna):
     address = {"street": "Ring 1", "city": "Aachen", "label": "Home"}
     service.update(anna, {"addresses": [address]}, None, "Test")

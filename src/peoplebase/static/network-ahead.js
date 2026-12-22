@@ -6,7 +6,7 @@ const { account, network } = document.body.dataset;
 const remembered = () => { try { return localStorage.getItem("ahead"); } catch { return network; } };
 
 async function ahead() {
-  const response = await fetch("/network");
+  const response = await fetch("/network", { priority: "low" });
   if (!response.ok) return;
   const page = new DOMParser().parseFromString(await response.text(), "text/html");
   const data = page.getElementById("network-data");
