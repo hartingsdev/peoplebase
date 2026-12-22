@@ -80,3 +80,15 @@ def test_the_page_fits_a_phone(browser, width):  # noqa: F811
     browser.locator(".packages summary").click()
     expect(browser.get_by_role("link", name="radicale")).to_be_visible()
     assert browser.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_there_is_a_way_back_to_the_settings(me):
+    assert 'class="quiet page-back" href="/settings"' in me.get("/about").text
+
+
+@pytest.mark.parametrize("path", ["/settings", "/about"])
+def test_only_the_content_scrolls_not_the_window(browser, path):  # noqa: F811
+    browser.goto(path)
+    browser.set_viewport_size({"width": 1280, "height": 500})
+    browser.evaluate("document.querySelector('main').scrollTop = 1e6")
+    assert browser.evaluate("document.documentElement.scrollHeight <= innerHeight")

@@ -9,6 +9,10 @@ from .i18n import q
 
 NOTES = (
     (
+        "1.1.1",
+        (q("“About and licences” has a way back, and the settings no longer scroll into empty space."),),
+    ),
+    (
         "1.1.0",
         (
             q("A new calendar page shows the birthdays of a month or of a whole year."),

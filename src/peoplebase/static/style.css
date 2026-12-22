@@ -96,7 +96,8 @@ kbd { padding: 0 6px; border: 1px solid var(--line-2); border-radius: 5px; backg
 
 /* Page frame */
 body:not(.message-page) { display: grid; grid-template-columns: 224px minmax(0, 1fr); height: 100dvh; }
-main { min-width: 0; overflow: auto; }
+/* Positioned, so that what is hidden only visually stays inside and does not make the window longer. */
+main { position: relative; min-width: 0; overflow: auto; }
 .sidebar { display: flex; flex-direction: column; gap: 22px; padding: 16px 12px; overflow: auto; background: var(--sidebar); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px; font-weight: 680; font-size: 16px; letter-spacing: -.02em; text-decoration: none; }
 .sidebar > div { display: grid; gap: 2px; }
