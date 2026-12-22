@@ -7,10 +7,12 @@ const readable = (error) =>
   error instanceof TypeError ? document.body.dataset.noConnection : error.message;
 
 // Requests still running, so that coming back to the page doesn't replace what they are about to show.
+// One of low priority shows nothing, such as the network computed ahead, and doesn't count.
 let running = 0;
 {
   const plainFetch = window.fetch;
   window.fetch = (...details) => {
+    if (details[1]?.priority === "low") return plainFetch(...details);
     running++;
     return plainFetch(...details).finally(() => running--);
   };
