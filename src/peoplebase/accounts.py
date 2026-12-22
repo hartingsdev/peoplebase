@@ -57,7 +57,10 @@ class Accounts:
         number = account_id(sub)
         with self._lock:
             if number not in self._accounts:
+                first_time = not (self.folder / number).exists()
                 self._accounts[number] = self._load(number)
+                if first_time:  # nothing has changed for somebody who starts now
+                    self._accounts[number].store.see_news()
         account = self._accounts[number]
         if name and name != account.store.name:
             account.store.set_name(name)

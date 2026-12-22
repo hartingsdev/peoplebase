@@ -1114,5 +1114,20 @@
   "The network couldn’t be drawn. Here it is as a list.": "Das Netz konnte nicht gezeichnet werden. Hier ist es als Liste.",
   "Show all": "Alle anzeigen",
   "Filter": "Filter",
-  "{n} hidden": "{n} ausgeblendet"
+  "{n} hidden": "{n} ausgeblendet",
+  "What’s new": "Was ist neu",
+  "A new calendar page shows the birthdays of a month or of a whole year.": "Eine neue Kalenderseite zeigt die Geburtstage eines Monats oder eines ganzen Jahres.",
+  "Promises: write down what you said you would do, with a date if you like, and tick it off.": "Versprechen: Halte fest, was du zugesagt hast, auf Wunsch mit Datum, und hake es ab.",
+  "A person’s page now has facts and interests. Click an interest to see everyone who shares it.": "Auf der Seite einer Person gibt es jetzt Fakten und Interessen. Ein Klick auf ein Interesse zeigt alle, die es teilen.",
+  "An event, such as a wedding, can come round every year. You can also choose to remember the day somebody died.": "Ein Ereignis wie eine Hochzeit kann jedes Jahr wiederkehren. Auf Wunsch auch der Todestag einer Person.",
+  "The birthday calendar on your devices can remind you in advance. Choose when in the settings.": "Der Geburtstagskalender auf deinen Geräten kann dich vorab erinnern. Wann, legst du in den Einstellungen fest.",
+  "A person’s page shows your last contact, and the list of people can be sorted by it.": "Die Seite einer Person zeigt den letzten Kontakt, und die Personenliste lässt sich danach sortieren.",
+  "More kinds of relationships, such as engaged, neighbour, landlord or your own words. You can change the kind later, or say that somebody needs none.": "Mehr Arten von Beziehungen, etwa verlobt, Nachbarn, Vermieter oder eigene Worte. Du kannst die Art nachträglich ändern oder festlegen, dass jemand keine braucht.",
+  "A click on a phone number, email address or postal address now calls, writes or opens the map. To change a value, use “Edit”.": "Ein Klick auf Telefonnummer, E-Mail-Adresse oder Anschrift ruft jetzt an, schreibt oder öffnet die Karte. Ändern geht über „Bearbeiten“.",
+  "The network opens as a drawing. You can switch lines off, see a card when you point at someone, and zoom with a slider.": "Das Netz öffnet sich als Zeichnung. Du kannst Linien ausblenden, siehst beim Zeigen auf eine Person eine Karte und zoomst mit einem Regler.",
+  "Crop a photo when you add it, or drag or paste it into the window. Earlier photos are no longer kept, so undoing doesn’t bring one back.": "Fotos lassen sich beim Hinzufügen zuschneiden, hineinziehen oder einfügen. Frühere Fotos werden nicht mehr aufbewahrt, Rückgängig holt also keins zurück.",
+  "Choose who goes to your phone and computer, and archive contacts you no longer need in your lists.": "Lege fest, wer auf Handy und Computer kommt, und archiviere Kontakte, die du nicht mehr in deinen Listen brauchst.",
+  "Choose the country of an address from a list.": "Wähle das Land einer Anschrift aus einer Liste.",
+  "New pages under “Settings”: “About and licences” with the version you are using, and this one.": "Neue Seiten unter „Einstellungen“: „Über und Lizenzen“ mit deiner Version und diese hier.",
+  "Back": "Zurück"
 }

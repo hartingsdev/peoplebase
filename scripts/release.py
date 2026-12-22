@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 SCHEMA = "src/peoplebase/schema.py"
+NOTES = "src/peoplebase/whats_new.py"
 NUMBER = "(0|[1-9][0-9]*)"
 
 Version = tuple[int, int, int]
@@ -98,6 +99,32 @@ def steps(source: str) -> int:
     raise Refused(f"{SCHEMA} has no STEPS written as a tuple, so the version of the database is unknown.")
 
 
+def noted_versions(source: str) -> set[str]:
+    """The versions that NOTES in the source of whats_new.py tells the users about, without running it."""
+    for node in ast.parse(source).body:
+        match node:
+            case ast.Assign(targets=[ast.Name(id="NOTES")], value=ast.Tuple(elts=releases)):
+                return {
+                    release.elts[0].value
+                    for release in releases
+                    if isinstance(release, ast.Tuple) and isinstance(release.elts[0], ast.Constant)
+                }
+    raise Refused(f"{NOTES} has no NOTES written as a tuple.")
+
+
+def require_notes(version: str) -> None:
+    """Refuses a version that would tell the people who use the app nothing."""
+    try:
+        source = git("show", f"HEAD:{NOTES}")
+    except subprocess.CalledProcessError:
+        raise Refused(f"{NOTES} is missing. It tells the users what is new.") from None
+    if version not in noted_versions(source):
+        raise Refused(
+            f"{NOTES} has no notes for {version}. Write what is new for the users, bring it to main and"
+            " then to the release branch."
+        )
+
+
 def database_version(ref: str) -> int:
     return steps(git("show", f"{ref}:{SCHEMA}"))
 
@@ -133,7 +160,9 @@ def notes_for(text: str) -> str:
 def main(args: list[str]) -> None:
     match args:
         case ["version", branch]:
-            print(version_for(branch))
+            version = version_for(branch)
+            require_notes(version)
+            print(version)
         case ["notes", version]:
             print(notes_for(version))
         case _:

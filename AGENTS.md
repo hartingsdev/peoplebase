@@ -37,6 +37,7 @@ The tests in the browser need `uv run playwright install chromium` once.
 | `src/peoplebase/auth.py` | Sign-in with OpenID Connect, OAuth tokens and API keys |
 | `src/peoplebase/admin.py`, `jobs.py` | Admin page; work the app does by itself, such as erasing deleted contacts |
 | `src/peoplebase/i18n.py`, `locales/` | Languages |
+| `src/peoplebase/whats_new.py` | The notes of every version for the page "What's new", see [CONTRIBUTING.md](CONTRIBUTING.md#releases) |
 | `src/peoplebase/about.py`, `licenses.json` | The page "About and licences": where the source is (`SOURCE_URL`), the packages it ships with |
 | `tests/` | Tests; `helpers.py`, `identity_provider.py` and `walkthrough.py` are shared by them |
 | `scripts/preview.py` | The app with made-up people, see [development](docs/development.md#preview) |

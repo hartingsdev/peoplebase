@@ -115,6 +115,10 @@ main { min-width: 0; overflow: auto; }
 .nav-item b { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .nav-item b.new { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--on-button); font-weight: 650; line-height: 20px; text-align: center; }
 .dot { width: 9px; height: 9px; margin: 0 4.5px; border-radius: 50%; flex: none; }
+/* Something new to read on "What's new" */
+.news-dot { display: inline-block; flex: none; width: 9px; height: 9px; margin-left: 8px; border-radius: 50%; background: var(--accent); }
+.nav-item .news-dot { margin-left: auto; }
+.secondary .news-dot { margin-left: 0; }
 .t0 { background: #f0883e; } .t1 { background: #2fa36b; } .t2 { background: #8a63f5; } .t3 { background: #e0508f; } .t4 { background: #2a9fd0; } .t5 { background: #c79a16; }
 
 /* People */
@@ -460,6 +464,9 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .settings section > div:first-child p { margin-top: 5px; color: var(--text-2); font-size: 13.5px; }
 .settings .page-header { margin-bottom: 26px; }
 .about { display: grid; gap: 14px; } .about .choice { margin: 0; }
+.settings .whats-new { margin-top: 12px; }
+.page-back { margin: 0 0 8px -11px; }
+.notes { display: grid; gap: 10px; margin: 0; padding-left: 18px; list-style: disc; }
 .packages > summary { display: flex; align-items: center; min-height: 44px; padding: 0 20px; font-weight: 550; }
 .packages[open] > summary { border-bottom: 1px solid var(--line); }
 .padded { padding: 18px 20px; }
@@ -853,6 +860,7 @@ form.maybe-same .secondary { flex: none; }
     .nav-item span { flex: none; }
     .nav-item b { display: none; }
     .nav-item b.new { display: block; position: absolute; top: 5px; right: 4px; width: 9px; min-width: 0; height: 9px; padding: 0; font-size: 0; }
+    .nav-item .news-dot { position: absolute; top: 5px; right: 4px; margin: 0; }
     .sidebar .group { visibility: hidden; white-space: nowrap; }
   }
 }
@@ -872,6 +880,7 @@ form.maybe-same .secondary { flex: none; }
   .nav-item { position: relative; flex: 1 0 0; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 52px; padding: 4px 0; font-size: clamp(9.5px, 2.75vw, 11px); }
   .nav-item b:not(.new) { display: none; }
   .nav-item b.new { position: absolute; top: 3px; left: calc(50% + 7px); margin: 0; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+  .nav-item .news-dot { position: absolute; top: 7px; left: calc(50% + 9px); margin: 0; }
   .bottom .nav-item span { text-align: center; line-height: 1.2; }
   .nav-item .ic { width: 21px; height: 21px; }
   .nav-item[aria-current], .nav-item:hover { background: none; }
