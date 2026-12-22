@@ -245,6 +245,20 @@ def test_the_rule_for_the_living(pc, service, people):
     assert "Nothing Muster" not in names(pc) and len(names(pc)) == 5
 
 
+@pytest.mark.parametrize(
+    "rules, expected",
+    [
+        (("phone", "alive"), set()),
+        (("phone", "email", "alive"), {"Mail"}),
+        (("alive",), {"Mail", "Home", "Born", "Circle", "Nothing"}),
+    ],
+)
+def test_the_living_is_a_condition_not_one_of_the_choices(pc, service, people, rules, expected):
+    service.update("a1", {"deceased": True}, None, BROWSER)
+    service.set_device_rules(rules)
+    assert names(pc) == sorted(f"{n} Muster" for n in expected)
+
+
 def test_how_many_would_go(pc, service, people):
     assert service.on_device_count() == (6, 6)
     assert service.on_device_count(("phone", "email")) == (2, 6)

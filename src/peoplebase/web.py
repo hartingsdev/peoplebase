@@ -1231,6 +1231,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             contacts=service.everyone(),
             rules=[(rule, t(name)) for rule, name in presence.RULES.items()],
             chosen_rules=chosen,
+            conditions=presence.CONDITIONS,
             preview=preview is not None,
             counts=service.on_device_count(chosen),
             new=fresh_secret(request),
