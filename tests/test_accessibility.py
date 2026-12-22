@@ -113,3 +113,36 @@ def test_the_suggestions_are_told_to_a_screen_reader(browser, people):  # noqa: 
         field.press("ArrowDown")
     field.press("Escape")
     assert field.get_attribute("aria-activedescendant") is None
+
+
+def test_after_saving_the_message_has_the_focus(browser, people):  # noqa: F811
+    browser.goto(f"/contacts/{people['anna']}/edit")
+    browser.get_by_label("First name").press("Enter")
+    message = browser.get_by_role("status").filter(has_text="Saved.")
+    expect(message).to_be_focused()
+
+
+def test_a_persons_page_has_one_top_heading(browser, people):  # noqa: F811
+    top = browser.get_by_role("heading", level=1)
+    browser.goto(f"/contacts/{people['anna']}")
+    expect(top).to_have_text("Anna Muster")
+    browser.goto("/people")
+    expect(top).to_have_count(1)
+    browser.locator("#results a[data-person]").filter(has_text="Ben").click()
+    expect(top).to_have_text("Ben")
+    browser.go_back()
+    expect(top).to_have_count(1)
+
+
+def test_a_person_in_the_network_shows_the_focus(browser, people):  # noqa: F811
+    browser.goto("/network")
+    ring = browser.locator("#network .node[tabindex='0'] .ring")
+    expect(ring).to_have_count(1)
+    before = ring.evaluate("e => getComputedStyle(e).strokeWidth")
+    for _ in range(60):
+        browser.keyboard.press("Tab")
+        if browser.evaluate("document.activeElement.classList.contains('node')"):
+            break
+    focused = browser.locator("#network .node:focus .ring")
+    expect(focused).to_have_css("stroke-width", "3.5px")
+    assert before != "3.5px"

@@ -301,7 +301,7 @@ def test_coming_back_keeps_search_and_scroll(browser, service):
     browser.goto("/people")
     browser.locator("input[type=search]").fill("person")
     expect(browser.locator("#results .list-item")).to_have_count(40)
-    browser.locator(".list-header h1").click()
+    browser.locator(".list-header .title > :first-child").click()
     browser.locator("#results").evaluate("e => e.scrollTop = 500")
     service.create({"first_name": "Person new"}, "Phone")
     come_back(browser)
