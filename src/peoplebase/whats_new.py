@@ -15,6 +15,7 @@ NOTES = (
                 "Keyboard and screen reader: after saving on a person’s page you stay where you were, and the suggestions for a person are read out."
             ),
             q("The network of a large address book appears faster."),
+            q("Dismissing a birthday reminder on a device no longer shows a sync error."),
             q("Add somebody new right where you add a relationship: type the name."),
             q("“Save photo” no longer stays open for seconds on a busy device."),
         ),
