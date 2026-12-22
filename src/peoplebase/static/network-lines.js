@@ -184,8 +184,22 @@ function frame(points) {
     if (y < top) top = y;
     if (y > bottom) bottom = y;
   }
-  return { left, right, top, bottom };
+  // The same for every few steps of the way, to pass over most of a long line at once.
+  const boxes = [];
+  for (let start = 0; start < points.length - 1; start += BOXED) {
+    let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+    for (let n = start; n <= start + BOXED && n < points.length; n++) {
+      const [x, y] = points[n];
+      if (x < l) l = x;
+      if (x > r) r = x;
+      if (y < t) t = y;
+      if (y > b) b = y;
+    }
+    boxes.push(l, r, t, b);
+  }
+  return { left, right, top, bottom, boxes };
 }
+const BOXED = 8;
 
 // The shapes tried for a line, simple ones first. The short list serves while people are being placed.
 const TURNS = [0, 12, 24, 36, 50, 65, 80, 100];
@@ -231,12 +245,17 @@ const NARROW = 11; // Closer than this, two lines running the same way look like
  * What one stretch of another line costs `points`: `crossing` for every time they cross, more for running along it.
  * Nothing counts where `homely(x, y)` holds, close to people both lines belong to.
  */
-function stretchCost(points, from, to, x1, y1, x2, y2, crossing, homely, leaving) {
+function stretchCost({ points, boxes }, from, to, x1, y1, x2, y2, crossing, homely, leaving) {
   const left = Math.min(x1, x2) - NARROW, right = Math.max(x1, x2) + NARROW, top = Math.min(y1, y2) - NARROW, bottom = Math.max(y1, y2) + NARROW;
   const lx = x2 - x1, ly = y2 - y1, square = lx * lx + ly * ly || 1, long = Math.sqrt(square);
   let cost = 0;
   for (let n = Math.max(1, from); n <= to; n++) {
-    const p = points[n - 1], q = points[n], [x, y] = q;
+    const box = ((n - 1) / BOXED | 0) * 4;
+    if (boxes[box + 1] < left || boxes[box] > right || boxes[box + 3] < top || boxes[box + 2] > bottom) {
+      n = (box / 4 + 1) * BOXED; // nothing in these steps comes near
+      continue;
+    }
+    const p = points[n - 1], q = points[n], x = q[0], y = q[1];
     if ((x < left && p[0] < left) || (x > right && p[0] > right) || (y < top && p[1] < top) || (y > bottom && p[1] > bottom)) continue;
     const ax = x - p[0], ay = y - p[1], base = ax * ly - ay * lx;
     if (base) {
@@ -263,7 +282,7 @@ function treeCost(scene, curve, a, b, limit) {
   let cost = 0;
   for (const s of scene.strokes) {
     if (misses(curve, s)) continue;
-    cost += stretchCost(curve.points, 1, last, s.x1, s.y1, s.x2, s.y2, COST.tree, atHome, atHome);
+    cost += stretchCost(curve, 1, last, s.x1, s.y1, s.x2, s.y2, COST.tree, atHome, atHome);
     if (cost > limit) break;
   }
   return cost;
@@ -281,7 +300,7 @@ function pairCost(scene, curve, a, b, other, limit = Infinity) {
   while (from < to && off(points[from - 1]) && off(points[from])) from++;
   while (to > from && off(points[to - 1]) && off(points[to])) to--;
   for (const s of other.stretches) {
-    if (!misses(curve, s)) cost += stretchCost(points, from, to, s.x1, s.y1, s.x2, s.y2, crossing, atShared, leaving);
+    if (!misses(curve, s)) cost += stretchCost(curve, from, to, s.x1, s.y1, s.x2, s.y2, crossing, atShared, leaving);
     if (cost >= limit) break;
   }
   return cost;
