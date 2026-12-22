@@ -365,6 +365,17 @@ function personPickers() {
 personPickers();
 new MutationObserver(personPickers).observe(document.body, { childList: true, subtree: true });
 
+// --- One top heading: beside a person, the heading of the list steps back ---
+
+function rankHeadings() {
+  const list = $(".list-header .title :is(h1, h2)"), tag = $("#detail #person") ? "H2" : "H1";
+  if (!list || list.tagName === tag) return;
+  const other = document.createElement(tag);
+  other.replaceChildren(...list.childNodes);
+  list.replaceWith(other);
+}
+if ($("#detail")) new MutationObserver(rankHeadings).observe($("#detail"), { childList: true, subtree: true });
+
 // --- Choosing people for a moment: a field with the chosen ones, and a list that can be filtered ---
 
 const simplified = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -591,3 +602,11 @@ document.addEventListener("click", (event) => {
   button.setAttribute("aria-expanded", String(open));
   button.textContent = open ? button.dataset.fewer : button.dataset.more;
 });
+
+// --- After saving: the message gets the focus, so that it is read out and the keyboard goes on from there ---
+
+const done = $(".success[role=status]");
+if (done && document.activeElement === document.body) {
+  done.tabIndex = -1;
+  done.focus({ preventScroll: true });
+}
