@@ -24,6 +24,8 @@ The tag is the only source of the number. The `version` in `pyproject.toml` has 
 | `1.1.0` | Everything else that is new on `main`, with or without a new step of the database |
 | `1.0.1` | Only fixes for `1.0`, without a step of the database and without a new required variable |
 
+**What's new.** Before a version is released, `src/peoplebase/whats_new.py` needs its notes, written for the people who use the app: plain words, only what they notice, with the German text in `locales/de.json`. A version without notes is refused before it gets a tag. That also holds for a fix: add its notes on `main` and carry them over with the fix.
+
 **New version.** Create the branch `release/1.1` from `main`: on GitHub under "Branches" → "New branch", or with
 
 ```sh

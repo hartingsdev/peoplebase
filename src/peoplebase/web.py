@@ -22,7 +22,7 @@ from starlette.responses import HTMLResponse, PlainTextResponse, RedirectRespons
 from starlette.routing import Mount, Route, Router
 from starlette.staticfiles import StaticFiles
 
-from . import forms, presence
+from . import forms, presence, whats_new
 from . import relationships as rel
 from .about import LICENSE_URL, SOURCE_URL, packages
 from .accounts import Account, Accounts
@@ -499,6 +499,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "birthdays": len(service.upcoming_birthdays(30)),
             "circles": service.circles(current_only=True),
             "expiring": sum(k["days_left"] is not None and k["days_left"] < 14 for k in access()),
+            "news": store.has_news(),
             # Contact -> the number of its oldest open conflict
             "conflicts": {c["uid"]: c["number"] for c in reversed(service.open_conflicts())},
         }
@@ -1308,6 +1309,10 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             packages=packages(),
         )
 
+    def news(request, _):
+        store.see_news()  # before the page is put together, so that the dot is gone on it already
+        return view("whats_new.html", "settings", releases=whats_new.NOTES)
+
     def set_language(request, f):
         service.set_language(f.get("language", ""))
         flash(request, t("The language is now English."))
@@ -1358,6 +1363,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/settings/access/{number:int}/revoke", endpoint(revoke), methods=["POST"]),
         Route("/language", endpoint(set_language), methods=["POST"]),
         Route("/about", endpoint(about)),
+        Route("/whats-new", endpoint(news)),
     ]
     return Router(routes)
 

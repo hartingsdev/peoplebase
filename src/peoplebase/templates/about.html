@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros.html" import news_dot %}
 {% block body_class %}standalone settings{% endblock %}
 {% block title %}{{ t("About and licences") }} · Peoplebase{% endblock %}
 {% block content %}
@@ -6,6 +7,7 @@
 <header class="page-header">
   <h1>{{ t("About and licences") }}</h1>
   <p>{{ t("Version {version}", version=version) }}</p>
+  <p class="whats-new"><a class="secondary" href="/whats-new">{{ t("What’s new") }}{% if sidebar.news %}{{ news_dot() }}{% endif %}</a></p>
 </header>
 
 <section aria-labelledby="licence">

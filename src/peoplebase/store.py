@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import i18n, schema
+from . import i18n, schema, whats_new
 from .dates import TIMEZONE
 from .entries import participants, without
 from .photo_archive import SIDES, keep_only_current, remove_unused, store_photos, with_photos
@@ -128,6 +128,13 @@ class Store:
         self._set("language", code)
         self.language = code
         i18n.select_language(code)
+
+    def has_news(self) -> bool:
+        """Whether this account hasn't opened "What's new" since the newest notes arrived."""
+        return self._setting("news_seen") != whats_new.NOTES[0][0]
+
+    def see_news(self, version: str | None = None) -> None:
+        self._set("news_seen", whats_new.NOTES[0][0] if version is None else version)
 
     def set_name(self, name: str) -> None:
         self._set("name", name)

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block body_class %}standalone settings{% endblock %}
+{% block title %}{{ t("What’s new") }} · Peoplebase{% endblock %}
+{% block content %}
+<div class="page narrow">
+<header class="page-header">
+  <h1>{{ t("What’s new") }}</h1>
+</header>
+
+{% for version, notes in releases %}
+<section aria-labelledby="release-{{ loop.index }}">
+  <div><h2 id="release-{{ loop.index }}">{{ t("Version {version}", version=version) }}</h2></div>
+  <div class="card padded">
+    <ul class="notes">
+      {% for note in notes %}
+      <li>{{ t(note) }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endfor %}
+</div>
+{% endblock %}

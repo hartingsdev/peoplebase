@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import ic, success %}
+{% from "macros.html" import ic, success, news_dot %}
 {% block body_class %}standalone settings{% endblock %}
 {% block title %}{{ t("Settings") }} · Peoplebase{% endblock %}
 {% block scripts %}<script src="/static/copy.js" defer></script>{% endblock %}
@@ -222,7 +222,7 @@
 <section aria-labelledby="about">
   <div><h2 id="about">{{ t("About Peoplebase") }}</h2>
     <p>{{ t("Version, licence and the software it is built with.") }}</p></div>
-  <div class="card padded"><a class="secondary" href="/about">{{ t("About and licences") }}</a></div>
+  <div class="card padded"><a class="secondary" href="/about">{{ t("About and licences") }}{% if sidebar.news %}{{ news_dot() }}{% endif %}</a></div>
 </section>
 
 <section aria-labelledby="account">
