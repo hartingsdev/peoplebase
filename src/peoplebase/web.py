@@ -522,7 +522,12 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             # Contact -> the number of its oldest open conflict
             "conflicts": {c["uid"]: c["number"] for c in reversed(service.open_conflicts())},
         }
-        return page(name, status, section=section, sidebar=sidebar, account=account.id, **values)
+        # Tells another page whether the picture of the network has to be worked out again.
+        latest = service.history(limit=1)
+        stamp = f"{latest[0]['id'] if latest else 0}-{layout_version()}"
+        return page(
+            name, status, section=section, sidebar=sidebar, account=account.id, network_stamp=stamp, **values
+        )
 
     def flash(request, text: str, can_undo: bool = False, undo: int | None = None) -> None:
         """What has just worked. Appears once, on the next page. `undo` is the number of an action that a

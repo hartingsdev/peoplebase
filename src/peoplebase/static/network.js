@@ -1,6 +1,7 @@
 // The network: drawing, moving, selecting, connecting. network-layout.js works out who stands where.
 // All texts come from network.html or from NETWORK_TEXTS and SENTENCES in web.py.
-import { R, COUPLES, arc, groupOf, chain, neighborsOf, surroundings, findPath } from "./network-layout.js";
+import { R, arc, groupOf, chain, neighborsOf, surroundings, findPath } from "./network-layout.js";
+import { picture, asDrawn } from "./network-picture.js";
 
 const $ = (selector, in_ = document) => in_.querySelector(selector);
 const NS = "http://www.w3.org/2000/svg";
@@ -40,23 +41,9 @@ const roleOf = (edges, i) => {
 const sentence = (a, kind, b, custom, name = "short") =>
   text(data.kinds[kind].sentence, { a: data.nodes[a][name], b: data.nodes[b][name], relationship: custom || labelOf(kind, a) });
 
-// The last picture is remembered so that a new relationship doesn't move everything. app.js removes it when
-// somebody else signs in.
-const storageKey = () => (narrow.matches ? "layout-3-narrow" : "layout-3-wide");
-function savedLayout() {
-  try { return JSON.parse(localStorage.getItem(storageKey())) ?? {}; } catch { return {}; }
-}
-// A marriage that is over is drawn like any other bond, not as a couple standing side by side.
-const asDrawn = (k) => (k.ended && COUPLES.includes(k.kind) ? { ...k, kind: "ex" } : k);
-/** A short fingerprint, so that no names have to be kept to see whether something changed. */
-function fingerprint(value) {
-  let h = 0xcbf29ce484222325n;
-  for (const c of JSON.stringify(value)) h = BigInt.asUintN(64, (h ^ BigInt(c.codePointAt(0))) * 0x100000001b3n);
-  return h.toString(36);
-}
 let wanted; // the data whose picture is being arranged
 let arranging; // the promise of that picture
-let abandon = () => {};
+let abandon = new AbortController();
 
 /**
  * Arranges `next` for the current screen and then takes over both, so that data and picture always fit.
@@ -64,42 +51,16 @@ let abandon = () => {};
  */
 function layOut(next = wanted) {
   wanted = next;
-  abandon();
-  return (arranging = arrangeOrRemember(next));
+  abandon.abort();
+  abandon = new AbortController();
+  return (arranging = arrangeAndTake(next, abandon.signal));
 }
 
-/**
- * Arranging takes seconds with a large address book, so the picture is kept until something it depends on
- * changes: who is there under which short name, their ties, the owner, the shape of the screen or the code.
- */
-async function arrangeOrRemember(next) {
-  const edges = next.edges.map(asDrawn), tall = narrow.matches, center = next.nodes.findIndex((k) => k.me);
-  const key = fingerprint([next.version, tall, center, next.nodes.map((k) => [k.slug, k.short]), edges.map((k) => [k.a, k.b, k.kind, k.ended])]);
-  const drawn = tall ? "drawn-narrow" : "drawn-wide";
-  let kept = null;
-  try { kept = JSON.parse(localStorage.getItem(drawn)); } catch { /* then it is computed */ }
-  const remembered = kept?.key === key;
-  const result = remembered ? kept.layout : await inWorker([next.nodes, edges, { tall, previous: savedLayout(), center }]);
-  if (!result) return arranging; // abandoned
-  [data, layout] = [next, result];
-  stage.dataset.layout = remembered ? "remembered" : "computed";
-  const places = data.nodes.map((k, i) => [k.slug, [layout.positions[i].x, layout.positions[i].y]]).filter((_, i) => isConnected(i));
-  try {
-    localStorage.setItem(storageKey(), JSON.stringify(Object.fromEntries(places)));
-    localStorage.setItem(drawn, JSON.stringify({ key, layout }));
-  } catch { /* then it isn't remembered */ }
-}
-
-/** What `arrange` returns, or null if abandoned. */
-function inWorker(input) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker("/static/network-worker.js", { type: "module" });
-    const done = () => { worker.terminate(); abandon = () => {}; };
-    abandon = () => { done(); resolve(null); };
-    worker.onmessage = (e) => { done(); resolve(e.data); };
-    worker.onerror = (e) => { done(); reject(new Error(e.message || "The network couldn’t be arranged")); };
-    worker.postMessage(input);
-  });
+async function arrangeAndTake(next, signal) {
+  const result = await picture(next, narrow.matches, signal);
+  if (signal.aborted || !result.layout) return arranging; // abandoned
+  [data, layout] = [next, result.layout];
+  stage.dataset.layout = result.remembered ? "remembered" : "computed";
 }
 /** The owner, who is in the picture even without any connection. */
 const me = () => data.nodes.findIndex((k) => k.me);

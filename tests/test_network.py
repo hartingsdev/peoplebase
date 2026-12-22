@@ -1242,3 +1242,43 @@ def test_the_person_view_can_be_used_while_the_network_is_drawn(browser, family,
         browser.goto(f"/network?person={family['Emil']}")
     browser.locator("#network-content [data-person]").first.click(timeout=5000)
     browser.wait_for_url("**/contacts/**", timeout=5000)
+
+
+# --- Computed ahead, while another page is open ---
+
+
+def wait_for_ahead(page):
+    """Until the picture for the data of this page has been computed ahead."""
+    for _ in range(100):
+        if page.evaluate("localStorage.getItem('ahead') === document.body.dataset.network"):
+            return
+        page.wait_for_timeout(200)
+    raise AssertionError("no picture was computed")
+
+
+def test_another_page_computes_the_picture_ahead(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/people")
+    wait_for_ahead(browser)
+    browser.goto("/network")
+    assert computed(browser) == "remembered"
+    assert len(drawn(browser)) == 5
+
+
+def test_after_a_change_it_is_computed_ahead_again(browser, service, circle_of_friends):  # noqa: F811
+    browser.goto("/people")
+    wait_for_ahead(browser)
+    service.set_relationship(circle_of_friends["Dee"], "friend", circle_of_friends["Kit"], "Test")
+    browser.reload()
+    wait_for_ahead(browser)
+    browser.goto("/network")
+    assert computed(browser) == "remembered"
+
+
+def test_a_small_screen_computes_nothing_ahead(browser, circle_of_friends):  # noqa: F811
+    browser.set_viewport_size({"width": 390, "height": 800})
+    browser.goto("/people")
+    browser.wait_for_timeout(2500)
+    assert browser.evaluate("[localStorage.getItem('drawn-narrow'), localStorage.getItem('drawn-wide')]") == [
+        None,
+        None,
+    ]
