@@ -172,7 +172,7 @@ function cubicPoints([p, c, e, q], length) {
 
 function runLength(points) {
   let run = 0;
-  for (let n = 1; n < points.length; n++) run += Math.hypot(points[n][0] - points[n - 1][0], points[n][1] - points[n - 1][1]);
+  for (let n = 1; n < points.length; n++) { const dx = points[n][0] - points[n - 1][0], dy = points[n][1] - points[n - 1][1]; run += Math.sqrt(dx * dx + dy * dy); }
   return run;
 }
 
@@ -184,7 +184,10 @@ function frame(points) {
     if (y < top) top = y;
     if (y > bottom) bottom = y;
   }
-  // The same for every few steps of the way, to pass over most of a long line at once.
+  return { left, right, top, bottom, boxes: null };
+}
+/** The same for every few steps of the way, to pass over most of a long line at once. */
+function boxesOf(points) {
   const boxes = [];
   for (let start = 0; start < points.length - 1; start += BOXED) {
     let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
@@ -197,7 +200,7 @@ function frame(points) {
     }
     boxes.push(l, r, t, b);
   }
-  return { left, right, top, bottom, boxes };
+  return boxes;
 }
 const BOXED = 8;
 
@@ -220,10 +223,10 @@ function peopleCost(scene, curve, a, b, limit) {
     const nearby = scene.cells.get(Math.floor(x / CELL) * 65536 + Math.floor(y / CELL));
     if (nearby) for (const p of nearby) {
       const dx = Math.abs(x - p.x), dy = y - p.y, room = p.room, own = p.id === a || p.id === b;
-      const toCenter = Math.hypot(dx, dy);
+      const toCenter = Math.sqrt(dx * dx + dy * dy);
       // Inside one's own circle nothing can be wrong.
       if (own && toCenter < room.circle) continue;
-      const toName = Math.hypot(Math.max(0, dx - room.half), outside(dy, room.circle, room.nameEnd));
+      const wide = Math.max(0, dx - room.half), high = outside(dy, room.circle, room.nameEnd), toName = wide || high ? Math.sqrt(wide * wide + high * high) : 0;
       const gap = own ? (toName ? toName + CLEAR - 2 : 0) : Math.min(toCenter - room.circle, toName);
       let here = 0;
       if (gap < CLEAR) here = COST.through * (gap < 3 ? 1 : 0.5);
@@ -245,7 +248,8 @@ const NARROW = 11; // Closer than this, two lines running the same way look like
  * What one stretch of another line costs `points`: `crossing` for every time they cross, more for running along it.
  * Nothing counts where `homely(x, y)` holds, close to people both lines belong to.
  */
-function stretchCost({ points, boxes }, from, to, x1, y1, x2, y2, crossing, homely, leaving) {
+function stretchCost(curve, from, to, x1, y1, x2, y2, crossing, homely, leaving) {
+  const { points } = curve, boxes = (curve.boxes ??= boxesOf(points));
   const left = Math.min(x1, x2) - NARROW, right = Math.max(x1, x2) + NARROW, top = Math.min(y1, y2) - NARROW, bottom = Math.max(y1, y2) + NARROW;
   const lx = x2 - x1, ly = y2 - y1, square = lx * lx + ly * ly || 1, long = Math.sqrt(square);
   let cost = 0;
