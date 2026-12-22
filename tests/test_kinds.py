@@ -7,6 +7,7 @@ import zipfile
 from contextlib import closing
 
 import pytest
+from helpers import choose_person
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 from test_mcp import call_tools
@@ -190,7 +191,7 @@ def test_connecting_from_the_network(browser, service, people):  # noqa: F811
     form = browser.locator("#network-content .add-relationship form")
     expect(form).to_be_visible()
     expect(form.locator("[name=custom_label]")).to_be_hidden()
-    form.locator("[name=person]").select_option(people["Anna"])
+    choose_person(form, "Anna")
     form.locator("[name=kind]").select_option("other")
     form.locator("[name=custom_label]").fill("doctor")
     form.get_by_role("button", name="Add").click()

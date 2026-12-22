@@ -90,6 +90,7 @@
 <form id="contact-form" class="form" method="post" action="#">
   {% if k %}<input type="hidden" name="version" value="{{ k.version }}">{% endif %}
   {% if me %}<input type="hidden" name="me" value="yes">{% endif %}
+  {% if connect %}<input type="hidden" name="connect" value="{{ connect }}">{% endif %}
   {% for p in similar %}<input type="hidden" name="someone_else" value="{{ p.uid }}">{% endfor %}
 
   <fieldset>

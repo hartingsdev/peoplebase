@@ -1,6 +1,7 @@
 """What the interface shows and how it behaves in the browser."""
 
 import pytest
+from helpers import choose_person
 from playwright.sync_api import expect
 
 from peoplebase.web import grouped_relationships, initial_letter, initials, kind_groups
@@ -159,7 +160,7 @@ def test_start_page_enriches_a_new_person_in_a_sheet(browser, service, anna):
     browser.locator(".question a", has_text="Enrich").click()
     browser.locator("#sheet #person h1", has_text="Lena").wait_for()
     browser.locator("#sheet summary", has_text="Add a relationship").click()
-    browser.locator("#sheet select[name=person]").select_option(anna)
+    choose_person(browser.locator("#sheet"), "Anna")
     browser.locator("#sheet select[name=kind]").select_option("friend")
     browser.locator("#sheet .add-relationship .button").click()
     browser.locator("#sheet .surroundings li", has_text="Anna").wait_for()

@@ -9,8 +9,12 @@ from .i18n import q
 
 NOTES = (
     (
-        "1.1.2",
-        (q("Dismissing a birthday reminder on a device no longer shows a sync error."),),
+        "1.2.0",
+        (
+            q("Dismissing a birthday reminder on a device no longer shows a sync error."),
+            q("Add somebody new right where you add a relationship: type the name."),
+            q("“Save photo” no longer stays open for seconds on a busy device."),
+        ),
     ),
     (
         "1.1.1",

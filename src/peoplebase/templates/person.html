@@ -136,11 +136,11 @@
         {% else %}<button class="add-link" name="needed" value="no">{{ t("No relationship needed") }}</button>{% endif %}
       </form>
       {% endif %}
-      {% if others %}
       <details class="add-relationship"{% if connect %} open{% endif %}>
         <summary>{{ ic("plus") }}{{ t("Add a relationship") }}</summary>
         <form method="post" action="{{ path }}/relationships" data-fragment>
-          <label><span class="visually-hidden">{{ t("Person") }}</span><select name="person" required><option value="">{{ t("Choose a person") }}</option>{% for a in others %}<option value="{{ a.uid }}"{% if a.me and a.uid not in connected %} selected{% endif %}>{{ a.name }}{% if a.me %} ({{ t("you") }}){% endif %}</option>{% endfor %}</select></label>
+          <label><span class="visually-hidden">{{ t("Person") }}</span><select name="person" required data-new="{{ t("New: {name}", name="") }}"><option value="">{{ t("Choose a person") }}</option>{% for a in others %}<option value="{{ a.uid }}"{% if a.uid == chosen or (not chosen and a.me and a.uid not in connected) %} selected{% endif %}>{{ a.name }}{% if a.me %} ({{ t("you") }}){% endif %}</option>{% endfor %}</select></label>
+          <a class="add-link new-person" href="/new?connect={{ k.uid }}">{{ t("New contact") }}</a>
           <label>{{ t("is the") }} <select name="kind" required aria-label="{{ t("Type of relationship") }}"><option value="">{{ t("Choose a relationship") }}</option>{% for title, kinds in kind_groups %}<optgroup label="{{ title }}">{% for kind, name in kinds %}<option value="{{ kind }}">{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
           <p>{{ t("of {name}", name=short_name) }}</p>
           {{ label_field() }}
@@ -148,7 +148,6 @@
           <p class="choice"><a class="secondary" href="{{ path }}#relationships" data-cancel>{{ t("Cancel") }}</a><button class="button">{{ t("Add") }}</button></p>
         </form>
       </details>
-      {% endif %}
     </section>
 
     {% if k.note or k.entries.note %}

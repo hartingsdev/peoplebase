@@ -5,6 +5,7 @@ from itertools import combinations
 
 import network_samples as samples
 import pytest
+from helpers import choose_person
 from playwright.sync_api import expect
 from test_interface import browser  # noqa: F401
 
@@ -799,7 +800,7 @@ def test_what_is_hidden_stays_hidden_after_a_new_relationship(browser, service, 
     chip(browser, "Work").click()
     person(browser, "Cy").click()
     browser.locator("#network-content .add-relationship summary").click()
-    browser.locator("#network-content .add-relationship select[name=person]").select_option(uid["Dee"])
+    choose_person(browser.locator("#network-content"), "Dee")
     browser.locator("#network-content .add-relationship select[name=kind]").select_option("friend")
     browser.locator("#network-content .add-relationship .button").click()
     browser.locator("#network-all").click()
