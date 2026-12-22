@@ -129,7 +129,7 @@ main { position: relative; min-width: 0; overflow: auto; }
 .list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
 .list-header { display: grid; gap: 12px; padding: 16px 16px 10px; }
 .list-header .title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.list-header h1 { font-size: 19px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; }
+.list-header :is(h1, h2) { font-size: 19px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; }
 .list .results { flex: 1; overflow: auto; padding: 0 8px 24px; }
 .results h2 { position: sticky; top: 0; z-index: 1; padding: 10px 8px 4px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--bg); }
 .list-item, .surroundings a[data-person] { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 7px 8px; border-radius: 11px; text-decoration: none; }
