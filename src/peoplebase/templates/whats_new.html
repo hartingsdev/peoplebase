@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% from "macros.html" import ic %}
 {% block body_class %}standalone settings{% endblock %}
 {% block title %}{{ t("What’s new") }} · Peoplebase{% endblock %}
 {% block content %}
 <div class="page narrow">
 <header class="page-header">
+  <a class="quiet page-back" href="/about">{{ ic("back") }}{{ t("Back") }}</a>
   <h1>{{ t("What’s new") }}</h1>
 </header>
 

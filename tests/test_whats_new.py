@@ -92,3 +92,5 @@ def test_the_dot_leads_to_the_page(browser, width):  # noqa: F811
     expect(browser.get_by_role("heading", name="What’s new")).to_be_visible()
     expect(dot).to_have_count(0)
     assert browser.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    browser.get_by_role("main").get_by_role("link", name="Back").click()
+    expect(browser.get_by_role("heading", name="About and licences")).to_be_visible()

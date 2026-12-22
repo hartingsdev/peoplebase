@@ -465,6 +465,7 @@ body:is(.home, .standalone, .message-page), .home main, .standalone main { backg
 .settings .page-header { margin-bottom: 26px; }
 .about { display: grid; gap: 14px; } .about .choice { margin: 0; }
 .settings .whats-new { margin-top: 12px; }
+.page-back { margin: 0 0 8px -11px; }
 .notes { display: grid; gap: 10px; margin: 0; padding-left: 18px; list-style: disc; }
 .packages > summary { display: flex; align-items: center; min-height: 44px; padding: 0 20px; font-weight: 550; }
 .packages[open] > summary { border-bottom: 1px solid var(--line); }
