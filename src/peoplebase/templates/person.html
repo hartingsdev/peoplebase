@@ -9,20 +9,6 @@
   <div class="toolbar">
     <a class="quiet back" href="/people">{{ ic("back") }}{{ t("All") }}</a>
     <a class="quiet" href="{{ path }}/edit">{{ ic("pen") }}{{ t("Edit") }}</a>
-    <details class="menu">
-      <summary class="quiet" aria-label="{{ t("More") }}">{{ ic("more") }}</summary>
-      <div class="popover">
-        {% if not k.me and not k.archived %}<form method="post" action="{{ path }}/archive"><button class="row" name="archived" value="yes">{{ t("Archive") }}</button></form>{% endif %}
-        <form method="post" action="/settings/you"><button class="row" name="uid" value="{{ "" if k.me else k.uid }}">{{ t("This isn’t me") if k.me else t("This is me") }}</button></form>
-        <details class="delete">
-          <summary class="row destructive">{{ t("Delete contact") }}</summary>
-          <form method="post" action="{{ path }}/delete">
-            <p>{{ t("{name} will also disappear from your devices. You can undo this from the history.", name=k.name) }}</p>
-            <button class="button danger">{{ t("Delete {name}", name=short_name) }}</button>
-          </form>
-        </details>
-      </div>
-    </details>
   </div>
   {{ success(notice) }}
   {% if k.conflicts %}<p class="conflict-alert">{{ ic("warn") }}<span>{{ t("A device sent a different version of this contact.") }}</span> <a href="{{ path }}/conflicts/{{ k.conflicts[0].number }}">{{ t("Choose what to keep") }}</a></p>{% endif %}

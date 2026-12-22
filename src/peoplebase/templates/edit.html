@@ -194,5 +194,22 @@
   <datalist id="services">{% for d in services %}<option value="{{ d }}"></option>{% endfor %}</datalist>
   {% for kind, labels in types.items() %}<datalist id="{{ kind }}-types">{% for label in labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>{% endfor %}
 </form>
+
+{# Forms of their own, which is why they come after the one for the details. #}
+{% if k %}
+{% set path = "/contacts/" ~ (k.uid|slug) %}
+<div class="contact-actions">
+  <p class="where">{{ t("These work right away. Changes above that are not saved get lost.") }}</p>
+  {% if k.archived %}<form method="post" action="{{ path }}/archive"><button class="secondary" name="archived" value="no">{{ t("Bring back") }}</button></form>
+  {% elif not k.me %}<form method="post" action="{{ path }}/archive"><button class="secondary" name="archived" value="yes">{{ t("Archive") }}</button></form>{% endif %}
+  <details class="delete">
+    <summary class="secondary destructive">{{ t("Delete contact") }}</summary>
+    <form method="post" action="{{ path }}/delete">
+      <p>{{ t("{name} will also disappear from your devices. You can undo this from the history.", name=k.name) }}</p>
+      <button class="button danger">{{ t("Delete {name}", name=k.first_name or k.name) }}</button>
+    </form>
+  </details>
+</div>
+{% endif %}
 </div>
 {% endblock %}
