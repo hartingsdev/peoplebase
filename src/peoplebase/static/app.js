@@ -248,6 +248,102 @@ document.addEventListener("keydown", (e) => {
 });
 for (const details of document.querySelectorAll("details[open]:has(> dialog)")) openWindow(details);
 
+// --- The person of a new relationship: type to find them, or to add somebody new ---
+
+/** Puts a field with suggestions in front of the list. The list stays and is what gets sent. */
+function personPicker(form) {
+  const select = $("select[name=person]", form);
+  if (!select || select.hidden) return;
+  const people = [...select.options].slice(1);
+  const label = select.closest("label"), list = document.createElement("ul");
+  const chosen = select.value ? select.selectedOptions[0].textContent : null;
+  const field = Object.assign(document.createElement("input"), {
+    type: "text", role: "combobox", autocomplete: "off", required: true,
+    defaultValue: chosen ?? "",
+    placeholder: select.options[0].textContent,
+  });
+  field.setAttribute("aria-label", $(".visually-hidden", label).textContent);
+  field.setAttribute("aria-expanded", "false");
+  Object.assign(list, { className: "suggestions", hidden: true });
+  list.setAttribute("role", "listbox");
+  let marked = -1, added;
+  const mark = (i) => {
+    marked = i;
+    [...list.children].forEach((item, n) => item.setAttribute("aria-selected", n === i));
+    list.children[i]?.scrollIntoView({ block: "nearest" });
+  };
+  const close = () => {
+    list.hidden = true;
+    field.setAttribute("aria-expanded", "false");
+  };
+  const choose = (value, name) => {
+    if (value.startsWith("new:")) {
+      added ??= select.appendChild(document.createElement("option"));
+      Object.assign(added, { value, textContent: name });
+    }
+    select.value = value;
+    field.value = name;
+    close();
+  };
+  const suggest = () => {
+    const typed = field.value.trim(), words = simplified(typed).split(/\s+/);
+    const found = people.filter((o) => words.every((word) => simplified(o.textContent).includes(word)))
+      .map((o) => [o.value, o.textContent, o.textContent]);
+    if (typed && !found.some(([, name]) => simplified(name) === simplified(typed)))
+      found.push([`new:${typed}`, typed, select.dataset.new + typed]);
+    list.replaceChildren(...found.map(([value, name, text]) => {
+      const item = Object.assign(document.createElement("li"), { textContent: text });
+      item.setAttribute("role", "option");
+      item.addEventListener("mousedown", (e) => e.preventDefault()); // the field keeps the focus
+      item.addEventListener("click", () => choose(value, name));
+      return item;
+    }));
+    list.hidden = !found.length;
+    field.setAttribute("aria-expanded", !list.hidden);
+    mark(typed ? 0 : -1);
+  };
+  field.addEventListener("input", () => {
+    select.value = "";
+    suggest();
+  });
+  field.addEventListener("focus", () => field.select()); // so that typing replaces who is already there
+  field.addEventListener("click", suggest);
+  field.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (list.hidden) return suggest();
+      mark(Math.min(Math.max(marked + (e.key === "ArrowDown" ? 1 : -1), 0), list.children.length - 1));
+    } else if (e.key === "Enter" && !list.hidden && marked >= 0) {
+      e.preventDefault();
+      list.children[marked].click();
+    } else if (e.key === "Escape" && !list.hidden) {
+      e.preventDefault();
+      close();
+    }
+  });
+  field.addEventListener("blur", () => {
+    // What was typed and not picked from the list still counts.
+    if (!select.value && !list.hidden && marked >= 0) list.children[marked].click();
+    close();
+  });
+  form.addEventListener("reset", () => {
+    added?.remove();
+    added = undefined;
+    close();
+  });
+  select.hidden = true;
+  select.required = false;
+  $(".new-person", form).hidden = true;
+  label.after(field, list);
+}
+/** Right away, not when the form is opened: nobody should see the list turn into a field.
+    A person also appears without loading the page, in the list and on the network. */
+function personPickers() {
+  for (const form of document.querySelectorAll(".add-relationship form")) personPicker(form);
+}
+personPickers();
+new MutationObserver(personPickers).observe(document.body, { childList: true, subtree: true });
+
 // --- Choosing people for a moment: a field with the chosen ones, and a list that can be filtered ---
 
 const simplified = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();

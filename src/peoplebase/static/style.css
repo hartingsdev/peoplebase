@@ -249,6 +249,11 @@ a.value, summary.value { color: var(--accent); }
 .add-relationship summary { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; margin-left: -8px; padding: 0 10px 0 8px; border-radius: 9px; color: var(--accent); font-weight: 570; }
 .add-relationship summary:hover { background: var(--accent-fill); }
 .add-relationship form { display: grid; gap: 10px; margin-top: 8px; padding: 14px; border-radius: 14px; background: var(--fill); }
+.add-relationship [hidden] { display: none; }
+.add-relationship .suggestions { max-height: 216px; margin: -4px 0 0; padding: 5px; overflow-y: auto; list-style: none; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface); }
+.add-relationship .suggestions li { padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.add-relationship .suggestions li:is(:hover, [aria-selected=true]) { background: var(--accent-fill); }
+.add-relationship .new-person { justify-self: start; }
 .add-relationship .period label { display: grid; gap: 5px; }
 .add-relationship form > label { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .circumstances { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-top: 2px; font-size: 13px; color: light-dark(#47557c, #aebcdd); }

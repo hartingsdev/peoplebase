@@ -9,6 +9,13 @@ from .i18n import q
 
 NOTES = (
     (
+        "1.2.0",
+        (
+            q("Add somebody new right where you add a relationship: type the name."),
+            q("“Save photo” no longer stays open for seconds on a busy device."),
+        ),
+    ),
+    (
         "1.1.1",
         (q("“About and licences” has a way back, and the settings no longer scroll into empty space."),),
     ),

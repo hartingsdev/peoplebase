@@ -900,8 +900,7 @@ class ContactService:
 
         Without `since`, `until` or `custom_label`, an existing relationship keeps what it has.
         `replaces` is the number of a relationship of these two whose kind this changes."""
-        if kind not in rel.KINDS:
-            raise InvalidInput(t("Unknown relationship. Choose one of: {types}.", types=", ".join(rel.KINDS)))
+        self._check_kind(kind)
         if person == of:
             raise InvalidInput(t("A relationship needs two different people."))
         with self.dav.lock:
@@ -926,8 +925,7 @@ class ContactService:
                 f: before[f] if given is None else parse_date(given)
                 for f, given in (("since", since), ("until", until))
             }
-            if rel.is_before(period["until"], period["since"]):
-                raise InvalidInput(t("A relationship can’t end before it starts."))
+            self._check_order(period["since"], period["until"])
             label = custom_label
             if label is None:
                 label = old.get("custom_label", "") if old and kind == rel.OWN_WORDS else ""
@@ -942,6 +940,43 @@ class ContactService:
                 self.store.replace_relationship(old, new, actor)
             else:
                 self.store.set_relationship(*key, actor, **details)
+
+    def relate_new(
+        self,
+        name: str,
+        kind: str,
+        of: str,
+        actor: str,
+        since: str | None = None,
+        until: str | None = None,
+        custom_label: str | None = None,
+    ) -> str:
+        """Adds somebody with this name and says they are the `kind` of `of`. Returns their UID.
+
+        Everything that could be refused is checked first, so that nobody is left over. Who is new has no
+        birthday and no relationships, so nothing can contradict them."""
+        first, _, last = " ".join(name.split()).rpartition(" ")
+        if not last:
+            raise InvalidInput(t("Enter the name of the new contact."))
+        with self.dav.lock:
+            self._check_kind(kind)
+            if of not in self.dav.cards():
+                raise NotFound(t("That contact doesn’t exist."))
+            self._check_order(parse_date(since or ""), parse_date(until or ""))
+            self._check_label(kind, custom_label)
+            uid = self.create({"first_name": first or last, "last_name": last if first else ""}, actor)
+            self.set_relationship(uid, kind, of, actor, since, until, custom_label)
+        return uid
+
+    @staticmethod
+    def _check_kind(kind: str) -> None:
+        if kind not in rel.KINDS:
+            raise InvalidInput(t("Unknown relationship. Choose one of: {types}.", types=", ".join(rel.KINDS)))
+
+    @staticmethod
+    def _check_order(since: str, until: str) -> None:
+        if rel.is_before(until, since):
+            raise InvalidInput(t("A relationship can’t end before it starts."))
 
     @staticmethod
     def _check_label(kind: str, custom_label: str | None) -> str:
