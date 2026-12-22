@@ -38,9 +38,7 @@ NOTES = (
             q(
                 "Choose who goes to your phone and computer, and archive contacts you no longer need in your lists."
             ),
-            q(
-                "Choose the country of an address from a list, and link a person to their photos in your photo library."
-            ),
+            q("Choose the country of an address from a list."),
             q(
                 "New pages under “Settings”: “About and licences” with the version you are using, and this one."
             ),
