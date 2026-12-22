@@ -11,6 +11,10 @@ NOTES = (
     (
         "1.2.0",
         (
+            q(
+                "Keyboard and screen reader: after saving on a person’s page you stay where you were, and the suggestions for a person are read out."
+            ),
+            q("The network of a large address book appears faster."),
             q("Add somebody new right where you add a relationship: type the name."),
             q("“Save photo” no longer stays open for seconds on a busy device."),
         ),
