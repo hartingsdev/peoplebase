@@ -1147,5 +1147,7 @@
   "Light": "Hell",
   "Dark": "Dunkel",
   "Choose light or dark under “Settings”, or follow your device. The network is light now, too.": "Unter „Einstellungen“ wählst du hell oder dunkel oder lässt dein Gerät entscheiden. Auch das Netz gibt es jetzt hell.",
-  "The network appears much faster, and you can go elsewhere while it is still being drawn.": "Das Netz erscheint viel schneller, und du kannst schon woandershin, während es noch gezeichnet wird."
+  "The network appears much faster, and you can go elsewhere while it is still being drawn.": "Das Netz erscheint viel schneller, und du kannst schon woandershin, während es noch gezeichnet wird.",
+  "After saving the details of a person, the message is read out and the keyboard goes on from there.": "Nach dem Speichern der Angaben einer Person wird die Meldung vorgelesen, und die Tastatur macht dort weiter.",
+  "On a large screen, the network is prepared while you are on another page, so that it is there sooner.": "Am großen Bildschirm wird das Netzwerk vorbereitet, während du auf einer anderen Seite bist. So ist es schneller da."
 }
