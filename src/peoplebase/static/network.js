@@ -1,6 +1,6 @@
 // The network: drawing, moving, selecting, connecting. network-layout.js works out who stands where.
 // All texts come from network.html or from NETWORK_TEXTS and SENTENCES in web.py.
-import { R, COUPLES, arrange, arc, groupOf, chain, neighborsOf, surroundings, findPath } from "./network-layout.js";
+import { R, COUPLES, arc, groupOf, chain, neighborsOf, surroundings, findPath } from "./network-layout.js";
 
 const $ = (selector, in_ = document) => in_.querySelector(selector);
 const NS = "http://www.w3.org/2000/svg";
@@ -54,23 +54,52 @@ function fingerprint(value) {
   for (const c of JSON.stringify(value)) h = BigInt.asUintN(64, (h ^ BigInt(c.codePointAt(0))) * 0x100000001b3n);
   return h.toString(36);
 }
+let wanted; // the data whose picture is being arranged
+let arranging; // the promise of that picture
+let abandon = () => {};
+
+/**
+ * Arranges `next` for the current screen and then takes over both, so that data and picture always fit.
+ * A newer call abandons the older one, which then waits for the newer picture.
+ */
+function layOut(next = wanted) {
+  wanted = next;
+  abandon();
+  return (arranging = arrangeOrRemember(next));
+}
+
 /**
  * Arranging takes seconds with a large address book, so the picture is kept until something it depends on
  * changes: who is there under which short name, their ties, the owner, the shape of the screen or the code.
  */
-function layOut() {
-  const edges = data.edges.map(asDrawn), tall = narrow.matches, center = me();
-  const key = fingerprint([data.version, tall, center, data.nodes.map((k) => [k.slug, k.short]), edges.map((k) => [k.a, k.b, k.kind, k.ended])]);
+async function arrangeOrRemember(next) {
+  const edges = next.edges.map(asDrawn), tall = narrow.matches, center = next.nodes.findIndex((k) => k.me);
+  const key = fingerprint([next.version, tall, center, next.nodes.map((k) => [k.slug, k.short]), edges.map((k) => [k.a, k.b, k.kind, k.ended])]);
   const drawn = tall ? "drawn-narrow" : "drawn-wide";
   let kept = null;
   try { kept = JSON.parse(localStorage.getItem(drawn)); } catch { /* then it is computed */ }
-  stage.dataset.layout = kept?.key === key ? "remembered" : "computed";
-  layout = kept?.key === key ? kept.layout : arrange(data.nodes, edges, { tall, previous: savedLayout(), center });
+  const remembered = kept?.key === key;
+  const result = remembered ? kept.layout : await inWorker([next.nodes, edges, { tall, previous: savedLayout(), center }]);
+  if (!result) return arranging; // abandoned
+  [data, layout] = [next, result];
+  stage.dataset.layout = remembered ? "remembered" : "computed";
   const places = data.nodes.map((k, i) => [k.slug, [layout.positions[i].x, layout.positions[i].y]]).filter((_, i) => isConnected(i));
   try {
     localStorage.setItem(storageKey(), JSON.stringify(Object.fromEntries(places)));
     localStorage.setItem(drawn, JSON.stringify({ key, layout }));
   } catch { /* then it isn't remembered */ }
+}
+
+/** What `arrange` returns, or null if abandoned. */
+function inWorker(input) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker("/static/network-worker.js", { type: "module" });
+    const done = () => { worker.terminate(); abandon = () => {}; };
+    abandon = () => { done(); resolve(null); };
+    worker.onmessage = (e) => { done(); resolve(e.data); };
+    worker.onerror = (e) => { done(); reject(new Error(e.message || "The network couldn’t be arranged")); };
+    worker.postMessage(input);
+  });
 }
 /** The owner, who is in the picture even without any connection. */
 const me = () => data.nodes.findIndex((k) => k.me);
@@ -823,7 +852,7 @@ panel.addEventListener("submit", async (e) => {
 });
 async function reload() {
   const page = new DOMParser().parseFromString(await fetchPage("/network"), "text/html");
-  data = JSON.parse($("#network-data", page).textContent);
+  await layOut(JSON.parse($("#network-data", page).textContent));
   for (const part of ["#network-list", "#network-filter", "#network-alone", "#network-empty"]) {
     const [old, next] = [$(part), $(part, page)];
     if (old && next) old.replaceChildren(...next.childNodes);
@@ -832,7 +861,6 @@ async function reload() {
   }
   filter = null;
   showSwitches();
-  layOut();
   buildNodes();
   drawBackground();
 }
@@ -931,9 +959,20 @@ $("#as-list").addEventListener("click", () => showList(!stage.classList.contains
 data = JSON.parse($("#network-data").textContent);
 plus.lastChild.firstChild.textContent = data.texts.connect;
 plus.setAttribute("aria-label", data.texts.connect);
-// The layout keeps the browser busy for a while, the spinner has to be on the screen before.
+narrow.addEventListener("change", async () => {
+  await layOut();
+  if (!nodes.length) return; // the first picture isn't built yet, it will be for this screen
+  drawBackground();
+  render(true);
+});
+// The spinner has to be on the screen before a remembered picture is built.
 await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
-layOut();
+try {
+  await layOut(data);
+} catch (error) {
+  stage.classList.add("failed");
+  throw error;
+}
 buildNodes();
 drawBackground();
 const otherIndex = data.nodes.findIndex((k) => k.slug === new URLSearchParams(location.search).get("with"));
@@ -948,10 +987,5 @@ addEventListener("resize", () => {
   // The on-screen keyboard only changes the height. Nothing should jump then.
   if (narrow.matches && innerWidth === previousWidth) return;
   previousWidth = innerWidth;
-  render(true);
-});
-narrow.addEventListener("change", () => {
-  layOut();
-  drawBackground();
   render(true);
 });
