@@ -48,10 +48,29 @@ function savedLayout() {
 }
 // A marriage that is over is drawn like any other bond, not as a couple standing side by side.
 const asDrawn = (k) => (k.ended && COUPLES.includes(k.kind) ? { ...k, kind: "ex" } : k);
+/** A short fingerprint, so that no names have to be kept to see whether something changed. */
+function fingerprint(value) {
+  let h = 0xcbf29ce484222325n;
+  for (const c of JSON.stringify(value)) h = BigInt.asUintN(64, (h ^ BigInt(c.codePointAt(0))) * 0x100000001b3n);
+  return h.toString(36);
+}
+/**
+ * Arranging takes seconds with a large address book, so the picture is kept until something it depends on
+ * changes: who is there under which short name, their ties, the owner, the shape of the screen or the code.
+ */
 function layOut() {
-  layout = arrange(data.nodes, data.edges.map(asDrawn), { tall: narrow.matches, previous: savedLayout(), center: me() });
+  const edges = data.edges.map(asDrawn), tall = narrow.matches, center = me();
+  const key = fingerprint([data.version, tall, center, data.nodes.map((k) => [k.slug, k.short]), edges.map((k) => [k.a, k.b, k.kind, k.ended])]);
+  const drawn = tall ? "drawn-narrow" : "drawn-wide";
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem(drawn)); } catch { /* then it is computed */ }
+  stage.dataset.layout = kept?.key === key ? "remembered" : "computed";
+  layout = kept?.key === key ? kept.layout : arrange(data.nodes, edges, { tall, previous: savedLayout(), center });
   const places = data.nodes.map((k, i) => [k.slug, [layout.positions[i].x, layout.positions[i].y]]).filter((_, i) => isConnected(i));
-  try { localStorage.setItem(storageKey(), JSON.stringify(Object.fromEntries(places))); } catch { /* then it isn't remembered */ }
+  try {
+    localStorage.setItem(storageKey(), JSON.stringify(Object.fromEntries(places)));
+    localStorage.setItem(drawn, JSON.stringify({ key, layout }));
+  } catch { /* then it isn't remembered */ }
 }
 /** The owner, who is in the picture even without any connection. */
 const me = () => data.nodes.findIndex((k) => k.me);

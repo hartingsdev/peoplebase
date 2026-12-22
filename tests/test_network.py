@@ -1126,3 +1126,63 @@ def test_the_card_keeps_clear_of_the_person_view(browser, friend_in_a_circle, wi
         if card(browser).is_visible():
             assert boxes_apart(card(browser).bounding_box(), panel)
     expect(card(browser)).to_be_visible()
+
+
+# --- Speed ---
+
+
+def test_a_real_address_book_is_arranged_within_the_time_limit(arrange):
+    names, edges = samples.busy(40)
+    assert 60 <= len(edges) <= 100
+    result = arrange(edges, names, owner=names[0])
+    assert result["duration"] < 8000 * samples.PATIENCE
+
+
+def computed(page):
+    """ "computed" or "remembered": where the picture on the screen comes from."""
+    wait_until_still(page)
+    return page.locator("#stage").get_attribute("data-layout")
+
+
+def test_the_picture_is_computed_once_and_kept(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    assert computed(browser) == "computed"
+    first = (places(browser), drawn(browser))
+    browser.reload()
+    assert computed(browser) == "remembered"
+    assert (places(browser), drawn(browser)) == first
+
+
+def test_a_new_relationship_or_a_new_version_computes_it_again(browser, service, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    assert computed(browser) == "computed"
+    service.set_relationship(circle_of_friends["Dee"], "friend", circle_of_friends["Kit"], "Test")
+    browser.reload()
+    assert computed(browser) == "computed"
+    # What an older version of the app has drawn does not count.
+    browser.evaluate(
+        "const k = JSON.parse(document.getElementById('network-data').textContent);"
+        "const s = JSON.parse(localStorage.getItem('drawn-wide'));"
+        "localStorage.setItem('drawn-wide', JSON.stringify({ ...s, key: 'old' }))"
+    )
+    browser.reload()
+    assert computed(browser) == "computed"
+
+
+def test_a_damaged_memory_does_no_harm(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    wait_until_still(browser)
+    browser.evaluate("localStorage.setItem('drawn-wide', '{')")
+    browser.reload()
+    assert computed(browser) == "computed"
+    assert len(drawn(browser)) == 5
+
+
+def test_what_is_kept_has_no_names_and_goes_with_the_account(browser, circle_of_friends):  # noqa: F811
+    browser.goto("/network")
+    wait_until_still(browser)
+    kept = browser.evaluate("localStorage.getItem('drawn-wide')")
+    assert kept and not any(name in kept for name in ("Ada", "Dee", "Kit"))
+    browser.evaluate("localStorage.setItem('account', 'somebody else')")
+    browser.goto("/people")
+    assert browser.evaluate("localStorage.getItem('drawn-wide')") is None

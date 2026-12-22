@@ -1,6 +1,8 @@
 """Made-up networks for tests and screenshots: (people, relationships), a relationship reads `a is the kind of b`."""
 
 import os
+import random
+from itertools import combinations, islice
 
 # How much longer a layout may take than on our own computer. The machines of GitHub are slower and shared.
 PATIENCE = 4 if os.environ.get("CI") else 1
@@ -70,6 +72,36 @@ def many(count):
         edges += [*_couple(o, p, e, x), *_couple(e, f, k, l, m), (y, "friend", k), (z, "colleague", e)]
         if n:
             edges.append((z, "friend", names[n - 2]))
+    return names, edges
+
+
+def busy(count):
+    """Like a real address book: families, groups of friends who know each other, teams, and "V000" who knows many."""
+    names, edges, known = [f"V{n:03}" for n in range(count)], [], set()
+
+    def add(a, kind, b):
+        if a != b and (pair := frozenset((a, b))) not in known:
+            known.add(pair)
+            edges.append((a, kind, b))
+
+    chance = random.Random(7)
+    waiting = iter(names[1:])
+    while group := list(islice(waiting, 16)):
+        family, friends, team = group[:5], group[5:11], group[11:]
+        if len(family) == 5:
+            for one, kind, other in _couple(*family):
+                add(one, kind, other)
+        for a, b in combinations(friends, 2):
+            if chance.random() < 0.67:
+                add(a, "friend", b)
+        for friend in friends[:3]:
+            add(names[0], "friend", friend)
+        for other in team[1:]:
+            add(team[0], "manager", other)
+        if team:
+            add(names[0], "colleague", team[0])
+        for _ in range(4):
+            add(chance.choice(group), "acquaintance", chance.choice(names[: names.index(group[-1]) + 1]))
     return names, edges
 
 

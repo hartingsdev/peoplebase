@@ -1,6 +1,7 @@
 """Web interface: viewing and editing."""
 
 import base64
+import hashlib
 import re
 import secrets
 import time
@@ -48,7 +49,17 @@ FAMILY = (
     *("parent", "step_parent", "sibling", "spouse", "engaged", "partner", "child", "step_child"),
     *("grandparent", "grandchild", "aunt_uncle", "niece_nephew", "cousin", "godparent", "godchild"),
 )
+
+
 # Who stands side by side as a couple, as in network-layout.js
+@cache
+def layout_version() -> str:
+    """Changes with the code that arranges the network, so that no picture of an older one is shown again."""
+    static = Path(__file__).parent / "static"
+    code = b"".join((static / name).read_bytes() for name in ("network-layout.js", "network-lines.js"))
+    return hashlib.sha256(code).hexdigest()[:16]
+
+
 COUPLES = ("spouse", "engaged", "partner")
 GROUPS = (
     (q("Family"), FAMILY),
@@ -888,6 +899,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
                     }
                     for kind in rel.KINDS
                 },
+                "version": layout_version(),
                 "groups": [{"title": title, "kinds": kinds} for title, kinds in groups],
                 "texts": {name: t(text) for name, text in NETWORK_TEXTS.items()},
             },
