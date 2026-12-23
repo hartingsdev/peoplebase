@@ -217,11 +217,13 @@ def test_the_day_of_death_in_the_browser(me, service, people):
     path = f"/contacts/{people['Anna']}"
     version = service.contact(people["Anna"])["version"]
     assert 'name="death_yearly"' in me.get(f"{path}/edit").text
+    # Today, so that the start page shows it. Four years back keeps 29 February a day.
+    died_on = app_today().replace(year=app_today().year - 4)
     form = {
         "first_name": "Anna",
         "last_name": "Muster",
         "deceased": "yes",
-        "death_date": f"22 December {app_today().year - 3}",
+        "death_date": died_on.isoformat(),
         "death_yearly": "yes",
         "version": version,
     }
