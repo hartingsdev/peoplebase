@@ -554,9 +554,13 @@ async function refreshAround() {
 }
 
 async function refresh() {
+  // What is still on its way goes first, then the page is brought up to date.
+  if (running) return setTimeout(refresh, 200);
+  if (busy()) return;
   const url = currentUrl();
   const before = location.href;
   const text = await fetchPage(url);
+  if (running) return setTimeout(refresh, 200);
   if (busy() || location.href !== before) return; // something started meanwhile, that wins
   const fresh = new DOMParser().parseFromString(text, "text/html");
   const parts = [...document.querySelectorAll("[data-refresh]")];
@@ -589,7 +593,7 @@ if ($("[data-refresh]")) {
     if (document.hidden || leftAt === null) return;
     const away = Date.now() - leftAt;
     leftAt = null;
-    if (away >= AWAY && !busy()) refresh();
+    if (away >= AWAY) refresh();
   };
   addEventListener("blur", leave);
   addEventListener("focus", comeBack);

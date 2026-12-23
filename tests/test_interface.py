@@ -321,6 +321,22 @@ def test_coming_back_while_the_network_is_computed_ahead(browser, service, anna)
     held[0].continue_()
 
 
+def test_coming_back_during_another_request_refreshes_afterwards(browser, service, anna):
+    held = []
+    browser.goto("/people")
+    # The search is answered as things were when it was sent, but only later.
+    browser.route("**/people?search=*", lambda route: held.append((route, route.fetch())), times=1)
+    browser.locator("input[type=search]").fill("a")
+    while not held:
+        browser.wait_for_timeout(50)
+    browser.locator(".list-header .title > :first-child").click()
+    service.create({"first_name": "Anton"}, "Phone")
+    come_back(browser)
+    route, response = held[0]
+    route.fulfill(response=response)
+    expect(browser.locator("#results .list-item")).to_have_count(2)
+
+
 def test_coming_back_leaves_unfinished_work_alone(browser, service, anna):
     address = {"street": "Ring 1", "city": "Aachen", "label": "Home"}
     service.update(anna, {"addresses": [address]}, None, "Test")
