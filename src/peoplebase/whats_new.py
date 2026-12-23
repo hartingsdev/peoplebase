@@ -9,6 +9,14 @@ from .i18n import q
 
 NOTES = (
     (
+        "1.2.2",
+        (
+            q(
+                "What changed on your phone meanwhile now also appears when you come back while the network is being prepared."
+            ),
+        ),
+    ),
+    (
         "1.2.1",
         (
             q(
