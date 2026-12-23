@@ -321,6 +321,81 @@ def test_coming_back_while_the_network_is_computed_ahead(browser, service, anna)
     held[0].continue_()
 
 
+def test_coming_back_during_another_request_refreshes_afterwards(browser, service, anna):
+    held = []
+    browser.goto("/people")
+    # The search is answered as things were when it was sent, but only later.
+    browser.route("**/people?search=*", lambda route: held.append((route, route.fetch())), times=1)
+    browser.locator("input[type=search]").fill("a")
+    while not held:
+        browser.wait_for_timeout(50)
+    browser.locator(".list-header .title > :first-child").click()
+    service.create({"first_name": "Anton"}, "Phone")
+    come_back(browser)
+    route, response = held[0]
+    route.fulfill(response=response)
+    expect(browser.locator("#results .list-item")).to_have_count(2)
+
+
+def hold(page, pattern):
+    """Keeps back the next request for this address, until the test lets it go."""
+    held = []
+    # The rule stays: taking the last one away would let go of what is held.
+    page.route(pattern, lambda route: route.continue_() if held else held.append(route))
+    return held
+
+
+def wait_for_held(page, held):
+    while not held:
+        page.wait_for_timeout(50)
+
+
+def set_hidden(page, hidden):
+    page.evaluate("v => Object.defineProperty(document, 'hidden', {value: v, configurable: true})", hidden)
+
+
+def test_a_refresh_that_is_due_while_the_page_is_hidden_is_not_lost(browser, service, anna):
+    browser.goto("/people")
+    other = hold(browser, "**/calendar")
+    browser.evaluate("void fetch('/calendar')")
+    wait_for_held(browser, other)
+    service.create({"first_name": "Anton"}, "Phone")
+    come_back(browser)
+    set_hidden(browser, True)
+    other[0].continue_()
+    browser.wait_for_timeout(600)
+    set_hidden(browser, False)
+    come_back(browser, after_seconds=1)
+    expect(browser.locator("#results .list-item")).to_have_count(2)
+
+
+def test_a_request_started_during_the_refresh_goes_first(browser, service, anna):
+    browser.goto("/people")
+    service.create({"first_name": "Anton"}, "Phone")
+    own = hold(browser, "**/people")
+    come_back(browser)
+    wait_for_held(browser, own)
+    other = hold(browser, "**/calendar")
+    browser.evaluate("void fetch('/calendar')")
+    wait_for_held(browser, other)
+    own[0].continue_()
+    browser.wait_for_timeout(600)
+    other[0].continue_()
+    expect(browser.locator("#results .list-item")).to_have_count(2)
+
+
+def test_opening_somebody_during_the_refresh_keeps_it_due(browser, service, anna):
+    browser.goto("/people")
+    service.create({"first_name": "Anton"}, "Phone")
+    own = hold(browser, "**/people")
+    come_back(browser)
+    wait_for_held(browser, own)
+    browser.locator("#results .list-item").first.click()
+    expect(browser.locator("#person")).to_be_visible()
+    own[0].continue_()
+    expect(browser.locator("#results .list-item")).to_have_count(2)
+
+
 def test_coming_back_leaves_unfinished_work_alone(browser, service, anna):
     address = {"street": "Ring 1", "city": "Aachen", "label": "Home"}
     service.update(anna, {"addresses": [address]}, None, "Test")

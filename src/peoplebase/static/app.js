@@ -553,11 +553,21 @@ async function refreshAround() {
   showFresh(fresh, [...document.querySelectorAll('[data-refresh="list"]')]);
 }
 
+/** Whether a fresh page can be shown now. If it only has to wait, the refresh stays due. */
+function mayRefresh() {
+  if (running) setTimeout(refresh, 200); // what is still on its way goes first
+  else if (document.hidden) leftAt = 0; // whenever the page is seen again
+  else return !busy();
+  return false;
+}
+
 async function refresh() {
+  if (!mayRefresh()) return;
   const url = currentUrl();
   const before = location.href;
   const text = await fetchPage(url);
-  if (busy() || location.href !== before) return; // something started meanwhile, that wins
+  if (!mayRefresh()) return; // something started meanwhile, that wins
+  if (location.href !== before) return refresh(); // someone else is open now
   const fresh = new DOMParser().parseFromString(text, "text/html");
   const parts = [...document.querySelectorAll("[data-refresh]")];
   if (parts.some((part) => !$(`[data-refresh="${part.dataset.refresh}"]`, fresh))) return location.reload();
@@ -589,7 +599,7 @@ if ($("[data-refresh]")) {
     if (document.hidden || leftAt === null) return;
     const away = Date.now() - leftAt;
     leftAt = null;
-    if (away >= AWAY && !busy()) refresh();
+    if (away >= AWAY) refresh();
   };
   addEventListener("blur", leave);
   addEventListener("focus", comeBack);
