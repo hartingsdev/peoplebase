@@ -821,8 +821,8 @@ class ContactService:
     # --- What goes to the devices ---
 
     def set_device_rules(self, rules: Iterable[str]) -> None:
-        rules = self._checked_rules(rules)
         with self.dav.lock:
+            rules = self._checked_rules(rules)
             self.store.set_device_rules(rules)
             self.dav.refresh()
 
@@ -833,13 +833,22 @@ class ContactService:
         there = sum(not presence.off_devices(lambda k=k: k, k, rules) for k in everyone)
         return there, len(everyone)
 
-    @staticmethod
-    def _checked_rules(rules: Iterable[str]) -> tuple[str, ...]:
+    def _checked_rules(self, rules: Iterable[str]) -> tuple[str, ...]:
         chosen = set(rules)
-        if not chosen <= presence.RULES.keys():
+        circles = sorted(presence.chosen_circles(chosen), key=searchable)
+        others = {rule for rule in chosen if not rule.startswith(presence.CIRCLE)}
+        if not others <= presence.RULES.keys():
             names = ", ".join(presence.RULES)
             raise InvalidInput(t("Unknown rule. Choose from: {rules}.", rules=names))
-        return tuple(r for r in presence.RULES if r in chosen)
+        if circles:
+            # One that is chosen already stays choosable when nobody is left in it.
+            known = {name for name, count in self.circles() if count}
+            known |= set(presence.chosen_circles(self.store.device_rules()))
+            unknown = [name for name in circles if name not in known]
+            if unknown:
+                raise InvalidInput(t("There is no circle “{name}”.", name=unknown[0]))
+        plain = [rule for rule in presence.RULES if rule in others]
+        return (*plain, *(presence.CIRCLE + name for name in circles))
 
     def delete(self, uid: str, actor: str) -> None:
         """Extras and relationships stay, hidden, so that restoring brings back everything."""
@@ -1025,6 +1034,7 @@ class ContactService:
             with self.dav.lock:
                 _, changes = self.store.action(action["id"])
                 cards, untouched = self.dav.cards(), True
+                drop = self._add_circle_rule(action["details"])
                 for c in changes:
                     if c.kind != "contact":
                         continue
@@ -1038,8 +1048,26 @@ class ContactService:
                         self.dav.save(c.uid, c.after, etag, None)
                     elif untouched:  # otherwise what it had might be nowhere
                         self.dav.delete(c.uid, etag, None)
+                if drop:
+                    self.store.set_device_rules(tuple(r for r in self.store.device_rules() if r != drop))
                 self.store.finish(action["id"])
                 self.dav.refresh()
+
+    def _add_circle_rule(self, details: dict) -> str | None:
+        """For renaming a circle that is chosen for the devices. Both names count while the cards change,
+        so that none leaves a device only to come back. Returns the rule to drop afterwards."""
+        if "rule" not in details:
+            return None
+        old, new = presence.CIRCLE + details["old"], presence.CIRCLE + details["new"]
+        if details.get("undone"):
+            source, target, drop = new, old, new if details["rule"]["added"] else None
+        else:
+            source, target, drop = old, new, old
+        rules = self.store.device_rules()
+        if source not in rules:  # no longer chosen, or done already
+            return None
+        self.store.set_device_rules(tuple(dict.fromkeys((*rules, target))))
+        return drop
 
     def _undo(self, number: int, actor: str) -> int:
         self._finish()
@@ -1195,13 +1223,15 @@ class ContactService:
         if same := next((c for c in others if c.casefold() == new.casefold()), None):
             new = same
             if not merge:
-                raise CircleExists(
-                    t(
-                        "“{new}” already exists. If “{old}” gets the same name, the two become one circle.",
-                        new=new,
-                        old=name,
-                    )
+                message = t(
+                    "“{new}” already exists. If “{old}” gets the same name, the two become one circle.",
+                    new=new,
+                    old=name,
                 )
+                chosen = presence.chosen_circles(self.store.device_rules())
+                if (name in chosen) != (new in chosen):
+                    message += " " + t("This also changes who goes to your devices.")
+                raise CircleExists(message)
         return self._replace_circle(name, new, actor)
 
     def remove_circle(self, name: str, actor: str) -> int | None:
@@ -1220,7 +1250,12 @@ class ContactService:
                 circles = [c for c in (new if c == old else c for c in k["circles"]) if c]
                 text = vcard.apply(k["_text"], {"circles": circles})
                 changes.append(Change("contact", k["uid"], *map(vcard.as_stored, (k["_text"], text))))
-            return self._act("circle", {"old": old, "new": new}, changes, actor)
+            details = {"old": old, "new": new}
+            was, renamed, rules = presence.CIRCLE + old, presence.CIRCLE + new, self.store.device_rules()
+            if new and was in rules:
+                # Part of the action, so that completing and undoing it take the rule along.
+                details["rule"] = {"added": renamed not in rules}
+            return self._act("circle", details, changes, actor)
 
     # --- Yourself ---
 

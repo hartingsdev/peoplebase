@@ -272,6 +272,77 @@ def test_unknown_rules_are_refused(service):
         service.set_device_rules(("shoe_size",))
 
 
+def test_one_circle_can_be_chosen(pc, service, people):
+    add(pc, "a7", "Work", "CATEGORIES:Old friends")
+    service.set_device_rules(("circle:Family",))
+    assert names(pc) == ["Circle Muster"]
+    service.set_device_rules(("phone", "circle:Old friends"))
+    assert names(pc) == ["Phone Muster", "Work Muster"]
+    assert service.store.device_rules() == ("phone", "circle:Old friends")
+
+
+def test_a_circle_nobody_has_is_refused(service, people):
+    from peoplebase.vcard import InvalidInput
+
+    for rule in ("circle:Famly", "circle:"):
+        with pytest.raises(InvalidInput):
+            service.set_device_rules((rule,))
+
+
+def test_the_rule_follows_a_renamed_circle(pc, service, people):
+    service.set_device_rules(("circle:Family",))
+    before = pc.etag("a5.vcf")
+    service.rename_circle("Family", "Relatives", BROWSER)
+    assert service.store.device_rules() == ("circle:Relatives",)
+    assert names(pc) == ["Circle Muster"] and pc.etag("a5.vcf") != before
+
+
+def test_undoing_the_renaming_brings_the_rule_back(pc, service, people):
+    service.set_device_rules(("circle:Family",))
+    number = service.rename_circle("Family", "Relatives", BROWSER)
+    undone = service.restore(number, BROWSER)
+    assert service.store.device_rules() == ("circle:Family",) and names(pc) == ["Circle Muster"]
+    service.restore(undone, BROWSER)
+    assert service.store.device_rules() == ("circle:Relatives",) and names(pc) == ["Circle Muster"]
+
+
+def test_undoing_a_merge_keeps_the_circle_that_was_chosen(pc, service, people):
+    add(pc, "a7", "Work", "CATEGORIES:Work")
+    service.set_device_rules(("circle:Family", "circle:Work"))
+    number = service.rename_circle("Family", "Work", BROWSER, merge=True)
+    assert service.store.device_rules() == ("circle:Work",)
+    service.restore(number, BROWSER)
+    assert set(service.store.device_rules()) == {"circle:Family", "circle:Work"}
+    assert names(pc) == ["Circle Muster", "Work Muster"]
+
+
+def test_an_interrupted_renaming_takes_the_rule_along_later(pc, service, people, monkeypatch):
+    service.set_device_rules(("circle:Family",))
+    with monkeypatch.context() as broken:
+        broken.setattr(service.dav, "save", lambda *a: (_ for _ in ()).throw(OSError("full")))
+        with pytest.raises(OSError):
+            service.rename_circle("Family", "Relatives", BROWSER)
+    service._finish()
+    assert service.store.device_rules() == ("circle:Relatives",) and names(pc) == ["Circle Muster"]
+
+
+def test_merging_into_a_chosen_circle_says_that_the_devices_change(pc, service, people):
+    from peoplebase.service import CircleExists
+
+    add(pc, "a7", "Work", "CATEGORIES:Work")
+    service.set_device_rules(("circle:Family",))
+    with pytest.raises(CircleExists, match="devices"):
+        service.rename_circle("Family", "Work", BROWSER)
+
+
+def test_removing_a_chosen_circle_does_not_send_everybody(pc, service, people):
+    service.set_device_rules(("circle:Family",))
+    service.remove_circle("Family", BROWSER)
+    assert service.store.device_rules() == ("circle:Family",) and names(pc) == []
+    service.set_device_rules(("phone", "circle:Family"))  # still chosen, so still accepted
+    assert names(pc) == ["Phone Muster"]
+
+
 def test_the_choice_of_a_contact_wins_over_the_rules(pc, service, people):
     service.update("a6", {"on_devices": "always"}, None, BROWSER)
     service.update("a1", {"on_devices": "never"}, None, BROWSER)

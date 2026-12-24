@@ -379,3 +379,11 @@ def test_everyone_chooses_their_own_appearance(me, ben, accounts, store):
     ben.post("/settings/appearance", data={"theme": "dark"})
     assert accounts.known("ben").store.theme == "dark" and 'data-theme="dark"' in ben.get("/").text
     assert store.theme == "" and "data-theme" not in me.get("/").text
+
+
+def test_signed_out_before_the_picture_is_computed_ahead_is_no_error(browser, service):  # noqa: F811
+    """The request is then sent on to the identity provider, which the Content-Security-Policy blocks."""
+    service.create({"first_name": "Anna"}, "Test")
+    browser.goto("/people")
+    browser.context.clear_cookies()
+    browser.wait_for_timeout(2000)  # it starts a second after the page

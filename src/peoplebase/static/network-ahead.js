@@ -6,7 +6,8 @@ const { account, network } = document.body.dataset;
 const remembered = () => { try { return localStorage.getItem("ahead"); } catch { return network; } };
 
 async function ahead() {
-  const response = await fetch("/network", { priority: "low" });
+  // Signed out meanwhile: following on to the identity provider is blocked and reported as an error.
+  const response = await fetch("/network", { priority: "low", redirect: "manual" });
   if (!response.ok) return;
   const page = new DOMParser().parseFromString(await response.text(), "text/html");
   const data = page.getElementById("network-data");

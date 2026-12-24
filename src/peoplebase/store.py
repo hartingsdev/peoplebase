@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import i18n, schema, whats_new
+from . import i18n, presence, schema, whats_new
 from .appearance import select_theme
 from .dates import TIMEZONE
 from .entries import participants, without
@@ -173,10 +173,14 @@ class Store:
     # --- Which contacts go to the devices ---
 
     def device_rules(self) -> tuple[str, ...]:
-        return tuple(self._setting("device_rules").split())
+        circles = json.loads(self._setting("device_circles") or "[]")
+        return (*self._setting("device_rules").split(), *(presence.CIRCLE + name for name in circles))
 
     def set_device_rules(self, rules: tuple[str, ...]) -> None:
-        self._set("device_rules", " ".join(rules))
+        # The names of circles may contain spaces, so they are kept apart.
+        circles = presence.chosen_circles(rules)
+        self._set("device_rules", " ".join(r for r in rules if not r.startswith(presence.CIRCLE)))
+        self._set("device_circles", json.dumps(circles))
 
     # --- Keys ---
 

@@ -135,7 +135,7 @@ The app also keeps one copy of each account's database from before the conversio
 
 Enter the line of the previous version.
 
-- **The database version is the same** (always, if only the last number differs): just start it.
+- **The database version is the same** (always, if only the last number differs): just start it. One exception: versions before 1.4 don't know circles chosen for the devices and would send everybody there. Untick the circles under "What goes to your devices" first.
 - **The database version is different:** the older app refuses to start and says so. Stop the service and restore the backup from before the update, then start the older version. What was changed since then is missing.
 
 Without a backup, you can put the copy in the place of `peoplebase.sqlite`. Then the contacts themselves are up to date, because the vCards have no version, but relationships, entries and everything else that was changed in the app since the update are missing.

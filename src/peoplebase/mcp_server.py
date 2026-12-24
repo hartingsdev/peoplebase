@@ -358,24 +358,34 @@ def create_mcp_server(
 
     @tool()
     def get_device_rules() -> dict[str, Any]:
-        """Which contacts go to phone and computer: without a rule all of them, otherwise those one of the chosen rules fits.
+        """Which contacts go to phone and computer: without a rule all of them, otherwise those one of the chosen rules
+        or circles fits.
         "alive" is different: it is a condition that has to hold as well.
         `available` explains the rules. The choice of a single contact (on_devices) wins over them."""
         there, everyone = service().on_device_count()
         available = {rule: t(name) for rule, name in presence.RULES.items()}
-        rules = list(account().store.device_rules())
-        return {"rules": rules, "available": available, "on_devices": there, "contacts": everyone}
+        chosen = account().store.device_rules()
+        return {
+            "rules": [rule for rule in chosen if not rule.startswith(presence.CIRCLE)],
+            "circles": presence.chosen_circles(chosen),
+            "available": available,
+            "on_devices": there,
+            "contacts": everyone,
+        }
 
     @tool(writes=True)
     def set_device_rules(
-        rules: list[Literal[tuple(presence.RULES)]], preview: bool = False
+        rules: list[Literal[tuple(presence.RULES)]], circles: list[str] | None = None, preview: bool = False
     ) -> dict[str, Any]:
-        """Replaces the rules, an empty list sends everyone. Nothing is deleted here, but contacts can
-        disappear from phone and computer, so only when asked to. With `preview` nothing changes and the
+        """Replaces the rules. `circles` are names of circles, each one a way in like a rule. Without `circles`
+        the chosen ones stay, an empty list removes them. Without any rule or circle everyone is sent. Nothing is deleted here, but contacts can disappear from phone and computer, so only when asked to. With `preview` nothing changes and the
         answer says how many would be on the devices."""
+        if circles is None:
+            circles = presence.chosen_circles(account().store.device_rules())
+        chosen = [*rules, *(presence.CIRCLE + name for name in circles)]
         if not preview:
-            service().set_device_rules(rules)
-        there, everyone = service().on_device_count(rules)
+            service().set_device_rules(chosen)
+        there, everyone = service().on_device_count(chosen)
         return {"on_devices": there, "contacts": everyone, "saved": not preview}
 
     @tool(writes=True, destructive=True)
