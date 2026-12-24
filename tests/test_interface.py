@@ -1,7 +1,7 @@
 """What the interface shows and how it behaves in the browser."""
 
 import pytest
-from helpers import choose_person
+from helpers import app_today, choose_person
 from playwright.sync_api import expect
 
 from peoplebase.web import grouped_relationships, initial_letter, initials, kind_groups
@@ -380,6 +380,7 @@ def test_a_request_started_during_the_refresh_goes_first(browser, service, anna)
     wait_for_held(browser, other)
     own[0].continue_()
     browser.wait_for_timeout(600)
+    expect(browser.locator("#results .list-item")).to_have_count(1)  # not while the other one runs
     other[0].continue_()
     expect(browser.locator("#results .list-item")).to_have_count(2)
 
@@ -394,6 +395,27 @@ def test_opening_somebody_during_the_refresh_keeps_it_due(browser, service, anna
     expect(browser.locator("#person")).to_be_visible()
     own[0].continue_()
     expect(browser.locator("#results .list-item")).to_have_count(2)
+
+
+@pytest.mark.parametrize("unfolds", [False, True])
+def test_a_sheet_opened_during_the_refresh_keeps_it_due(browser, service, anna, unfolds):
+    today = app_today().strftime("--%m-%d")
+    service.create({"first_name": "Berta", "birthday": today}, "Test")
+    browser.goto("/")
+    service.create({"first_name": "Anton", "birthday": today}, "Phone")
+    own = hold(browser, "**/")
+    come_back(browser)
+    wait_for_held(browser, own)
+    browser.locator('a[data-person][title*="Berta"]').first.click()
+    expect(browser.locator("#sheet #person")).to_be_visible()
+    if unfolds:  # what was folded out in there goes away with the sheet
+        browser.evaluate("document.querySelector('#sheet details:not(:has(> dialog))').open = true")
+    own[0].continue_()
+    browser.wait_for_timeout(600)
+    anton = browser.locator('a[data-person][title*="Anton"]')
+    expect(anton).to_have_count(0)  # nothing changes behind the sheet
+    browser.locator("#sheet .close").click()
+    expect(anton.first).to_be_visible()
 
 
 def test_coming_back_leaves_unfinished_work_alone(browser, service, anna):
