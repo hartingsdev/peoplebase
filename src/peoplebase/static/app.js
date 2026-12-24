@@ -104,7 +104,10 @@ document.addEventListener("click", async (e) => {
   }
 });
 addEventListener("popstate", () => location.reload());
-$("#sheet")?.addEventListener("close", () => changed && location.reload());
+$("#sheet")?.addEventListener("close", () => {
+  $("#sheet-content").replaceChildren(); // or what was folded out in there would still count as busy()
+  if (changed) location.reload();
+});
 
 // --- Searching ---
 
@@ -557,6 +560,7 @@ async function refreshAround() {
 function mayRefresh() {
   if (running) setTimeout(refresh, 200); // what is still on its way goes first
   else if (document.hidden) leftAt = 0; // whenever the page is seen again
+  else if ($("#sheet")?.open) $("#sheet").addEventListener("close", refresh, { once: true });
   else return !busy();
   return false;
 }
