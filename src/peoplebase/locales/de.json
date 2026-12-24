@@ -1194,5 +1194,18 @@
   "Write feedback": "Feedback schreiben",
   "GitHub didn’t answer. Your report may have arrived: please look there first.": "GitHub hat nicht geantwortet. Deine Meldung ist vielleicht angekommen: Bitte sieh zuerst dort nach.",
   "You are signed out. Copy your text, then load the page again.": "Du bist abgemeldet. Kopiere deinen Text und lade die Seite dann neu.",
-  "Report a bug or an idea with “Feedback” in the menu, on a phone under “Settings”. It becomes public on GitHub, and you see beforehand exactly what will be there.": "Melde einen Fehler oder eine Idee über „Feedback“ im Menü, am Handy unter „Einstellungen“. Es wird auf GitHub öffentlich, und du siehst vorher genau, was dort stehen wird."
+  "Report a bug or an idea with “Feedback” in the menu, on a phone under “Settings”. It becomes public on GitHub, and you see beforehand exactly what will be there.": "Melde einen Fehler oder eine Idee über „Feedback“ im Menü, am Handy unter „Einstellungen“. Es wird auf GitHub öffentlich, und du siehst vorher genau, was dort stehen wird.",
+  "with a phone number": "mit Telefonnummer",
+  "with an email address": "mit E-Mail-Adresse",
+  "with a postal address": "mit Postadresse",
+  "with a birthday": "mit Geburtstag",
+  "in a circle": "in einem Kreis",
+  "in the circle “{name}”": "im Kreis „{name}“",
+  "In the circle “{name}”": "Im Kreis „{name}“",
+  "Chosen: all living contacts.": "Gewählt: alle lebenden Kontakte.",
+  "Chosen: all contacts.": "Gewählt: alle Kontakte.",
+  "{some} or {last}": "{some} oder {last}",
+  "Chosen: living contacts {ways}.": "Gewählt: lebende Kontakte {ways}.",
+  "Chosen: contacts {ways}.": "Gewählt: Kontakte {ways}.",
+  "There is no circle “{name}”.": "Den Kreis „{name}“ gibt es nicht."
 }

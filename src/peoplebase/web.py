@@ -1262,6 +1262,11 @@ def account_pages(
             rules=[(rule, t(name)) for rule, name in presence.RULES.items()],
             chosen_rules=chosen,
             conditions=presence.CONDITIONS,
+            rule_circles=sorted(
+                {name for name, count in service.circles() if count} | set(presence.chosen_circles(chosen)),
+                key=searchable,
+            ),
+            in_words=presence.in_words(chosen),
             preview=preview is not None,
             counts=service.on_device_count(chosen),
             new=fresh_secret(request),

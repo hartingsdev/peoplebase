@@ -1,8 +1,13 @@
 """Devices, calendar and archive in the browser and for an AI."""
 
+import json
+from pathlib import Path
+
 import pytest
 from helpers import read_form, vcard
 from test_mcp import call_tools
+
+GERMAN = Path(__file__).parents[1] / "src/peoplebase/locales/de.json"
 
 
 @pytest.fixture
@@ -56,6 +61,49 @@ def test_the_settings_show_how_many_would_go_before_saving(me, anna, ben, pc):
     page = me.post("/settings/devices", data={"rule": "phone"}).text
     assert "1 of 2 contacts go to your devices." in page and len(pc.contacts()) == 1
     assert "no rule fits" in me.get("/contacts/a1").text
+
+
+@pytest.mark.parametrize(
+    "rules, sentence",
+    [
+        ([], "Chosen: all contacts."),
+        (["alive"], "Chosen: all living contacts."),
+        (["phone"], "Chosen: contacts with a phone number."),
+        (
+            ["phone", "email", "circle:Family", "alive"],
+            "Chosen: living contacts with a phone number, with an email address or in the circle “Family”.",
+        ),
+    ],
+)
+def test_the_settings_say_the_rules_in_words(me, anna, ben, rules, sentence):
+    page = me.post("/settings/devices", data={"rule": rules, "preview": "yes"}).text
+    assert sentence in page
+
+
+def test_the_rules_in_german(me, anna):
+    me.post("/language", data={"language": "de"})
+    page = me.post("/settings/devices", data={"rule": ["circle:Family", "alive"], "preview": "yes"}).text
+    german = json.loads(GERMAN.read_text())
+    ways = german["in the circle \u201c{name}\u201d"].format(name="Family")
+    assert german["Chosen: living contacts {ways}."].format(ways=ways) in page
+
+
+def test_a_circle_can_be_ticked(me, anna, ben, pc):
+    assert 'value="circle:Family"' in me.get("/settings").text
+    page = me.post("/settings/devices", data={"rule": "circle:Family"}).text
+    assert 'value="circle:Family" checked' in page and len(pc.contacts()) == 1
+
+
+def test_an_ai_can_choose_circles(server, store, anna, ben, pc):
+    key = store.create_key("Assistant", "api")
+    results = call_tools(
+        server,
+        key,
+        ("set_device_rules", {"rules": [], "circles": ["Family"]}),
+        ("get_device_rules", {}),
+    )
+    assert results[0]["on_devices"] == 1
+    assert results[1]["rules"] == [] and results[1]["circles"] == ["Family"]
 
 
 def test_an_ai_can_do_the_same(server, store, anna, ben, pc):

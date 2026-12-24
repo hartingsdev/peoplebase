@@ -147,9 +147,10 @@
     {% for legend, group in [(t("One of these has to fit"), rules|rejectattr(0, "in", conditions)|list), (t("And only if"), rules|selectattr(0, "in", conditions)|list)] %}
     <fieldset class="rules"><legend>{{ legend }}</legend>
     {% for rule, name in group %}<label class="check"><input type="checkbox" name="rule" value="{{ rule }}"{% if rule in chosen_rules %} checked{% endif %}> {{ name }}</label>{% endfor %}
+    {% if not loop.last %}{% for circle in rule_circles %}<label class="check"><input type="checkbox" name="rule" value="circle:{{ circle }}"{% if "circle:" ~ circle in chosen_rules %} checked{% endif %}> {{ t("In the circle “{name}”", name=circle) }}</label>{% endfor %}{% endif %}
     </fieldset>
     {% endfor %}
-    <p role="status">{% if preview %}{{ t("With these rules, {n} of {all} contacts would go to your devices.", n=counts[0], all=counts[1]) }}{% else %}{{ t("{n} of {all} contacts go to your devices.", n=counts[0], all=counts[1]) }}{% endif %}</p>
+    <p role="status">{{ in_words }} {% if preview %}{{ t("With these rules, {n} of {all} contacts would go to your devices.", n=counts[0], all=counts[1]) }}{% else %}{{ t("{n} of {all} contacts go to your devices.", n=counts[0], all=counts[1]) }}{% endif %}</p>
     <p class="choice"><button class="secondary" name="preview" value="yes">{{ t("Show how many") }}</button> <button class="button">{{ t("Save") }}</button></p>
   </form>
 </section>

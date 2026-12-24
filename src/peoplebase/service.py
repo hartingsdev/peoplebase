@@ -833,13 +833,22 @@ class ContactService:
         there = sum(not presence.off_devices(lambda k=k: k, k, rules) for k in everyone)
         return there, len(everyone)
 
-    @staticmethod
-    def _checked_rules(rules: Iterable[str]) -> tuple[str, ...]:
+    def _checked_rules(self, rules: Iterable[str]) -> tuple[str, ...]:
         chosen = set(rules)
-        if not chosen <= presence.RULES.keys():
+        circles = sorted(presence.chosen_circles(chosen), key=searchable)
+        others = {rule for rule in chosen if not rule.startswith(presence.CIRCLE)}
+        if not others <= presence.RULES.keys():
             names = ", ".join(presence.RULES)
             raise InvalidInput(t("Unknown rule. Choose from: {rules}.", rules=names))
-        return tuple(r for r in presence.RULES if r in chosen)
+        if circles:
+            # One that is chosen already stays choosable when nobody is left in it.
+            known = {name for name, count in self.circles() if count}
+            known |= set(presence.chosen_circles(self.store.device_rules()))
+            unknown = [name for name in circles if name not in known]
+            if unknown:
+                raise InvalidInput(t("There is no circle “{name}”.", name=unknown[0]))
+        plain = [rule for rule in presence.RULES if rule in others]
+        return (*plain, *(presence.CIRCLE + name for name in circles))
 
     def delete(self, uid: str, actor: str) -> None:
         """Extras and relationships stay, hidden, so that restoring brings back everything."""
@@ -1220,7 +1229,20 @@ class ContactService:
                 circles = [c for c in (new if c == old else c for c in k["circles"]) if c]
                 text = vcard.apply(k["_text"], {"circles": circles})
                 changes.append(Change("contact", k["uid"], *map(vcard.as_stored, (k["_text"], text))))
-            return self._act("circle", {"old": old, "new": new}, changes, actor)
+            rules, was = self.store.device_rules(), presence.CIRCLE + old
+            if not (new and was in rules):
+                return self._act("circle", {"old": old, "new": new}, changes, actor)
+            # Both names count while the cards change, so that none leaves a device only to come back.
+            renamed = presence.CIRCLE + new
+            self.store.set_device_rules(tuple(dict.fromkeys((*rules, renamed))))
+            try:
+                entry = self._act("circle", {"old": old, "new": new}, changes, actor)
+            except Exception:
+                self.store.set_device_rules(rules)
+                raise
+            self.store.set_device_rules(tuple(dict.fromkeys(renamed if r == was else r for r in rules)))
+            self.dav.refresh()
+            return entry
 
     # --- Yourself ---
 
