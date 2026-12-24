@@ -201,18 +201,28 @@ def service(dav, store):
     return ContactService(dav, store)
 
 
+def _reserved_socket():
+    """A socket on a free port. A server gets the socket itself: a port that is only looked up and bound
+    later can be taken by a test running at the same time."""
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    return s
+
+
+def _address(reserved):
+    return f"http://127.0.0.1:{reserved.getsockname()[1]}"
+
+
 def _free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
+    """Only for a program of its own, which has to bind the port itself."""
+    with _reserved_socket() as s:
         return s.getsockname()[1]
 
 
 @contextmanager
-def _running(app, port):
-    server = uvicorn.Server(
-        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error", proxy_headers=False)
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
+def _running(app, reserved):
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", proxy_headers=False))
+    thread = threading.Thread(target=server.run, args=([reserved],), daemon=True)
     thread.start()
     while not server.started:
         assert thread.is_alive()
@@ -224,18 +234,25 @@ def _running(app, port):
 
 @pytest.fixture
 def identity_provider():
-    port = _free_port()
-    provider = IdentityProvider(f"http://127.0.0.1:{port}")
-    with _running(provider.app, port):
-        yield provider
+    with _reserved_socket() as reserved:
+        provider = IdentityProvider(_address(reserved))
+        with _running(provider.app, reserved):
+            yield provider
 
 
 @pytest.fixture
-def settings(tmp_path, identity_provider):
+def app_socket():
+    """Where the app of `server` listens, known before it starts because the settings name the address."""
+    with _reserved_socket() as reserved:
+        yield reserved
+
+
+@pytest.fixture
+def settings(tmp_path, identity_provider, app_socket):
     from peoplebase.app import Settings
 
     return Settings(
-        origin=f"http://127.0.0.1:{_free_port()}",
+        origin=_address(app_socket),
         data_dir=tmp_path,
         oidc_issuer=identity_provider.issuer,
         oidc_client_id=identity_provider.client_id,
@@ -256,11 +273,11 @@ def accounts(tmp_path, dav, store, identity_provider):
 
 
 @pytest.fixture
-def server(settings, accounts):
+def server(settings, accounts, app_socket):
     """The whole app behind real HTTP."""
     from peoplebase.app import create_app
 
-    with _running(create_app(settings, accounts), int(settings.origin.rsplit(":", 1)[1])):
+    with _running(create_app(settings, accounts), app_socket):
         yield settings.origin
 
 
