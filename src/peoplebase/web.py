@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import logging
 import re
 import secrets
 import time
@@ -23,7 +24,7 @@ from starlette.responses import HTMLResponse, PlainTextResponse, RedirectRespons
 from starlette.routing import Mount, Route, Router
 from starlette.staticfiles import StaticFiles
 
-from . import forms, presence, whats_new
+from . import feedback, forms, presence, whats_new
 from . import relationships as rel
 from .about import LICENSE_URL, SOURCE_URL, packages
 from .accounts import Account, Accounts
@@ -120,6 +121,7 @@ NETWORK_TEXTS = {
 }
 # How long access can be valid, in days
 PERIODS = {30: q("30 days"), 90: q("90 days"), 365: q("1 year")}
+log = logging.getLogger(__name__)
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none';"
     " form-action 'self'; frame-ancestors 'none'",
@@ -495,9 +497,12 @@ def redirect(path: str) -> RedirectResponse:
     return RedirectResponse(path, 303)
 
 
-def account_pages(account: Account, origin: str, version: str, agent_client_id: str) -> Router:
+def account_pages(
+    account: Account, origin: str, version: str, agent_client_id: str, github: feedback.GitHubApp | None
+) -> Router:
     """All pages of one account. They only have the objects of this account, so there is nothing to mix up."""
     service, store = account.service, account.store
+    reports = feedback.Limit()
 
     def off_devices(contacts: list[dict]) -> list[dict]:
         """Archived ones have a view of their own."""
@@ -519,6 +524,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
             "circles": service.circles(current_only=True),
             "expiring": sum(k["days_left"] is not None and k["days_left"] < 14 for k in access()),
             "news": store.has_news(),
+            "feedback": bool(feedback.REPOSITORY),
             # Contact -> the number of its oldest open conflict
             "conflicts": {c["uid"]: c["number"] for c in reversed(service.open_conflicts())},
         }
@@ -1348,6 +1354,71 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         store.see_news()  # before the page is put together, so that the dot is gone on it already
         return view("whats_new.html", "settings", releases=whats_new.NOTES)
 
+    def send_feedback(request, f):
+        if not feedback.REPOSITORY:
+            return message_page(t("This page doesn’t exist."), 404)
+        agent = request.headers.get("user-agent", "")
+        if request.method == "POST":
+            entered = feedback.Report.entered(f)
+        else:
+            area = feedback.SECTIONS.get(request.query_params.get("from", ""), "")
+            entered = feedback.Report.entered({"kind": "bug", "area": area, "device": "yes"})
+
+        def show(step: str, status: int = 200, error: str = "", **values) -> HTMLResponse:
+            values |= {
+                "step": step,
+                "error": error,
+                "entered": entered,
+                "areas": feedback.AREAS,
+                "limits": {"title": feedback.TITLE_LENGTH, "text": feedback.TEXT_LENGTH},
+                "device": feedback.Report.read(
+                    {"kind": "bug", "title": "-", "one": "-", "device": "yes"}, agent
+                ).device,
+                "version": version,
+                # The window lies over a page that has its main heading already.
+                "heading": "h2" if request.headers.get("x-fragment") else "h1",
+            }
+            if request.headers.get("x-fragment"):
+                return page("_feedback.html", status, **values)
+            return view("feedback.html", "feedback", status, **values)
+
+        if request.method != "POST" or f.get("step") == "write":
+            return show("write")
+        try:
+            report = feedback.Report.read(entered, agent)
+        except feedback.Refused as error:
+            return show("write", 400, str(error))
+        once = f.get("once") or secrets.token_hex(8)
+        checked = {"report": report, "link": "", "fits": True, "once": once}
+        if github is None:
+            link, fits = feedback.filled_link(report, version, current())
+            checked |= {"link": link, "fits": fits}
+        if f.get("step") != "send":
+            return show("check", **checked)
+        if github is None:
+            return show("check", 400, t("Sending from here isn’t set up."), **checked)
+        with reports.sending:
+            if issue := reports.arrived.get(f.get("once", "")):
+                return show("done", issue=issue)
+            if (taken := reports.take()) is None:
+                error = t("You’ve sent several reports just now. Please try again in an hour.")
+                return show("check", 429, error, **checked)
+            try:
+                issue = github.create_issue(*report.compose(version, current()), report.labels)
+            except feedback.GitHubError as error:
+                log.warning("A report couldn't be sent to GitHub: %s", error)
+                if error.unsure:
+                    text = t("GitHub didn’t answer. Your report may have arrived: please look there first.")
+                else:
+                    reports.give_back(taken)
+                    text = t(
+                        "GitHub can’t be reached right now. Your text is still here, please try again later."
+                    )
+                return show("check", 502, text, **checked)
+            if once := f.get("once", ""):
+                reports.arrived[once] = issue
+        return show("done", issue=issue)
+
     def set_language(request, f):
         service.set_language(f.get("language", ""))
         flash(request, t("The language is now English."))
@@ -1397,6 +1468,7 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
         Route("/settings/access/{number:int}/renew", endpoint(renew), methods=["POST"]),
         Route("/settings/access/{number:int}/revoke", endpoint(revoke), methods=["POST"]),
         Route("/language", endpoint(set_language), methods=["POST"]),
+        Route("/feedback", endpoint(send_feedback), methods=["GET", "POST"]),
         Route("/about", endpoint(about)),
         Route("/whats-new", endpoint(news)),
     ]
@@ -1404,7 +1476,13 @@ def account_pages(account: Account, origin: str, version: str, agent_client_id: 
 
 
 def site(
-    accounts: Accounts, oidc: Oidc, verifier: TokenVerifier, origin: str, version: str, agent_client_id: str
+    accounts: Accounts,
+    oidc: Oidc,
+    verifier: TokenVerifier,
+    origin: str,
+    version: str,
+    agent_client_id: str,
+    github: feedback.GitHubApp | None = None,
 ) -> Router:
     """Signing in and out, and behind that the pages of whoever is signed in."""
 
@@ -1467,7 +1545,7 @@ def site(
 
     @cache
     def pages(account: Account) -> Router:
-        return account_pages(account, origin, version, agent_client_id)
+        return account_pages(account, origin, version, agent_client_id, github)
 
     async def own_pages(scope, receive, send):
         account = await run_in_threadpool(signed_in, Request(scope))  # the database can make it wait

@@ -218,6 +218,12 @@
   <div class="card padded"><a class="secondary" href="/export">{{ t("Export") }}</a></div>
 </section>
 
+{% if sidebar.feedback %}<section class="on-phone" aria-labelledby="feedback">
+  <div><h2 id="feedback">{{ t("Feedback") }}</h2>
+    <p>{{ t("Report a bug or suggest an idea.") }}</p></div>
+  <div class="card padded"><a class="secondary" data-feedback href="/feedback">{{ t("Write feedback") }}</a></div>
+</section>{% endif %}
+
 <section aria-labelledby="about">
   <div><h2 id="about">{{ t("About Peoplebase") }}</h2>
     <p>{{ t("Version, licence and the software it is built with.") }}</p></div>

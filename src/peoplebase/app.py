@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import jwt
 from a2wsgi import WSGIMiddleware
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
@@ -22,6 +23,7 @@ from starlette.routing import Mount, Route
 from .accounts import Accounts
 from .admin import admin_routes
 from .auth import Oidc, TokenVerifier
+from .feedback import GitHubApp
 from .i18n import plural, q
 from .jobs import Job, Jobs, next_three
 from .mcp_server import create_mcp_server
@@ -43,6 +45,8 @@ class Settings:
     version: str = "development"
     admin_token: str = ""  # the admin page is off without it
     trusted_proxies: int = 0  # how many proxies in front add to X-Forwarded-For
+    feedback_app_id: str = ""  # a GitHub App that creates issues, optional
+    feedback_app_key: str = ""  # its private key
 
     @classmethod
     def from_env(cls, env=os.environ) -> "Settings":
@@ -64,6 +68,20 @@ class Settings:
         # The ID of a person decides about the account. At another provider somebody else could have the same.
         if agent_issuer and urlsplit(agent_issuer)[:2] != urlsplit(issuer)[:2]:
             raise SystemExit("MCP_OIDC_ISSUER has to be at the same provider as OIDC_ISSUER.")
+        app_id, key_file = env.get("FEEDBACK_APP_ID", ""), env.get("FEEDBACK_APP_KEY_FILE", "")
+        if bool(app_id) != bool(key_file):
+            raise SystemExit(
+                "FEEDBACK_APP_ID and FEEDBACK_APP_KEY_FILE belong together: set both or neither."
+            )
+        try:
+            app_key = Path(key_file).read_text() if key_file else ""
+        except (OSError, UnicodeError) as error:
+            raise SystemExit(f"FEEDBACK_APP_KEY_FILE can't be read: {error}") from error
+        if app_key:
+            try:
+                jwt.encode({}, app_key, algorithm="RS256")
+            except (jwt.PyJWTError, TypeError, ValueError) as error:
+                raise SystemExit("FEEDBACK_APP_KEY_FILE has to hold the private key, unencrypted.") from error
         return cls(
             origin=origin,
             data_dir=Path(env.get("DATA_DIR", "data")),
@@ -75,6 +93,8 @@ class Settings:
             version=env.get("APP_VERSION") or cls.version,
             admin_token=env.get("ADMIN_TOKEN", ""),
             trusted_proxies=_number(env, "TRUSTED_PROXIES"),
+            feedback_app_id=app_id,
+            feedback_app_key=app_key,
         )
 
 
@@ -93,7 +113,11 @@ def create_app(settings: Settings, accounts: Accounts | None = None) -> Starlett
             allowed_hosts=[urlsplit(settings.origin).netloc], allowed_origins=[settings.origin]
         ),
     )
-    pages = site(accounts, oidc, verifier, settings.origin, settings.version, settings.mcp_oidc_client_id)
+    github = None
+    if settings.feedback_app_id:
+        github = GitHubApp(settings.feedback_app_id, settings.feedback_app_key)
+    agent_client_id = settings.mcp_oidc_client_id
+    pages = site(accounts, oidc, verifier, settings.origin, settings.version, agent_client_id, github)
     jobs = Jobs(settings.data_dir, [erasing_job(accounts)])
     https = settings.origin.startswith("https://")
 

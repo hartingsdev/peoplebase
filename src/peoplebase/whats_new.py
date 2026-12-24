@@ -9,6 +9,14 @@ from .i18n import q
 
 NOTES = (
     (
+        "1.3.0",
+        (
+            q(
+                "Report a bug or an idea with “Feedback” in the menu, on a phone under “Settings”. It becomes public on GitHub, and you see beforehand exactly what will be there."
+            ),
+        ),
+    ),
+    (
         "1.2.2",
         (
             q(

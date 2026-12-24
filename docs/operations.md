@@ -11,6 +11,7 @@ One container, one data folder (`/data`), port 8000, behind a reverse proxy with
 | `TRUSTED_PROXIES` | How many reverse proxies stand in front of the app, usually 1. The admin page then counts wrong tokens per visitor from the last entries of `X-Forwarded-For`. Without it, all visitors share the proxy's address. |
 | `DATA_DIR` | Data folder, `/data` in the container |
 | `ADMIN_TOKEN` | Optional: switches on the admin page, see [below](#admin-page) |
+| `FEEDBACK_APP_ID`, `FEEDBACK_APP_KEY_FILE` | Optional: "Feedback" in the menu creates the issue itself, see [below](#feedback). Set both or neither. |
 | `APP_VERSION` | Comes with the image, don't set it |
 
 **Who gets in is decided by the identity provider.** Everyone it lets through to this application gets an account of their own at the first sign-in, empty at first. So restrict the application there to the people who should have one.
@@ -21,6 +22,17 @@ In the identity provider (Authentik) the client needs:
 
 - the redirect URI `<ORIGIN>/login/callback`
 - an RSA key for signing and the scopes `openid`, `profile`, `offline_access`
+
+## Feedback
+
+"Feedback" in the menu turns a bug or an idea into a **public** issue in the repository that `SOURCE_URL` in `about.py` names. Without any setting, the app offers a filled-in link, and whoever reports needs a GitHub account. To let the app create the issue itself:
+
+1. Create a [GitHub App](https://github.com/settings/apps/new) with one repository permission, **Issues: read and write**, and no webhook.
+2. Install it on that repository only.
+3. Make a private key and put the file where the container can read it, outside the data folder and never into a repository.
+4. Set `FEEDBACK_APP_ID` to the app's ID and `FEEDBACK_APP_KEY_FILE` to the path of the key.
+
+The app needs to reach `api.github.com`. Each account can send five reports an hour. Nothing is stored.
 
 ### A client of their own for AI agents
 
