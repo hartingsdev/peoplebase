@@ -35,6 +35,7 @@ PATHS = [
     "/network",
     "/history",
     "/settings",
+    "/feedback",
     "/about",
     "/whats-new",
 ]

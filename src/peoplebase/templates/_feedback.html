@@ -1,0 +1,47 @@
+{% from "macros.html" import ic %}
+{# The same in the window and on the page /feedback. `step` is write, check or done. #}
+<div class="feedback" data-step="{{ step }}">
+<header>{% if heading == "h1" %}<h1 id="feedback-title" tabindex="-1">{{ t("Feedback") }}</h1>{% else %}<h2 id="feedback-title" tabindex="-1">{{ t("Feedback") }}</h2>{% endif %}<button type="button" class="round close" data-close aria-label="{{ t("Close") }}" title="{{ t("Close") }}" hidden>{{ ic("x") }}</button></header>
+{% if step != "done" %}<ol class="progress">
+  <li{% if step == "write" %} aria-current="step"{% endif %}><i>1</i>{{ t("Write") }}</li>
+  <li{% if step == "check" %} aria-current="step"{% endif %}><i>2</i>{{ t("Check and send") }}</li>
+</ol>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if step == "write" %}
+<form method="post" action="/feedback">
+  <fieldset class="types"><legend class="visually-hidden">{{ t("What it is about") }}</legend>
+    <label><input type="radio" class="visually-hidden" name="kind" value="bug"{% if entered.kind != "idea" %} checked{% endif %}><span><b>{{ t("Something doesn’t work") }}</b><small>{{ t("A bug") }}</small></span></label>
+    <label><input type="radio" class="visually-hidden" name="kind" value="idea"{% if entered.kind == "idea" %} checked{% endif %}><span><b>{{ t("I have an idea") }}</b><small>{{ t("New or better") }}</small></span></label>
+  </fieldset>
+  <label class="field"><span>{{ t("In one sentence") }} <em>{{ t("(required)") }}</em></span>
+    <input name="title" value="{{ entered.title }}" required maxlength="{{ limits.title }}" autocomplete="off"></label>
+  <label class="field"><span><span class="for-bug">{{ t("What happens, and what did you expect instead?") }}</span><span class="for-idea">{{ t("In which situation do you need this?") }}</span> <em>{{ t("(required)") }}</em></span>
+    <textarea name="one" rows="3" required maxlength="{{ limits.text }}">
+{{ entered.one }}</textarea></label>
+  <label class="field"><span><span class="for-bug">{{ t("How can it be reproduced?") }}</span><span class="for-idea">{{ t("What should the app do then?") }}</span></span>
+    <textarea name="two" rows="3" maxlength="{{ limits.text }}">
+{{ entered.two }}</textarea></label>
+  <label class="field for-bug">{{ t("Where?") }}
+    <select name="area"><option value="">{{ t("Somewhere else") }}</option>{% for value, (name, _) in areas.items() %}<option value="{{ value }}"{% if entered.area == value %} selected{% endif %}>{{ t(name) }}</option>{% endfor %}</select></label>
+  {% if device %}<label class="check for-bug"><input type="checkbox" name="device" value="yes"{% if entered.device %} checked{% endif %}><span>{{ t("Send browser and system along ({device})", device=device) }}</span></label>{% endif %}
+  <p class="public"><strong>{{ t("This becomes public.") }}</strong> {{ t("Please no names or details about contacts.") }}</p>
+  <div class="foot"><small>{{ t("Nothing has been sent yet.") }}</small><button class="button" name="step" value="check">{{ t("Continue to check") }}</button></div>
+</form>
+{% elif step == "check" %}
+<p>{{ t("This is exactly what appears on GitHub. Everyone on the internet can read it. Nothing has been sent yet.") }}</p>
+<div class="preview" lang="en"><div><small>{{ report.labels|join(" · ") }}</small><h3>{{ report.title }}</h3></div>
+  {% for heading, text in report.sections() %}<section><h4>{{ heading }}</h4><p>{{ text }}</p></section>{% endfor %}
+  <p class="meta">{{ report.footer(version, language()) }}</p></div>
+<form method="post" action="/feedback">
+  {% for name, value in entered.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  {% if link and not fits %}<p>{{ t("The text is too long to be filled in. Copy the text above and paste it on GitHub.") }}</p>{% endif %}
+  {% if link %}<p><small>{{ t("Sending from here isn’t set up. On GitHub you need an account of your own.") }}</small></p>{% endif %}
+  <div class="foot"><button class="secondary" name="step" value="write">{{ t("Change") }}</button>
+    {% if link %}<a class="button" data-github href="{{ link }}" target="_blank" rel="noopener noreferrer">{{ t("Open on GitHub") }}</a>
+    {% else %}<button class="button" name="step" value="send">{{ t("Send publicly") }}</button>{% endif %}</div>
+</form>
+{% else %}
+<div class="sent" role="status"><p><strong>{{ t("Thank you, it has arrived.") }}</strong></p>
+  <p><a href="{{ issue }}" target="_blank" rel="noopener noreferrer">{{ t("See the report on GitHub") }}</a></p></div>
+{% endif %}
+</div>
