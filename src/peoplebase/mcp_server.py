@@ -377,10 +377,12 @@ def create_mcp_server(
     def set_device_rules(
         rules: list[Literal[tuple(presence.RULES)]], circles: list[str] | None = None, preview: bool = False
     ) -> dict[str, Any]:
-        """Replaces the rules and the chosen circles, both empty sends everyone. `circles` are names of circles,
-        each one a way in like a rule. Nothing is deleted here, but contacts can disappear from phone and computer, so only when asked to. With `preview` nothing changes and the
+        """Replaces the rules. `circles` are names of circles, each one a way in like a rule. Without `circles`
+        the chosen ones stay, an empty list removes them. Without any rule or circle everyone is sent. Nothing is deleted here, but contacts can disappear from phone and computer, so only when asked to. With `preview` nothing changes and the
         answer says how many would be on the devices."""
-        chosen = [*rules, *(presence.CIRCLE + name for name in circles or [])]
+        if circles is None:
+            circles = presence.chosen_circles(account().store.device_rules())
+        chosen = [*rules, *(presence.CIRCLE + name for name in circles)]
         if not preview:
             service().set_device_rules(chosen)
         there, everyone = service().on_device_count(chosen)

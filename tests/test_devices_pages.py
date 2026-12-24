@@ -106,6 +106,20 @@ def test_an_ai_can_choose_circles(server, store, anna, ben, pc):
     assert results[1]["rules"] == [] and results[1]["circles"] == ["Family"]
 
 
+def test_an_ai_that_says_nothing_about_circles_keeps_them(server, store, anna, ben, pc):
+    key = store.create_key("Assistant", "api")
+    results = call_tools(
+        server,
+        key,
+        ("set_device_rules", {"rules": [], "circles": ["Family"]}),
+        ("set_device_rules", {"rules": ["phone"]}),
+        ("get_device_rules", {}),
+        ("set_device_rules", {"rules": ["phone"], "circles": []}),
+    )
+    assert results[1]["on_devices"] == 2 and results[2]["circles"] == ["Family"]
+    assert results[3]["on_devices"] == 1
+
+
 def test_an_ai_can_do_the_same(server, store, anna, ben, pc):
     key = store.create_key("Assistant", "api")
     results = call_tools(

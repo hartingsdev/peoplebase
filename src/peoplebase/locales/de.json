@@ -1207,5 +1207,6 @@
   "{some} or {last}": "{some} oder {last}",
   "Chosen: living contacts {ways}.": "Gewählt: lebende Kontakte {ways}.",
   "Chosen: contacts {ways}.": "Gewählt: Kontakte {ways}.",
-  "There is no circle “{name}”.": "Den Kreis „{name}“ gibt es nicht."
+  "There is no circle “{name}”.": "Den Kreis „{name}“ gibt es nicht.",
+  "This also changes who goes to your devices.": "Damit ändert sich auch, wer auf deine Geräte kommt."
 }
