@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import jwt
 from a2wsgi import WSGIMiddleware
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
@@ -76,6 +77,11 @@ class Settings:
             app_key = Path(key_file).read_text() if key_file else ""
         except (OSError, UnicodeError) as error:
             raise SystemExit(f"FEEDBACK_APP_KEY_FILE can't be read: {error}") from error
+        if app_key:
+            try:
+                jwt.encode({}, app_key, algorithm="RS256")
+            except (jwt.PyJWTError, TypeError, ValueError) as error:
+                raise SystemExit("FEEDBACK_APP_KEY_FILE has to hold the private key, unencrypted.") from error
         return cls(
             origin=origin,
             data_dir=Path(env.get("DATA_DIR", "data")),

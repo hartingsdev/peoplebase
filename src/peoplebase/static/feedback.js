@@ -8,8 +8,9 @@
   };
 
   const load = async (url, options = {}) => {
-    const response = await fetch(url, { ...options, headers: { "X-Fragment": "feedback" } });
-    if (new URL(response.url).pathname.startsWith("/login")) return location.assign("/login");
+    // Signed out, the way leads to the sign-in service, which a script may not follow.
+    const response = await fetch(url, { ...options, headers: { "X-Fragment": "feedback" }, redirect: "manual" });
+    if (response.type === "opaqueredirect") throw new Error(dialog.querySelector("form")?.dataset.signedOut);
     const text = await response.text();
     if (!text.includes('class="feedback"')) throw new Error(text);
     show(text);

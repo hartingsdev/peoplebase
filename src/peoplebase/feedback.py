@@ -55,7 +55,11 @@ class Refused(ValueError):
 
 
 class GitHubError(Exception):
-    pass
+    """`unsure`: the issue may have been created although no answer came."""
+
+    def __init__(self, text: str, unsure: bool = False):
+        super().__init__(text)
+        self.unsure = unsure
 
 
 def _device(user_agent: str) -> str:
@@ -64,7 +68,10 @@ def _device(user_agent: str) -> str:
     def first(names):
         return next((name for mark, name in names if mark in user_agent), "")
 
-    browser = first([("Edg", "Edge"), ("Firefox", "Firefox"), ("Chrome", "Chrome"), ("Safari", "Safari")])
+    browser = first(
+        [("Edg", "Edge"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"), ("Chrome", "Chrome"),
+         ("CriOS", "Chrome"), ("Safari", "Safari")]
+    )  # fmt: skip
     system = first(
         [("Android", "Android"), ("iPhone", "iOS"), ("iPad", "iOS"), ("Windows", "Windows"),
          ("Mac OS", "macOS"), ("Linux", "Linux")]
@@ -73,8 +80,16 @@ def _device(user_agent: str) -> str:
 
 
 def _quiet(text: str) -> str:
-    """Nobody on GitHub is notified because of an @ in the text."""
+    """Nobody on GitHub is notified because of an @ in the title."""
     return re.sub(r"@(?=[\w-])", "@\u200b", text)
+
+
+def _literal(text: str) -> str:
+    """As a block of code, so that GitHub shows exactly the text of the preview: no hidden comments, no
+    pictures loaded from elsewhere, and nobody and nothing is mentioned."""
+    longest = max(map(len, re.findall("`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}text\n{text}\n{fence}"
 
 
 @dataclass(frozen=True)
@@ -106,8 +121,8 @@ class Report:
         return cls(
             kind,
             _quiet(" ".join(given["title"].split())),
-            _quiet(given["one"]),
-            _quiet(given["two"]),
+            given["one"],
+            given["two"],
             area if bug else "",
             _device(user_agent) if bug and given["device"] else "",
         )
@@ -125,7 +140,7 @@ class Report:
         return " · ".join(filter(None, (f"Peoplebase {version}", f"language: {language}", self.device)))
 
     def compose(self, version: str, language: str) -> tuple[str, str]:
-        parts = [f"### {heading}\n\n{text}" for heading, text in self.sections()]
+        parts = [f"### {heading}\n\n{_literal(text)}" for heading, text in self.sections()]
         parts.append(f"---\n{self.footer(version, language)}")
         return self.title, "\n\n".join(parts)
 
@@ -134,7 +149,7 @@ def filled_link(report: Report, version: str, language: str) -> tuple[str, bool]
     """The page of GitHub for a new issue, filled in. And whether the text fitted into the address."""
     title, body = report.compose(version, language)
     start = f"https://github.com/{REPOSITORY}/issues/new?"
-    values = {"title": title, "labels": ",".join(report.labels)}
+    values = {"title": title}  # with labels GitHub answers 404 to whoever may not set them
     link = start + urlencode(values | {"body": body})
     return (link, True) if len(link) < LINK_LENGTH else (start + urlencode(values), False)
 
@@ -144,6 +159,8 @@ class Limit:
 
     def __init__(self):
         self.sent, self.lock = deque(), Lock()
+        self.sending = Lock()  # one report after the other, so that a double click finds the first one
+        self.arrived: dict[str, str] = {}  # the mark of a preview -> the issue it became
 
     def take(self) -> float | None:
         """A place for one report, or nothing if there is none left. `give_back` if it didn't arrive."""
@@ -173,6 +190,7 @@ class GitHubApp:
         now = int(time.time())
         claims = {"iat": now - 60, "exp": now + 540, "iss": self.app_id}
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "Peoplebase"}
+        creating = False
         try:
             signed = jwt.encode(claims, self.key, algorithm="RS256")
             with httpx.Client(base_url=API, headers=headers, timeout=15, transport=TRANSPORT) as client:
@@ -188,6 +206,8 @@ class GitHubApp:
                 path = f"/app/installations/{installed}/access_tokens"
                 token = ask("POST", path, signed, json=narrowed)["token"]
                 issue = {"title": title, "body": body, "labels": labels}
+                creating = True
                 return ask("POST", f"/repos/{REPOSITORY}/issues", token, json=issue)["html_url"]
-        except (httpx.HTTPError, jwt.PyJWTError, KeyError, ValueError) as error:
-            raise GitHubError(f"{type(error).__name__}: {error}") from error
+        except (httpx.HTTPError, jwt.PyJWTError, KeyError, TypeError, ValueError) as error:
+            unsure = creating and isinstance(error, (httpx.ReadTimeout, httpx.ReadError))
+            raise GitHubError(f"{type(error).__name__}: {error}", unsure) from error

@@ -1191,5 +1191,7 @@
   "GitHub can’t be reached right now. Your text is still here, please try again later.": "GitHub ist gerade nicht erreichbar. Dein Text ist noch da, bitte versuche es später wieder.",
   "This page doesn’t exist.": "Diese Seite gibt es nicht.",
   "Report a bug or suggest an idea.": "Einen Fehler melden oder eine Idee vorschlagen.",
-  "Write feedback": "Feedback schreiben"
+  "Write feedback": "Feedback schreiben",
+  "GitHub didn’t answer. Your report may have arrived: please look there first.": "GitHub hat nicht geantwortet. Deine Meldung ist vielleicht angekommen: Bitte sieh zuerst dort nach.",
+  "You are signed out. Copy your text, then load the page again.": "Du bist abgemeldet. Kopiere deinen Text und lade die Seite dann neu."
 }

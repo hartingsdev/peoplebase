@@ -47,7 +47,7 @@
     {% endfor %}
   </div>
   <div class="bottom">
-    <a class="nav-item" data-feedback href="/feedback?from={{ section }}"{% if section == "feedback" %} aria-current="page"{% endif %}>{{ ic("message") }}<span>{{ t("Feedback") }}</span></a>
+    {% if sidebar.feedback %}<a class="nav-item" data-feedback href="/feedback?from={{ section }}"{% if section == "feedback" %} aria-current="page"{% endif %}>{{ ic("message") }}<span>{{ t("Feedback") }}</span></a>{% endif %}
     {{ nav_item("/history", "history", t("History"), section == "history") }}
     {{ nav_item("/settings", "settings", t("Settings"), section == "settings", sidebar.expiring, True, t("Expired or expiring soon"), news=sidebar.news) }}
   </div>

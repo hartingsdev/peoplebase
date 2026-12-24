@@ -96,8 +96,8 @@ def test_the_report_names_nothing_but_what_was_entered(me, service):
     title, body = report.compose("1.2.3", "en")
     assert title == "Calendar flickers"
     assert body == (
-        "### What happens, and what did you expect instead?\n\nIt flickers.\n\n"
-        "### Where?\n\nBirthday calendar or calendar page\n\n"
+        "### What happens, and what did you expect instead?\n\n```text\nIt flickers.\n```\n\n"
+        "### Where?\n\n```text\nBirthday calendar or calendar page\n```\n\n"
         "---\nPeoplebase 1.2.3 · language: en · Firefox, Linux"
     )
 
@@ -116,10 +116,31 @@ def test_an_idea_has_its_own_questions_and_no_place():
     assert report.labels == ["enhancement", "from-app"]
 
 
-def test_nobody_is_mentioned():
-    report = feedback.Report.read(BUG | {"title": "ask @octocat", "one": "@org/team a@b.example"}, "")
-    title, body = report.compose("1", "en")
-    assert "@octocat" not in title and "@org" not in body and "octocat" in title
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<!-- hidden -->",
+        "![](https://example.org/x.png) <details>",
+        "@org/team &#64;octocat closes #84",
+        "```\n@octocat\n````\nmore",
+    ],
+)
+def test_github_shows_the_text_as_it_is_and_acts_on_none_of_it(text):
+    body = feedback.Report.read(BUG | {"one": text}, "").compose("1", "en")[1]
+    fence = body.split("\n\n")[1].split("text")[0]
+    assert body.split("\n\n", 1)[1].startswith(f"{fence}text\n{text}\n{fence}")
+    assert fence.startswith("```") and fence not in text
+
+
+def test_the_title_mentions_nobody():
+    assert "@octocat" not in feedback.Report.read(BUG | {"title": "ask @octocat"}, "").compose("1", "en")[0]
+
+
+@pytest.mark.parametrize(
+    "agent, expected", [("CriOS/1 iPhone", "Chrome, iOS"), ("FxiOS/1 iPad", "Firefox, iOS")]
+)
+def test_browsers_on_the_iphone_are_told_apart(agent, expected):
+    assert feedback.Report.read(BUG | {"device": "yes"}, agent + " Safari").device == expected
 
 
 def test_without_a_github_app_a_filled_link_is_offered(me, github):
@@ -128,6 +149,7 @@ def test_without_a_github_app_a_filled_link_is_offered(me, github):
     query = parse_qs(urlsplit(link).query)
     assert link.startswith("https://github.com/hartingsdev/peoplebase/issues/new?")
     assert query["title"] == ["Calendar flickers"] and "It flickers." in query["body"][0]
+    assert "labels" not in query  # GitHub answers 404 to whoever may not set them
     assert 'value="send"' not in page
     assert send(me).status_code == 400 and not github.requests
 
@@ -251,3 +273,50 @@ def test_the_limit_is_each_account_s_own(app_settings, me, github, identity_prov
     identity_provider.sub = "ben"
     me.get("/login")
     assert send(me).status_code == 200
+
+
+def once(page):
+    return page.split('name="once" value="')[1].split('"')[0]
+
+
+def test_sending_twice_makes_one_issue(app_settings, me, github):
+    token = once(send(me, "preview").text)
+    pages = [send(me, once=token).text for _ in range(2)]
+    assert len(github.issues) == 1 and all("issues/1" in page for page in pages)
+
+
+def test_without_an_answer_it_may_have_arrived(app_settings, me, github):
+    def answer(request):
+        if request.url.path.endswith("/issues"):
+            raise httpx.ReadTimeout("slow")
+        return github(request)
+
+    feedback.TRANSPORT = httpx.MockTransport(answer)
+    response = send(me)
+    assert response.status_code == 502 and "may have arrived" in response.text
+
+
+def test_no_entry_without_a_repository_on_github(me, monkeypatch):
+    monkeypatch.setattr(feedback, "REPOSITORY", "")
+    assert "data-feedback" not in me.get("/settings").text
+    assert me.get("/feedback").status_code == 404
+
+
+def test_an_unusable_key_stops_the_start(tmp_path):
+    file = tmp_path / "key.pem"
+    file.write_text("not a key")
+    with pytest.raises(SystemExit, match="FEEDBACK_APP_KEY_FILE"):
+        Settings.from_env(ENV | {"FEEDBACK_APP_ID": "1", "FEEDBACK_APP_KEY_FILE": str(file)})
+
+
+def test_signed_out_in_the_window_keeps_the_text(browser):  # noqa: F811
+    browser.allowed_errors = ("Failed to load resource",)
+    browser.goto("/calendar")
+    browser.locator("a[data-feedback]").click()
+    window = browser.get_by_role("dialog")
+    window.get_by_label("In one sentence").fill("Calendar flickers")
+    window.get_by_label("What happens").fill("It flickers.")
+    browser.context.clear_cookies()
+    window.get_by_role("button", name="Continue to check").click()
+    expect(window.get_by_role("alert")).to_contain_text("signed out")
+    expect(window.get_by_label("What happens")).to_have_value("It flickers.")

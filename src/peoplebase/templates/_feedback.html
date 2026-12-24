@@ -8,7 +8,7 @@
 </ol>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if step == "write" %}
-<form method="post" action="/feedback">
+<form method="post" action="/feedback" data-signed-out="{{ t("You are signed out. Copy your text, then load the page again.") }}">
   <fieldset class="types"><legend class="visually-hidden">{{ t("What it is about") }}</legend>
     <label><input type="radio" class="visually-hidden" name="kind" value="bug"{% if entered.kind != "idea" %} checked{% endif %}><span><b>{{ t("Something doesn’t work") }}</b><small>{{ t("A bug") }}</small></span></label>
     <label><input type="radio" class="visually-hidden" name="kind" value="idea"{% if entered.kind == "idea" %} checked{% endif %}><span><b>{{ t("I have an idea") }}</b><small>{{ t("New or better") }}</small></span></label>
@@ -32,7 +32,8 @@
 <div class="preview" lang="en"><div><small>{{ report.labels|join(" · ") }}</small><h3>{{ report.title }}</h3></div>
   {% for heading, text in report.sections() %}<section><h4>{{ heading }}</h4><p>{{ text }}</p></section>{% endfor %}
   <p class="meta">{{ report.footer(version, language()) }}</p></div>
-<form method="post" action="/feedback">
+<form method="post" action="/feedback" data-signed-out="{{ t("You are signed out. Copy your text, then load the page again.") }}">
+  <input type="hidden" name="once" value="{{ once }}">
   {% for name, value in entered.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
   {% if link and not fits %}<p>{{ t("The text is too long to be filled in. Copy the text above and paste it on GitHub.") }}</p>{% endif %}
   {% if link %}<p><small>{{ t("Sending from here isn’t set up. On GitHub you need an account of your own.") }}</small></p>{% endif %}

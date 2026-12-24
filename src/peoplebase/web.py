@@ -524,6 +524,7 @@ def account_pages(
             "circles": service.circles(current_only=True),
             "expiring": sum(k["days_left"] is not None and k["days_left"] < 14 for k in access()),
             "news": store.has_news(),
+            "feedback": bool(feedback.REPOSITORY),
             # Contact -> the number of its oldest open conflict
             "conflicts": {c["uid"]: c["number"] for c in reversed(service.open_conflicts())},
         }
@@ -1387,7 +1388,8 @@ def account_pages(
             report = feedback.Report.read(entered, agent)
         except feedback.Refused as error:
             return show("write", 400, str(error))
-        checked = {"report": report, "link": "", "fits": True}
+        once = f.get("once") or secrets.token_hex(8)
+        checked = {"report": report, "link": "", "fits": True, "once": once}
         if github is None:
             link, fits = feedback.filled_link(report, version, current())
             checked |= {"link": link, "fits": fits}
@@ -1395,16 +1397,26 @@ def account_pages(
             return show("check", **checked)
         if github is None:
             return show("check", 400, t("Sending from here isn’t set up."), **checked)
-        if (taken := reports.take()) is None:
-            error = t("You’ve sent several reports just now. Please try again in an hour.")
-            return show("check", 429, error, **checked)
-        try:
-            issue = github.create_issue(*report.compose(version, current()), report.labels)
-        except feedback.GitHubError as error:
-            reports.give_back(taken)
-            log.warning("A report couldn't be sent to GitHub: %s", error)
-            error = t("GitHub can’t be reached right now. Your text is still here, please try again later.")
-            return show("check", 502, error, **checked)
+        with reports.sending:
+            if issue := reports.arrived.get(f.get("once", "")):
+                return show("done", issue=issue)
+            if (taken := reports.take()) is None:
+                error = t("You’ve sent several reports just now. Please try again in an hour.")
+                return show("check", 429, error, **checked)
+            try:
+                issue = github.create_issue(*report.compose(version, current()), report.labels)
+            except feedback.GitHubError as error:
+                log.warning("A report couldn't be sent to GitHub: %s", error)
+                if error.unsure:
+                    text = t("GitHub didn’t answer. Your report may have arrived: please look there first.")
+                else:
+                    reports.give_back(taken)
+                    text = t(
+                        "GitHub can’t be reached right now. Your text is still here, please try again later."
+                    )
+                return show("check", 502, text, **checked)
+            if once := f.get("once", ""):
+                reports.arrived[once] = issue
         return show("done", issue=issue)
 
     def set_language(request, f):
