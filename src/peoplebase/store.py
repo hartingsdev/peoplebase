@@ -120,6 +120,13 @@ class Store:
             row = db.execute("SELECT value FROM setting WHERE name = ?", (name,)).fetchone()
             return row["value"] if row else ""
 
+    def picture(self, shape: str) -> str:
+        """The finished picture of the network as a browser worked it out. It holds no names."""
+        return self._setting(f"picture_{shape}")
+
+    def set_picture(self, shape: str, value: str) -> None:
+        self._set(f"picture_{shape}", value)
+
     def _set(self, name: str, value: str) -> None:
         with self.db() as db:
             db.execute("INSERT OR REPLACE INTO setting VALUES (?, ?)", (name, value))

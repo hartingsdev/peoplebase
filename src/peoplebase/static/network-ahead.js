@@ -1,5 +1,6 @@
 // Works out the picture of the network while another page is open, so that it is there when it is opened.
-// Not on a small screen: there it costs battery, and the picture of the wide screen would not be used.
+// Both shapes, so that a phone gets its picture from the server without computing it. Not on a small screen:
+// there it costs battery.
 import { picture } from "./network-picture.js";
 
 const { account, network } = document.body.dataset;
@@ -11,8 +12,14 @@ async function ahead() {
   if (!response.ok) return;
   const page = new DOMParser().parseFromString(await response.text(), "text/html");
   const data = page.getElementById("network-data");
-  if (data && !(await picture(JSON.parse(data.textContent), false)).layout) return;
-  localStorage.setItem("ahead", network);
+  let uploaded = true;
+  for (const tall of data ? [false, true] : []) {
+    const { layout, sharing } = await picture(JSON.parse(data.textContent), tall);
+    if (!layout) return;
+    uploaded = (await sharing) && uploaded;
+  }
+  // Nobody opens the other shape here, so a failed upload is only tried again from here.
+  if (uploaded) localStorage.setItem("ahead", network);
 }
 
 // `network` changes with every change of the address book and of the code that arranges it.
