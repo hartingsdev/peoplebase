@@ -103,3 +103,22 @@ def test_a_picture_that_does_not_fit_is_not_shown(browser, store, circle_of_frie
     browser.reload()
     assert computed(browser) == "computed"
     assert len(drawn(browser)) == 5
+
+
+def test_the_picture_is_sent_so_that_its_size_counts_as_it_is(browser, circle_of_friends):  # noqa: F811
+    """Encoded like a plain form it grows by half, and a large one would be refused."""
+    with browser.expect_request(lambda r: r.method == "POST" and "/network/picture" in r.url) as sent:
+        browser.goto("/network")
+    assert sent.value.headers["content-type"].startswith("multipart/form-data")
+
+
+def test_an_upload_that_fails_ahead_is_tried_again(browser, circle_of_friends):  # noqa: F811
+    browser.allowed_errors = ("500",)
+    browser.route(
+        "**/network/picture",
+        lambda route: route.fulfill(status=500) if route.request.method == "POST" else route.fallback(),
+    )
+    browser.goto("/people")
+    until(browser, "!!localStorage.getItem('drawn-narrow')")
+    browser.wait_for_timeout(1000)
+    assert browser.evaluate("localStorage.getItem('ahead')") is None

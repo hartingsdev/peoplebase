@@ -61,7 +61,10 @@ FAMILY = (
 def layout_version() -> str:
     """Changes with the code that arranges the network, so that no picture of an older one is shown again."""
     static = Path(__file__).parent / "static"
-    code = b"".join((static / name).read_bytes() for name in ("network-layout.js", "network-lines.js"))
+    code = b"".join(
+        (static / name).read_bytes()
+        for name in ("network-layout.js", "network-lines.js", "network-picture.js")
+    )
     return hashlib.sha256(code).hexdigest()[:16]
 
 

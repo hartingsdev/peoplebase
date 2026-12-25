@@ -38,11 +38,14 @@ async function fromServer(shape, key, count, signal) {
 
 /** Hands the picture to the server, for the other devices. Tried again next time if that fails. */
 async function share(shape, drawn, key, layout) {
-  const body = new URLSearchParams({ shape, key, layout: JSON.stringify(layout) });
+  const body = new FormData(); // multipart, so that the size counts as it is and not encoded
+  for (const [name, value] of Object.entries({ shape, key, layout: JSON.stringify(layout) })) body.set(name, value);
   try {
     const response = await fetch("/network/picture", { method: "POST", body, redirect: "manual" });
-    if (response.ok) localStorage.setItem(drawn, JSON.stringify({ key, layout, shared: true }));
-  } catch { /* then only this browser has it */ }
+    if (!response.ok) return false;
+    localStorage.setItem(drawn, JSON.stringify({ key, layout, shared: true }));
+    return true;
+  } catch { return false; } // then only this browser has it
 }
 
 /**
@@ -70,6 +73,7 @@ export async function picture(data, tall, signal) {
     localStorage.setItem(storageKey(tall), JSON.stringify(Object.fromEntries(places)));
     localStorage.setItem(drawn, JSON.stringify({ key, layout, shared }));
   } catch { /* then it isn't remembered */ }
-  if (!shared) share(shape, drawn, key, layout); // not waited for, the picture is shown at once
-  return { layout, remembered };
+  // Not waited for here, the picture is shown at once.
+  const sharing = shared ? Promise.resolve(true) : share(shape, drawn, key, layout);
+  return { layout, remembered, sharing };
 }

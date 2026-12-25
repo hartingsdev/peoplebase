@@ -1184,9 +1184,13 @@ def test_a_new_relationship_or_a_new_version_computes_it_again(browser, service,
     assert computed(browser) == "computed"
 
 
-def test_a_damaged_memory_does_no_harm(browser, circle_of_friends):  # noqa: F811
+def test_a_damaged_memory_does_no_harm(browser, store, circle_of_friends):  # noqa: F811
     browser.goto("/network")
     wait_until_still(browser)
+    for _ in range(100):  # it is uploaded beside the page
+        if store.picture("wide"):
+            break
+        browser.wait_for_timeout(100)
     browser.evaluate("localStorage.setItem('drawn-wide', '{')")
     browser.reload()
     assert computed(browser) == "remembered"  # from the server

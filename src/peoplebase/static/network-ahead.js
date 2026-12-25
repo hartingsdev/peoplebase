@@ -12,10 +12,14 @@ async function ahead() {
   if (!response.ok) return;
   const page = new DOMParser().parseFromString(await response.text(), "text/html");
   const data = page.getElementById("network-data");
+  let uploaded = true;
   for (const tall of data ? [false, true] : []) {
-    if (!(await picture(JSON.parse(data.textContent), tall)).layout) return;
+    const { layout, sharing } = await picture(JSON.parse(data.textContent), tall);
+    if (!layout) return;
+    uploaded = (await sharing) && uploaded;
   }
-  localStorage.setItem("ahead", network);
+  // Nobody opens the other shape here, so a failed upload is only tried again from here.
+  if (uploaded) localStorage.setItem("ahead", network);
 }
 
 // `network` changes with every change of the address book and of the code that arranges it.
