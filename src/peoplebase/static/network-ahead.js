@@ -1,5 +1,6 @@
 // Works out the picture of the network while another page is open, so that it is there when it is opened.
-// Not on a small screen: there it costs battery, and the picture of the wide screen would not be used.
+// Both shapes, so that a phone gets its picture from the server without computing it. Not on a small screen:
+// there it costs battery.
 import { picture } from "./network-picture.js";
 
 const { account, network } = document.body.dataset;
@@ -11,7 +12,9 @@ async function ahead() {
   if (!response.ok) return;
   const page = new DOMParser().parseFromString(await response.text(), "text/html");
   const data = page.getElementById("network-data");
-  if (data && !(await picture(JSON.parse(data.textContent), false)).layout) return;
+  for (const tall of data ? [false, true] : []) {
+    if (!(await picture(JSON.parse(data.textContent), tall)).layout) return;
+  }
   localStorage.setItem("ahead", network);
 }
 

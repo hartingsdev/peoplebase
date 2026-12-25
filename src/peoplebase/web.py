@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import json
 import logging
 import re
 import secrets
@@ -20,7 +21,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData, MutableHeaders
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route, Router
 from starlette.staticfiles import StaticFiles
 
@@ -45,6 +46,8 @@ from .vcard import FIELD_LABELS, InvalidInput, has_day, image_type
 SESSION_DURATION = timedelta(days=30)
 ACTOR = BROWSER
 MAX_PHOTO_SIZE = 20_000_000
+MAX_PICTURE_SIZE = 900_000  # a form field may hold 1 MB
+PICTURE_SHAPES = ("wide", "narrow")  # of the network: for a computer and for a phone
 SECRET_SHOWN_WITHIN = 300  # seconds
 # By closeness, the closest first.
 FAMILY = (
@@ -1424,6 +1427,25 @@ def account_pages(
                 reports.arrived[once] = issue
         return show("done", issue=issue)
 
+    def kept_picture(request, _):
+        """The picture of the network another device has worked out, if it still fits."""
+        shape, key = request.query_params.get("shape", ""), request.query_params.get("key", "")
+        stored = store.picture(shape) if shape in PICTURE_SHAPES else ""
+        kept = json.loads(stored) if stored else {}
+        return JSONResponse(kept["layout"]) if kept and kept["key"] == key else Response(status_code=204)
+
+    def keep_picture(request, f):
+        shape, key, text = f.get("shape", ""), f.get("key", ""), f.get("layout", "")
+        if len(text) > MAX_PICTURE_SIZE:
+            return Response(status_code=413)
+        layout = json.loads(text)
+        if shape not in PICTURE_SHAPES or not 0 < len(key) <= 32 or not isinstance(layout, dict):
+            return Response(status_code=400)
+        if not isinstance(layout.get("positions"), list):
+            return Response(status_code=400)
+        store.set_picture(shape, json.dumps({"key": key, "layout": layout}, separators=(",", ":")))
+        return Response(status_code=204)
+
     def set_language(request, f):
         service.set_language(f.get("language", ""))
         flash(request, t("The language is now English."))
@@ -1439,6 +1461,8 @@ def account_pages(
         Route("/duplicates", endpoint(duplicates)),
         Route("/promises", endpoint(promises)),
         Route("/network", endpoint(network)),
+        Route("/network/picture", endpoint(kept_picture)),
+        Route("/network/picture", endpoint(keep_picture), methods=["POST"]),
         Route(contact_url, endpoint(contact)),
         Route(contact_url + "/entries", endpoint(set_entry), methods=["POST"]),
         Route(contact_url + "/entries/{number:int}/delete", endpoint(delete_entry), methods=["POST"]),
